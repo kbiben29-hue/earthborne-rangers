@@ -17,6 +17,9 @@ export interface TestDef {
 	raw: string
 	/** Path moments: "If the weather is inclement, this test's difficulty is [n] instead." */
 	inclement?: number
+	/** Legacy of the Ancestors: the line that grants this test ("If this feature is illuminated, it … gains the following test:",
+	 * "If the CHIMNEY IS SETTLED, it gains:", "While your [ranger] is on this structure, you can perform the following test:"). */
+	gate?: string
 }
 export interface Ability {
 	kind: 'exhaust' | 'response' | 'use' | 'other'
@@ -91,7 +94,8 @@ function findTests(flat: string): { tests: TestDef[]; before: string } {
 	return { tests, before: flat.slice(0, hits[0].index!).trim() }
 }
 
-const KW = /^(Ambush|Obstacle|Friendly|Persistent|Unique|Fatiguing|Disconnected|Setup|Conduit|Manifestation|Deployed|Dormant|Spirit)( \d+)?$/
+// Legacy of the Ancestors adds Illumination, Mycelial, Untraversable and Dangerous.
+const KW = /^(Ambush|Obstacle|Friendly|Persistent|Unique|Fatiguing|Disconnected|Setup|Conduit|Manifestation|Deployed|Dormant|Spirit|Illumination|Mycelial|Untraversable|Dangerous)( \d+)?$/
 
 export function parse(text: string | undefined): Parsed {
 	const out: Parsed = { keywords: [], tests: [], challenge: {}, clear: [], arrival: [], abilities: [], other: [] }
@@ -142,6 +146,8 @@ export function parse(text: string | undefined): Parsed {
 		}
 		const found = findTests(flat)
 		if (found.tests.length) {
+			const prev = i > 0 ? normalize(lines[i - 1]) : ''
+			if (/gains the following test|you can perform the following test|\bit gains:?$/i.test(prev)) for (const t of found.tests) t.gate = prev
 			out.tests.push(...found.tests)
 			if (found.before) out.other.push(found.before)
 			const ab = found.before.match(/^(Exhaust|Response)(?: \(use (\d+|X) [^)]*\))?:\s*(.*)$/i)

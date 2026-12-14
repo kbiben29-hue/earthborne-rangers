@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deleteCampaign, entriesForDay, finishDay, loadAll, newCampaign, saveCampaign, tutorialCampaign, type Campaign } from './campaign/campaign'
+import { isArcology } from './data/arcology'
+import { deleteCampaign, entriesForDay, finishDay, loadAll, loaWeather, newCampaign, saveCampaign, tutorialCampaign, type Campaign } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
 import type { Game, Intent } from './engine/types'
 import { Board } from './ui/Board'
@@ -89,6 +90,17 @@ export default function App() {
 			lead: c.lead,
 			packs: c.expansions ?? [],
 			entries: c.tutorial || (c.day === 1 && c.history.length === 0) ? [] : entriesForDay(c, c.day),
+			story: c.story,
+			events: c.events,
+			// Legacy of the Ancestors: the other map's weather comes into play when you go up or down (a weather picked by hand stays on its map)
+			dayWeather:
+				c.story === 'loa'
+					? (() => {
+							const w = loaWeather(c.day)
+							const here = { id: c.weather, side: c.weatherSide }
+							return isArcology(c.location) ? { valley: w.valley, arcology: here } : { valley: here, arcology: w.arcology }
+						})()
+					: undefined,
 		})
 		if (c.tutorial) {
 			tutorialSetup(g)
@@ -107,8 +119,8 @@ export default function App() {
 			<NewCampaign
 				cancel={() => setScreen({ s: 'home' })}
 				guideFirst={!campaigns.some((x) => !x.tutorial)}
-				done={(name, rangers, expansions, guided) => {
-					const c = { ...newCampaign(name, rangers, expansions), guided }
+				done={(name, rangers, expansions, guided, story) => {
+					const c = { ...newCampaign(name, rangers, expansions, story), guided }
 					update(c)
 					setScreen({ s: 'campaign', id: c.id })
 				}}

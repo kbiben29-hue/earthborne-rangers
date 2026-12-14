@@ -131,10 +131,111 @@ export const REWRITE: Record<string, string> = {
 	'03060A:play': 'Add 1[harm] to a prey. Exhaust a predator. Add 3[harm] to it.',
 	// Book of Great Deeds: Recount
 	'03063A:test0': 'Shuffle the top card of your fatigue stack into your deck. Add 2[progress] to each human within reach.',
+
+	// ---------------------------------------------------------------- Legacy of the Ancestors
+	// Enveloping Silence / Reverberating Echo
+	'03249B:test0': 'Discard tokens equal to your effort from this card. If there are no echoes on this card, flip this card.',
+	// Glitterain / Shimmering Runoff
+	'03250B:sun': 'Move a feature or being. Discard tokens equal to its presence from this card (minimum 1). If there are no runoff on this card, flip this card.',
+	// The Chimney: Arrival Setup (and the entry for the card it brings out)
+	'03251A:arrival0': 'If you traveled to this location from Spire, search the path deck for The Spiral Stairway and put it into play. If you traveled to this location from Spire, read [guide] 121. If you did not travel to this location from Spire, search the path deck for The Plinth and put it into play. If you did not travel to this location from Spire, read [guide] 120.',
+	'03251B:arrival0': 'If you traveled to this location from Spire, search the path deck for The Spiral Stairway and put it into play. If you traveled to this location from Spire, read [guide] 121. If you did not travel to this location from Spire, search the path deck for The Plinth and put it into play. If you did not travel to this location from Spire, read [guide] 120.',
+	// Severed Artery / Branching Artery
+	'03252A:sun': 'If within reach is not illuminated ⏩ Discard 1[progress] from an active feature.',
+	'03252B:sun': 'If within reach is not illuminated ⏩ Discard 1[progress] from an active feature.',
+	'03253A:sun': 'If along the way is not illuminated ⏩ If the location has fewer than 2[progress], suffer 1 fatigue. If the location has 2 or more [progress], discard 2[progress] from the location.',
+	'03253B:sun': 'If along the way is not illuminated ⏩ If the location has fewer than 2[progress], suffer 1 fatigue. If the location has 2 or more [progress], discard 2[progress] from the location.',
+	// Terminal Artery
+	'03254A:refresh': 'Shuffle 1 random set aside card from the Artery set into the path deck.',
+	'03254B:refresh': 'Shuffle 1 random set aside card from the Artery set into the path deck.',
+	// Mycelial Conclave
+	'03255A:sun': 'Discard 1[harm] from an active flora or discard 1[progress] from an active flora.',
+	'03255B:sun': 'Discard 1[harm] from an active flora or discard 1[progress] from an active flora.',
+	// Cerulean Curtain
+	'03262A:mountain': 'Exhaust a card within reach. Exhaust your role or suffer 1 fatigue.',
+	'03262B:mountain': 'Exhaust a card within reach. Exhaust your role or suffer 1 fatigue.',
+	// Orlin's Vault
+	'03263A:test0': 'Add 1 token to one of your equipped tech for every 2 effort.',
+	'03263B:test0': 'Add 1 token to one of your equipped tech for every 2 effort.',
+	// Scuttler Network
+	'03264A:mountain': 'If within reach is not illuminated and there is no active Juvenile Spindlescuttler ⏩ Search the Cave System set for a Juvenile Spindlescuttler and put it into play.',
+	'03264B:mountain': 'If within reach is not illuminated and there is no active Juvenile Spindlescuttler ⏩ Search the Cave System set for a Juvenile Spindlescuttler and put it into play.',
+	// Silent Dormitories
+	'03266A:sun': 'Either discard 2[progress] from a feature to soothe 1 fatigue, or suffer 1 fatigue to add 2[progress] to a feature.',
+	'03266B:sun': 'Either discard 2[progress] from a feature to soothe 1 fatigue, or suffer 1 fatigue to add 2[progress] to a feature.',
+	// The Rootway
+	'03269A:refresh': 'If there is no ready flora, search the path deck and discard for the next flora and put it into play.',
+	'03269B:refresh': 'If there is no ready flora, search the path deck and discard for the next flora and put it into play.',
+	// Talpid's Squeeze
+	'03270A:mountain': 'If there are 1 or more debris on the location ⏩ Discard all [progress] from an active feature. If 2 or more [progress] were discarded, discard 1 debris from the location.',
+	'03270B:mountain': 'If there are 1 or more debris on the location ⏩ Discard all [progress] from an active feature. If 2 or more [progress] were discarded, discard 1 debris from the location.',
+	// Capacitive Leech
+	'03272A:mountain': "If there is an active predator, exhaust it ⏩ Add 2[harm] to it. Add [harm] to this being equal to that predator's presence.",
+	// Humming Circuits / Sparking Circuits: Redirect
+	'03274A:test0': 'Discard tokens up to your effort from this feature. Add an equal number of tokens to a machine or tech.',
+	'03280A:test0': 'Discard tokens up to your effort from this feature. Add an equal number of tokens to a machine or tech.',
+	// Incendiary Lilies
+	'03279A:test0': 'Add 1[harm] to this feature. Heal 1 injury or discard 2[harm] from a being.',
+	// Ivory Flowers
+	'03293A:test0': 'Add 1[progress] to this feature. Exhaust each flora within reach.',
+	// The Spiral Stairway (the lower difficulty when illuminated is in the engine)
+	'03306A:test0': 'Move your [ranger] to this feature.',
+	// Vagus Capacitor
+	'03329A:test0': 'Move your [ranger] to this feature. Add tokens equal to your effort to this feature.',
+	// Crimson Guardian
+	'03340A:sun': 'If this being has 1 or more [harm] ⏩ Discard all [harm] from it. Discard 1 power from it.',
+	'03347A:sun': 'If this being has 1 or more [harm] ⏩ Discard all [harm] from it. Discard 1 power from it.',
+	// Unstable Ziggurat: Redirect
+	'03354A:test1': 'Add tokens equal to your effort to this structure.',
+}
+
+/** Legacy of the Ancestors: challenge effects built from steps (keyed id+side:icon). */
+const BUILT_SYM: Record<string, () => Effect> = {
+	// Enveloping Silence: "Each Ranger may discard 1 energy to stay quiet. If a Ranger does not, add echoes equal to your effort (min. 1) and flip this card."
+	'03249A:sun': () => ({
+		text: 'Each Ranger may discard 1 energy to stay quiet. If a Ranger does not, add echoes equal to your effort (min. 1) and flip this card.',
+		pre: [],
+		steps: [
+			{
+				k: 'either',
+				a: [{ k: 'discardEnergy', n: 1, who: 'each' }],
+				b: [
+					{ k: 'addTok', what: 'tokens', amt: { atLeast: 1, of: { effort: true } }, to: { r: 'self' } },
+					{ k: 'flip', to: { r: 'self' } },
+				],
+				la: 'Every Ranger discards 1 energy to stay quiet',
+				lb: 'Not everyone stays quiet: add echoes equal to your effort (at least 1) and flip the weather',
+			},
+		],
+		auto: true,
+	}),
+	// Shifting Rubble: "If this feature isn't attached, it collapses. ⏩ Attach this feature to the path card with the highest presence. If you can't, suffer 1 injury."
+	'03345A:mountain': () => ({
+		text: "If this feature isn't attached, it collapses: attach it to the path card with the highest presence (if you can't, suffer 1 injury).",
+		cond: { c: 'selfAttached', negate: true },
+		pre: [],
+		steps: [
+			{ k: 'attach', what: { r: 'self' }, to: { r: 'highest', f: { path: true, notSelf: true } }, when: { c: 'exists', f: { path: true, notSelf: true }, bind: false } },
+			{ k: 'injury', amt: { n: 1 }, when: { c: 'exists', f: { path: true, notSelf: true }, negate: true, bind: false } },
+		],
+		auto: true,
+	}),
 }
 
 /** Effects built from steps, where even a rewrite can't say it. */
 const BUILT: Record<string, () => Effect> = {
+	// Lambance Rig: "Choose a path card. That card gains illumination until the end of the turn."
+	'02201A:ab0': () => ({ text: 'Choose a path card. That card gains illumination until the end of the turn.', pre: [], steps: [{ k: 'glowUntil', to: { r: 'choose', f: { path: true } } }], auto: true }),
+	// Portable Generator: "The attached feature gains illumination until the end of the turn. Then, if it's a machine, add 1 unique token to it."
+	'02210A:ab0': () => ({
+		text: "The attached feature gains illumination until the end of the turn. Then, if it's a machine, add 1 token to it.",
+		pre: [],
+		steps: [
+			{ k: 'glowUntil', to: { r: 'host' } },
+			{ k: 'addTok', what: 'tokens', amt: { n: 1 }, to: { r: 'host' }, when: { c: 'hostIs', f: { words: ['machine'] } } },
+		],
+		auto: true,
+	}),
 	// The Full Understory: "Scout X path cards. X is equal to twice the number of flora in play. If there are no flora in play, search the path deck for the next flora and put it into play."
 	'03013A:play': () => ({
 		text: 'Scout twice the number of flora in play; if there are none, find the next flora in the path deck.',
@@ -188,6 +289,15 @@ const BY_CHALLENGE: Record<string, Record<Sym, string>> = {
 	'01395B': { sun: 'Scout 2 path cards, then draw 1 path card.', mountain: 'Draw 1 path card.', crest: 'Scout 3 path cards, then draw 2 path cards.' },
 }
 
+/** Legacy of the Ancestors campaign: cards whose guide entry lets the Rangers leave at once by a way that isn't on the map. */
+export const EXIT_NOW: Record<string, { to: string[]; terrain: string; why: string }> = {
+	// Arcology Threshold (Spire): entries 58.x — to the Chimney, Ancient Ruins
+	'01360': { to: ['03251'], terrain: 'ancient_ruins', why: 'Arcology Threshold' },
+	// Arcology Sinkhole (Valley): entries 78.x — to the Drenching Chamber or the Scuttler Network, Cave System
+	'01320': { to: ['03259', '03264'], terrain: 'cave_system', why: 'Arcology Sinkhole' },
+	// The Spiral Stairway (Chimney): entry 121.x — up to Spire, Ancient Ruins
+	'03306': { to: ['01385'], terrain: 'ancient_ruins', why: 'The Spiral Stairway' },
+}
 export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	const key = id + side
 	const get = (part: string) => REWRITE[`${key}:${part}`]
@@ -197,6 +307,8 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 			if (t) p.challenge[sym] = effect(t)
 			else delete p.challenge[sym]
 		}
+		const b = BUILT_SYM[`${key}:${sym}`]
+		if (b) p.challenge[sym] = b()
 	}
 	p.tests.forEach((t, k) => {
 		const s = get(`test${k}`)
@@ -230,6 +342,8 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		// the lead Ranger's arrival line is the first one; the per-icon lines that follow are folded into it
 		p.arrival = [{ who: 'lead', effect: eff }]
 	}
+	const ex = EXIT_NOW[id]
+	if (ex && p.clear[0]) p.clear[0].effect = { ...p.clear[0].effect, steps: [...p.clear[0].effect.steps, { k: 'exitNow', ...ex }] }
 }
 
 /**
