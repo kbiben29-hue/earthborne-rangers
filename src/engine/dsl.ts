@@ -18,6 +18,8 @@ export interface Filter {
 	mine?: boolean
 	/** Presence at most n ("beings with 2 or fewer presence"). */
 	maxPresence?: number
+	/** In another area than this card ("If there is a flora in another area"). */
+	otherArea?: boolean
 }
 export type Ref =
 	| { r: 'self' }
@@ -33,6 +35,8 @@ export type Ref =
 	| { r: 'otherRanger' }
 	| { r: 'host' }
 	| { r: 'lastProgress' }
+	/** "the machine with the least power", "the feature with the most [progress]" */
+	| { r: 'mostTok' | 'leastTok'; f: Filter; what: 'tokens' | 'progress' | 'harm' }
 export type Amount =
 	| { n: number }
 	| { effort: true; per?: number; mult?: number }
@@ -48,6 +52,8 @@ export type Amount =
 	| { n: number; tale: number }
 	/** Total presence of the matching cards. */
 	| { sumPresence: Filter }
+	/** "… (minimum 1)" */
+	| { atLeast: number; of: Amount }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
 
 export type Step =
@@ -79,7 +85,19 @@ export type Step =
 	/** The path moment stays (placed in the surroundings / attached) instead of being discarded. */
 	| { k: 'keepMoment'; to: 'surroundings' }
 	| { k: 'energy'; n: number; aspect?: Aspect; gain: boolean }
-	| { k: 'moveTok'; what: 'progress' | 'harm'; from: Ref; to: Ref; n?: number }
+	| { k: 'moveTok'; what: 'progress' | 'harm' | 'tokens'; from: Ref; to: Ref; n?: number }
+	/** Glitterain: "For the remainder of this test, all areas count as illuminated." */
+	| { k: 'allLit' }
+	/** Legacy of the Ancestors: a passage cleared here opens the routes with its icon (swim / buck / lock) for today. */
+	| { k: 'unlock'; icon: string }
+	/** Legacy of the Ancestors campaign: "You may immediately proceed to the travel phase and travel to X (even if there are
+	 * ready cards with the Obstacle keyword in play). Build the path deck using the Y terrain set. If you do, discard the
+	 * current challenge card and do not resolve the remainder of this test." Asks first. */
+	| { k: 'exitNow'; to: string[]; terrain: string; why: string }
+	/** Lambance Rig, Portable Generator: "That card gains illumination until the end of the turn." */
+	| { k: 'glowUntil'; to: Ref }
+	/** Shuffle n random cards from a deck beside the path deck (or cards set aside) into the path deck. */
+	| { k: 'sideShuffleIn'; deck: string; n: number }
 	| { k: 'fromDiscard'; id: string }
 	| { k: 'extraPath'; n: number }
 	| { k: 'endRound' }
@@ -157,6 +175,22 @@ export type Cond =
 	| { c: 'lastAmt'; max: number }
 	| { c: 'terrain'; name: string; negate?: boolean }
 	| { c: 'pathDiscard'; min?: number; max?: number }
+	/** Legacy of the Ancestors: a card (this one / that one / the one this is attached to) or an area is illuminated. */
+	| { c: 'lit'; who?: 'self' | 'that' | 'host'; area?: 'reach' | 'along'; negate?: boolean }
+	/** "Powered [N]:" — this card has at least N power (n 0 = one per Ranger). */
+	| { c: 'powered'; n: number }
+	/** "If you traveled to this location from X". */
+	| { c: 'cameFrom'; name: string; negate?: boolean }
+	/** "this <card> has an attached <words>" */
+	| { c: 'hasAttached'; f: Filter }
+	/** "the location has 2 or more [progress]" / "fewer than 2[progress]" */
+	| { c: 'locProg'; min?: number; max?: number }
+	/** "2 or more [progress] were discarded this way" */
+	| { c: 'lastAmtMin'; min: number }
+	/** "you have less [FOC] energy than this swarm's presence" */
+	| { c: 'energyBelowPresence'; aspect: Aspect }
+	/** "if it's a machine" (the card this is attached to) */
+	| { c: 'hostIs'; f: Filter }
 
 export interface Effect {
 	/** Text as printed (flavor removed), for the log and the card viewer. */
@@ -198,10 +232,12 @@ export function normalize(s: string): string {
 	let t = s
 		.replace(/<f>[\s\S]*?<\/f>/g, ' ')
 		.replace(/<\/?[a-z]+>/gi, '')
-		.replace(/\[conditional\]|\[right_arrow\]/g, ' ⏩ ')
+		.replace(/\[conditional\]|\[right_arrow\]|\[then\]/g, ' ⏩ ')
 		.replace(/\s+/g, ' ')
 		.trim()
 	for (const [re, to] of TYPO) t = t.replace(re, to)
+	// Legacy of the Ancestors: "unique tokens" on tech are the card's own tokens
+	t = t.replace(/\bunique (tokens?)\b/gi, '$1')
 	return t
 }
 
@@ -248,6 +284,8 @@ function refOf(p: string): Ref | null {
 		if (/^(card|cards|path card)$/.test(m[2])) delete f.words
 		return { r: 'each', f }
 	}
+	if ((m = s.match(/^any one (\w+)$/))) return { r: 'choose', f: { words: [singular(m[1])] } }
+	if (/^the (other )?path card with the highest presence$/.test(s)) return { r: 'highest', f: { path: true, notSelf: true } }
 	if ((m = s.match(/^(?:a|an|one|another) (active |exhausted |ready )?(.+?)( of your choice| in play| along the way| within reach)?$/))) {
 		const f: Filter = { words: words(m[2]) }
 		if (m[3] === ' along the way') f.zone = 'along'
@@ -278,6 +316,11 @@ function refOf(p: string): Ref | null {
 		if (m[1]?.trim() === 'active') f.active = true
 		if (m[1]?.trim() === 'exhausted') f.exhausted = true
 		return { r: /high/.test(m[3]) ? 'highest' : 'lowest', f }
+	}
+	if ((m = s.match(/^the (active )?(\w+(?: or \w+)?) with the (most|least|fewest) (\[progress\]|\[harm\]|\w+)$/))) {
+		const f: Filter = { words: words(m[2]) }
+		if (m[1]) f.active = true
+		return { r: m[3] === 'most' ? 'mostTok' : 'leastTok', f, what: /progress/.test(m[4]) ? 'progress' : /harm/.test(m[4]) ? 'harm' : 'tokens' }
 	}
 	if ((m = p.trim().match(/^([A-Z][\w'’]+(?: [A-Z][\w'’]+)*)$/))) return { r: 'named', name: m[1] }
 	return null
@@ -334,7 +377,7 @@ export function sentence(raw: string): Step[] | null {
 	if (/^this is in addition to the test's standard effect$/i.test(s)) return []
 	s = s.replace(/^,?\s*once per day,\s*/i, '')
 	if ((m = s.match(/^(?:read )?\[guide\]\s*([\d.]+)$/i))) return [{ k: 'guide', entry: m[1].replace(/\.$/, '') }]
-	if ((m = s.match(/^read \[guide\]\s*([\d.]+)$/i))) return [{ k: 'guide', entry: m[1] }]
+	if ((m = s.match(/^read\s+\[guide\]\s*([\d.]+?)\.?$/i))) return [{ k: 'guide', entry: m[1] }]
 	if (/^soothe an equal (?:amount|number) of fatigue$/i.test(s)) return [{ k: 'soothe', amt: { same: true } }]
 	if ((m = s.match(new RegExp(`^add ${N} (?!\\[)([a-z]+) to (this card|this \\w+) for every (\\d+) effort$`, 'i')))) return [{ k: 'addTok', what: 'tokens', amt: { effort: true, per: Number(m[4]), mult: num(m[1]) }, to: { r: 'self' } }]
 	if ((m = s.match(/^move your \[ranger\] to (an? (?:active )?[\w' -]+?|the [\w' -]+? with the fewest \[ranger\] on it)(?: in play)?$/i)) && !/^(this|it|that)\b/i.test(m[1])) {
@@ -358,6 +401,41 @@ export function sentence(raw: string): Step[] | null {
 	if ((m = s.match(/^move (.+?),? (?:treating it as if it does not have ambush|without ambush)$/i))) {
 		const to = refOf(m[1])
 		if (to) return [{ k: 'move', to, noAmbush: true }]
+	}
+	if (/^for the remainder of this test, all areas count as illuminated$/i.test(s)) return [{ k: 'allLit' }]
+	if ((m = s.match(/^move (this \w+|it) to that area$/i))) return [{ k: 'move', to: /^it$/i.test(m[1]) ? { r: 'that' } : { r: 'self' }, area: 'sameAsThat' }]
+	// tokens on machines: "Add power equal to your effort to it", "Discard tokens equal to your effort from this card", "Add an equal number of tokens to a machine or tech"
+	if ((m = s.match(/^(add|discard|remove) (?!\[)(?:unique )?([a-z]+) (?:up to|equal to) your effort (?:to|from) (.+?)(?: \(minimum (\d+)\))?$/i))) {
+		const to = refOf(m[3])
+		const amt: Amount = m[4] ? { atLeast: Number(m[4]), of: { effort: true } } : { effort: true }
+		if (to) return [{ k: /^add$/i.test(m[1]) ? 'addTok' : 'remTok', what: 'tokens', amt, to }]
+	}
+	if ((m = s.match(/^add (?:an equal (?:amount|number) of|the same number of) (?!\[)(?:unique )?[a-z]+ to (.+)$/i))) {
+		const to = refOf(m[1])
+		if (to) return [{ k: 'addTok', what: 'tokens', amt: { same: true }, to }]
+	}
+	if ((m = s.match(/^(?:discard|remove) (?!\[)([a-z]+) equal to (?:its|that card's|their) presence from (.+?)(?: \(minimum (\d+)\))?$/i))) {
+		const to = refOf(m[2])
+		const amt: Amount = m[3] ? { atLeast: Number(m[3]), of: { presence: 'that' } } : { presence: 'that' }
+		if (to) return [{ k: 'remTok', what: 'tokens', amt, to }]
+	}
+	if ((m = s.match(/^(?:randomly choose and )?shuffle (\d+) (?:random )?(?:of the )?(?:set aside|remaining) cards? from the ([\w' -]+?) set into the path deck$/i))) return [{ k: 'sideShuffleIn', deck: `${m[2]} (set aside)`, n: Number(m[1]) }]
+	if ((m = s.match(/^you will be able to travel from this location along routes locked by the \[(\w+)\] icon$/i))) return [{ k: 'unlock', icon: m[1].toLowerCase() }]
+	// "Add 1 power to the machine with the least power." / "Add 3[progress] to the feature with the most [progress]."
+	if ((m = s.match(new RegExp(`^(add|discard|remove) ${N}\\s*(\\[progress\\]|\\[harm\\]|[a-z]+) (?:to|from) (the (?:active )?\\w+(?: or \\w+)? with the (?:most|least|fewest) (?:\\[progress\\]|\\[harm\\]|\\w+))$`, 'i')))) {
+		const to = refOf(m[4])
+		const what = /progress/.test(m[3]) ? 'progress' : /harm/.test(m[3]) ? 'harm' : 'tokens'
+		if (to) return [{ k: /^add$/i.test(m[1]) ? 'addTok' : 'remTok', what, amt: { n: num(m[2]) }, to }]
+	}
+	// "Move 1 power from one machine to another." / "Move 1 power from the location to an Unstable Ziggurat."
+	if ((m = s.match(new RegExp(`^move ${N} (?!\\[)([a-z]+) from one (\\w+(?: or \\w+)?) to another$`, 'i')))) {
+		const f: Filter = { words: words(m[3]) }
+		return [{ k: 'moveTok', what: 'tokens', from: { r: 'choose', f }, to: { r: 'choose', f: { ...f, notThat: true } }, n: num(m[1]) }]
+	}
+	if ((m = s.match(new RegExp(`^move (?:up to )?${N} (?!\\[)([a-z]+) from (.+?) to (.+)$`, 'i')))) {
+		const from = refOf(m[3])
+		const to = refOf(m[4])
+		if (from && to) return [{ k: 'moveTok', what: 'tokens', from, to, n: num(m[1]) }]
 	}
 	if ((m = s.match(new RegExp(`^move (?:up to )?${N}\\s*\\[(progress|harm)\\] from (.+?) to (.+?)(?: in the same area)?$`, 'i')))) {
 		const from = refOf(m[3])
@@ -455,6 +533,7 @@ export function sentence(raw: string): Step[] | null {
 	}
 	if ((m = s.match(new RegExp(`^(?:discard|remove) ${N} tokens? from (?:one of your equipped |an? )(\\w+)$`, 'i')))) return [{ k: 'remTok', what: 'tokens', amt: { n: num(m[1]) }, to: { r: 'choose', f: { words: [singular(m[2])] } } }]
 	if ((m = s.match(/^add (\d+) (\w+) to this card$/i))) return [{ k: 'addTok', what: 'tokens', amt: { n: Number(m[1]) }, to: { r: 'self' } }]
+	if ((m = s.match(new RegExp(`^add ${N} (?!\\[)[a-z]+ to (another [\\w ]+?)$`, 'i')))) return [{ k: 'addTok', what: 'tokens', amt: { n: num(m[1]) }, to: refOf(m[2]) ?? { r: 'choose', f: { words: words(m[2]), notSelf: true } } }]
 	if ((m = s.match(new RegExp(`^add ${N} tokens? to (the attached \\w+|an? [\\w ]+?)$`, 'i')))) {
 		const to = /attached/.test(m[2]) ? ({ r: 'host' } as Ref) : ({ r: 'choose', f: { words: words(m[2].replace(/ card$/, '')) } } as Ref)
 		return [{ k: 'addTok', what: 'tokens', amt: { n: num(m[1]) }, to }]
@@ -564,13 +643,33 @@ export function condition(raw: string): Cond | null {
 	const s = raw.trim().replace(/^if\s+/i, '').replace(/[.,]$/, '').trim()
 	let m: RegExpMatchArray | null
 	// "a and b"
-	if (/, and | and you have /i.test(s)) {
-		const parts = s.split(/,? and (?=you have|there is|this|a ranger|your)/i)
+	if (/, and | and you have | and there (?:is|are) /i.test(s)) {
+		const parts = s.split(/,? and (?=you have|there is|there are|this|a ranger|your)/i)
 		if (parts.length > 1) {
 			const all = parts.map((p) => condition(p))
 			if (all.every(Boolean)) return { c: 'and', all: all as Cond[] }
 		}
 	}
+	// "this being is illuminated or if you have 3 or more fatigue"
+	if ((m = s.match(/^(.+?),? or if (.+)$/i))) {
+		const a = condition(m[1])
+		const b = condition(m[2])
+		if (a && b) return { c: 'or', any: [a, b] }
+	}
+	// Legacy of the Ancestors: illumination
+	if ((m = s.match(/^(?:this|this \w+) is (not )?illuminated$/i))) return { c: 'lit', who: 'self', negate: !!m[1] }
+	if ((m = s.match(/^(?:it|that \w+) is (not )?illuminated$/i))) return { c: 'lit', who: 'that', negate: !!m[1] }
+	if ((m = s.match(/^(?:your )?(within reach|along the way)(?: area)? is (not )?illuminated$/i))) return { c: 'lit', area: /reach/i.test(m[1]) ? 'reach' : 'along', negate: !!m[2] }
+	if ((m = s.match(/^this \w+ is attached to an? \w+ that is (not )?illuminated$/i))) return { c: 'and', all: [{ c: 'selfAttached' }, { c: 'lit', who: 'host', negate: !!m[1] }] }
+	if ((m = s.match(/^you (did not travel|traveled) to this location from ([A-Z][\w' ]+)$/))) return { c: 'cameFrom', name: m[2], negate: /did not/.test(m[1]) }
+	if ((m = s.match(/^this \w+ has an attached (.+)$/i))) return { c: 'hasAttached', f: { words: words(m[1]) } }
+	if ((m = s.match(/^the location has (\d+) or more \[progress\]$/i))) return { c: 'locProg', min: Number(m[1]) }
+	if ((m = s.match(/^the location has fewer than (\d+)\s*\[progress\]$/i))) return { c: 'locProg', max: Number(m[1]) - 1 }
+	if ((m = s.match(/^(?:at least )?(\d+)(?: or more)?\s*\[progress\] (?:was|were) discarded(?: this way)?$/i))) return { c: 'lastAmtMin', min: Number(m[1]) }
+	if ((m = s.match(/^you have less \[?(AWA|FIT|FOC|SPI)\]? energy than this \w+'s presence$/i))) return { c: 'energyBelowPresence', aspect: m[1].toUpperCase() as Aspect }
+	if ((m = s.match(/^you have an equipped (\w+)$/i))) return { c: 'exists', f: { words: [m[1].toLowerCase()], mine: true }, bind: false }
+	if ((m = s.match(/^this \w+ (?:is not|isn't) attached$/i))) return { c: 'selfAttached', negate: true }
+	if ((m = s.match(/^there (?:is|are) (?:an?|at least 1|1 or more) (\w+) on (?:this|the) location$/i)) && !/\[/.test(m[1])) return { c: 'locTok', min: 1 }
 	if ((m = s.match(/^(?:your|the group's) effort (?:is|was) (\d+) or more$/i))) return { c: 'effortAtLeast', n: Number(m[1]) }
 	if ((m = s.match(/^(?:your|the group's) effort (?:is|was) less than (\d+)$/i))) return { c: 'effortAtLeast', n: Number(m[1]), below: true }
 	if ((m = s.match(/^(\d+) or fewer cards were added to the path deck this way$/i))) return { c: 'lastAmt', max: Number(m[1]) }
@@ -600,6 +699,10 @@ export function condition(raw: string): Cond | null {
 		if (/\bactive\b/i.test(m[3])) f.active = true
 		if (m[4] === 'along the way') f.zone = 'along'
 		if (m[4] === 'within reach') f.zone = 'reach'
+		if (/ in another area$/i.test(m[3])) {
+			f.words = words(m[3].replace(/ in another area$/i, ''))
+			f.otherArea = true
+		}
 		if (/ with any \[harm\]$/i.test(m[3])) {
 			f.words = words(m[3].replace(/ with any \[harm\]$/i, ''))
 			f.harm = 1
@@ -634,6 +737,13 @@ export function condition(raw: string): Cond | null {
 
 /** A whole effect line (challenge effect, test result, clear, refresh…). */
 export function effect(rawIn: string): Effect {
+	// Legacy of the Ancestors: "Powered [N]: …" only happens while this card has N or more power.
+	const pw = normalize(rawIn).match(/^Powered \[(\d+|ranger|per_ranger)\]:\s*(.*)$/i)
+	if (pw) {
+		const inner = effect(pw[2])
+		const need: Cond = { c: 'powered', n: /^\d+$/.test(pw[1]) ? Number(pw[1]) : 0 }
+		return { ...inner, text: normalize(rawIn), cond: inner.cond ? { c: 'and', all: [need, inner.cond] } : need }
+	}
 	const t = normalize(rawIn)
 	const text = t
 	let condText: string | undefined

@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMotion } from './motion'
 import { coachFor, eventNote, INTRO, type CoachStep } from './coach'
-import { GUIDE_PACK, GuideWindow } from './guide'
+import { GuideWindow, guidePackFor } from './guide'
 import { LESSON, lessonAt } from './lesson'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
 import { ASPECTS, card, CARDS, CHALLENGE, MISSIONS_CORE, SETS, TERRAINS, type Aspect } from '../data/data'
+import { LOA_MAPS, LOCK_NAME, STRATA } from '../data/arcology'
 import {
 	baseTests,
 	timingOf,
@@ -14,6 +15,8 @@ import {
 	between,
 	canTakeTurn,
 	canTravel,
+	travelOptions,
+	illuminated,
 	commonTargetOk,
 	costOf,
 	equipUsed,
@@ -882,7 +885,7 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 				</div>
 			)
 		case 'guide':
-			return <Guide entry={head.entry} why={head.why} pack={head.pack} dispatch={dispatch} hooks={hooks} />
+			return <Guide entry={head.entry} why={head.why} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
 		case 'scout':
 			return <Scout key={head.cards.join()} g={g} head={head} dispatch={dispatch} />
 		case 'equip':
@@ -1291,7 +1294,7 @@ export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
 	)
 }
 
-function Guide({ entry, why, pack, dispatch, hooks }: { entry: string; why: string; pack?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
+function Guide({ entry, why, pack, story, dispatch, hooks }: { entry: string; why: string; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
 	const [note, setNote] = useState('')
 	const [open, setOpen] = useState(false)
 	return (
@@ -1304,7 +1307,7 @@ function Guide({ entry, why, pack, dispatch, hooks }: { entry: string; why: stri
 			<button className="primary" onClick={() => setOpen(true)}>
 				📖 Open entry {entry}
 			</button>
-			{open && <GuideWindow entry={entry} pack={GUIDE_PACK[pack ?? 'Core'] ?? 'ebr'} onClose={() => setOpen(false)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
+			{open && <GuideWindow entry={entry} pack={guidePackFor(pack, story)} onClose={() => setOpen(false)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
 			<div className="row-input">
 				<input placeholder="Notable event to record (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
 				<button
@@ -1364,25 +1367,33 @@ function Scout({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: '
 }
 
 function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
-	const why = canTravel(g)
+	const opts = travelOptions(g)
+	const now = (g.exits ?? []).some((x) => x.now)
+	const why = now ? null : canTravel(g)
 	const here = card(g.inst[g.location].id)
+	// a "travel now" exit (Arcology Threshold, Sinkhole, Spiral Stairway) is the only way to go this time
+	const shown = now ? opts.filter((o) => o.exit) : opts
 	return (
 		<div className="panel prompt">
 			<h3>Travel?</h3>
-			{why ? <p className="warn">{why}</p> : <p>You've made enough progress at {here.name} to travel. Choose a nearby location, or stay.</p>}
+			{why ? <p className="warn">{why}</p> : now ? <p>The campaign guide lets you leave right away. Choose where to go, or stay.</p> : <p>You've made enough progress at {here.name} to travel. Choose a nearby location, or stay.</p>}
 			{!why && (
 				<ul className="links">
-					{(here.links ?? []).map((l) => (
-						<li key={l.to}>
+					{shown.map((l) => (
+						<li key={l.to + (l.exit ?? '')}>
 							<span>
 								<b>{card(l.to).name}</b> <small>by {TERRAINS[l.path] ?? l.path}</small>
 								{card(l.to).pivotal && <small className="pivotal"> ✦ pivotal</small>}
+								{STRATA[l.to] && <small> · stratum {STRATA[l.to]}</small>}
+								{l.exit && <small> · via {l.exit}</small>}
+								{l.lock && !l.blocked && <small> · {LOCK_NAME[l.lock]} cleared</small>}
+								{l.blocked && <small className="warn-text"> · {l.blocked}</small>}
 							</span>
 							<span className="btns">
-								<button className="go-btn" disabled={l.path === 'river'} title={l.path === 'river' ? 'You cannot travel along river paths until a card lets you.' : ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false })}>
+								<button className="go-btn" disabled={!!l.blocked} title={l.blocked ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false })}>
 									Travel
 								</button>
-								<button disabled={l.path === 'river'} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true })}>
+								<button disabled={!!l.blocked} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true })}>
 									Travel &amp; camp
 								</button>
 							</span>
@@ -1401,12 +1412,23 @@ function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
 	)
 }
 
-export function MapView({ g }: { g?: Game }) {
+export function MapView({ g, story }: { g?: Game; story?: string }) {
+	const loa = (g?.story ?? story) === 'loa'
 	return (
 		<div className="map">
-			{g && <p>You are at {nameOf(g, g.location)}.</p>}
-			<img src={imgUrl('01432A.jpg')} alt="Valley map, north" loading="lazy" />
-			<img src={imgUrl('01433A.jpg')} alt="Valley map, south" loading="lazy" />
+			{g && <p>You are at {nameOf(g, g.location)}{STRATA[g.inst[g.location]?.id] ? ` (arcology, stratum ${STRATA[g.inst[g.location].id]})` : ''}.</p>}
+			{loa ? (
+				<>
+					<img src={imgUrl(LOA_MAPS[0])} alt="Legacy of the Ancestors: the Valley" loading="lazy" />
+					<img src={imgUrl(LOA_MAPS[2])} alt="The arcology, strata 1 and 2" loading="lazy" />
+					<img src={imgUrl(LOA_MAPS[1])} alt="The arcology, stratum 3" loading="lazy" />
+				</>
+			) : (
+				<>
+					<img src={imgUrl('01432A.jpg')} alt="Valley map, north" loading="lazy" />
+					<img src={imgUrl('01433A.jpg')} alt="Valley map, south" loading="lazy" />
+				</>
+			)}
 		</div>
 	)
 }

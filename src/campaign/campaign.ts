@@ -1,5 +1,6 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
 import { card, CARDS, LOCATION_START, PREBUILT, weathersOf, type Aspect, type CardDef } from '../data/data'
+import { isArcology } from '../data/arcology'
 import type { Game } from '../engine/types'
 
 export interface CampaignRanger {
@@ -58,8 +59,10 @@ export interface Campaign {
 	aspirations?: Aspiration[]
 	/** Guide this campaign's setup and first day step by step. */
 	guided?: boolean
-	/** Expansions mixed into the Valley (pack codes: SiB, SoS, MoP, MoV). */
+	/** Expansions mixed into the Valley (pack codes: SiB, SoS, MoP, MoV; LoA for a Legacy of the Ancestors campaign). */
 	expansions?: string[]
+	/** Which story: Lure of the Valley (core box, the default) or Legacy of the Ancestors. */
+	story?: 'lotv' | 'loa'
 	/** The weather for the next day was picked by hand instead of from the tracker. */
 	weatherManual?: boolean
 	/** Rulebook, Customizing Difficulty with Weather: 'tracker' (recommended) or one weather card every day. */
@@ -105,12 +108,46 @@ export const WEATHER_MODES: { id: string; label: string }[] = [
 	{ id: '01375', label: 'Hard: always Howling Winds' },
 	{ id: '01376', label: 'Expert: always Electric Fog' },
 ]
-export const dailyWeather = (c: Pick<Campaign, 'weatherMode'>, day: number) => (c.weatherMode && c.weatherMode !== 'tracker' ? c.weatherMode : weatherForDay(day))
+/**
+ * Legacy of the Ancestors campaign tracker: two weathers a day — the top one (orange) on the Valley map,
+ * the bottom one (blue) on the arcology maps. [from, to, valley, arcology (id + side)].
+ */
+export const LOA_WEATHER: [from: number, to: number, valley: string, arcology: string, arcologySide: 'A' | 'B'][] = [
+	[1, 3, '01374', '03249', 'A'], // Downpour / Enveloping Silence
+	[4, 6, '01373', '03250', 'A'], // A Perfect Day / Glitterain
+	[7, 8, '01375', '03250', 'B'], // Howling Winds / Shimmering Runoff
+	[9, 12, '01374', '03249', 'A'],
+	[13, 15, '01373', '03250', 'A'],
+	[16, 18, '01374', '03249', 'A'],
+	[19, 21, '01373', '03250', 'A'],
+	[22, 23, '01375', '03250', 'B'],
+	[24, 27, '01374', '03249', 'A'],
+	[28, 30, '01373', '03250', 'A'],
+]
+export const LOA_DAYS = 30
+export const isLoa = (c: Pick<Campaign, 'story'>) => c.story === 'loa'
+/** Legacy of the Ancestors: today's weather on each map. */
+export function loaWeather(day: number): { valley: { id: string; side: 'A' | 'B' }; arcology: { id: string; side: 'A' | 'B' } } {
+	const row = LOA_WEATHER.find(([a, b]) => day >= a && day <= b) ?? LOA_WEATHER[LOA_WEATHER.length - 1]
+	return { valley: { id: row[2], side: 'A' }, arcology: { id: row[3], side: row[4] } }
+}
+/** The day's weather card (and side) for where the Rangers are. Difficulty settings replace the Valley weather only. */
+export function dayWeather(c: Pick<Campaign, 'weatherMode' | 'story' | 'location'>, day: number): { id: string; side: 'A' | 'B' } {
+	if (c.story === 'loa') {
+		const w = loaWeather(day)
+		if (isArcology(c.location)) return w.arcology
+		return c.weatherMode && c.weatherMode !== 'tracker' ? { id: c.weatherMode, side: 'A' } : w.valley
+	}
+	return { id: c.weatherMode && c.weatherMode !== 'tracker' ? c.weatherMode : weatherForDay(day), side: 'A' }
+}
+export const dailyWeather = (c: Pick<Campaign, 'weatherMode'> & Partial<Pick<Campaign, 'story' | 'location'>>, day: number) => dayWeather({ location: LOCATION_START, ...c }, day).id
 /** Campaign guide entries printed above days on the tracker (core box, and the expansions' starting entries). */
 const TRACKER_ENTRIES: Record<string, Record<number, string[]>> = { Core: { 3: ['94.1'], 4: ['1.04'] }, SiB: { 8: ['216.1'] }, SoS: { 24: ['246.1'] } }
+/** The Legacy of the Ancestors tracker's own printed entries. */
+const LOA_ENTRIES: Record<number, string[]> = { 4: ['199.2'] }
 /** Entries to read above this day (step 6 of setup): printed ones plus any the guide had you write in. */
-export function entriesForDay(c: Pick<Campaign, 'expansions' | 'dayEntries'>, day: number): string[] {
-	const printed = ['Core', ...(c.expansions ?? [])].flatMap((p) => TRACKER_ENTRIES[p]?.[day] ?? [])
+export function entriesForDay(c: Pick<Campaign, 'expansions' | 'dayEntries'> & Partial<Pick<Campaign, 'story'>>, day: number): string[] {
+	const printed = c.story === 'loa' ? (LOA_ENTRIES[day] ?? []) : ['Core', ...(c.expansions ?? [])].flatMap((p) => TRACKER_ENTRIES[p]?.[day] ?? [])
 	return [...new Set([...printed, ...(c.dayEntries?.[day] ?? [])])]
 }
 
@@ -120,7 +157,24 @@ export function weatherOptions(c: Pick<Campaign, 'expansions'>): { id: string; l
 	return [...WEATHER, ...extra]
 }
 
-export function newCampaign(name: string, rangers: CampaignRanger[], expansions: string[] = []): Campaign {
+/** Legacy of the Ancestors: the prologue's starting mission, THE DESCENT. */
+export const LOA_START_MISSION = '03357'
+
+export function newCampaign(name: string, rangers: CampaignRanger[], expansions: string[] = [], story: 'lotv' | 'loa' = 'lotv'): Campaign {
+	if (story === 'loa') {
+		// Legacy of the Ancestors prologue: Lone Tree Station, Woods terrain, the day 1 weather (Downpour), THE DESCENT.
+		// Spire in Bloom, Shadow of the Storm and Moments in the Valley belong to Lure of the Valley.
+		const exp = ['LoA', ...expansions.filter((x) => x === 'MoP')]
+		const w = loaWeather(1).valley
+		return {
+			...newCampaign(name, rangers, exp),
+			story: 'loa',
+			weather: w.id,
+			weatherSide: w.side,
+			missions: [{ id: LOA_START_MISSION, side: 'A', day: 1, note: '', boxes: 0 }],
+			entries: ['Prologue'],
+		}
+	}
 	return {
 		v: 1,
 		id: Math.random().toString(36).slice(2, 10),
@@ -179,9 +233,10 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	// Lingering Injury removed during the day ("return this card to your collection")
 	n.history.push({ day: n.day, summary: `${g.ended?.reason ?? 'Day ended.'} (${card(n.location).name})` })
 	n.day += 1
-	// the next day's weather comes from the campaign tracker
-	n.weather = dailyWeather(n, n.day)
-	n.weatherSide = 'A'
+	// the next day's weather comes from the campaign tracker (Legacy of the Ancestors: for the map you're on)
+	const nw = dayWeather(n, n.day)
+	n.weather = nw.id
+	n.weatherSide = nw.side
 	n.weatherManual = false
 	// Mission cards flipped during play keep their side.
 	for (const u of g.missions) {

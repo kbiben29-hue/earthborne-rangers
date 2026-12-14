@@ -31,7 +31,13 @@ const loadDoc = () =>
 export type GuidePack = 'ebr' | 'loa' | 'sib' | 'sos'
 export const GUIDE_PACK: Record<string, GuidePack> = { Core: 'ebr', LoA: 'loa', SiB: 'sib', SoS: 'sos' }
 
+/** Pages that aren't numbered entries. */
+const NAMED: Record<string, Partial<Record<GuidePack, string>>> = { Prologue: { loa: 'doc-campaign-guides-legacy-of-the-ancestors-prologue' } }
+/** Which guide to read from: a Legacy of the Ancestors campaign reads its own guide (its entries for Valley cards too). */
+export const guidePackFor = (cardPack: string | undefined, story: string | undefined): GuidePack => (story === 'loa' ? 'loa' : (GUIDE_PACK[cardPack ?? 'Core'] ?? 'ebr'))
 async function anchorFor(entry: string, pack: GuidePack): Promise<string | null> {
+	const named = NAMED[entry]
+	if (named) return named[pack] ?? Object.values(named)[0] ?? null
 	const idx = await loadIndex()
 	const ids = idx[entry] ?? idx[entry.replace(/[A-Za-z]+$/, '')]
 	if (!ids) return null
