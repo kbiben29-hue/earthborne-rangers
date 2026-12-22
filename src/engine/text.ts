@@ -1,7 +1,7 @@
 // Reads a card's text into its parts: keywords, tests, challenge effects, clear effects,
 // abilities, refresh / start of day / arrival setup. Each effect is run by the engine (dsl.ts).
 import type { Aspect, Approach } from '../data/data'
-import { effect, normalize, type Effect, type StepWhen } from './dsl'
+import { effect, normalize, type Effect, type Filter, type StepWhen } from './dsl'
 
 export type Sym = 'sun' | 'mountain' | 'crest'
 
@@ -15,6 +15,10 @@ export interface TestDef {
 	fail?: Effect
 	always?: Effect
 	raw: string
+	/** Card its test interacts with, when the text doesn't show it to the reader (chosen before the test). */
+	target?: Filter
+	/** A card that must be in play to perform it, and what to say when there is none. */
+	needs?: { f: Filter; why: string }
 	/** Path moments: "If the weather is inclement, this test's difficulty is [n] instead." */
 	inclement?: number
 }
@@ -91,7 +95,7 @@ function findTests(flat: string): { tests: TestDef[]; before: string } {
 	return { tests, before: flat.slice(0, hits[0].index!).trim() }
 }
 
-const KW = /^(Ambush|Obstacle|Friendly|Persistent|Unique|Fatiguing|Disconnected|Setup|Conduit|Manifestation|Deployed|Dormant|Spirit|Illumination|Mycelial|Untraversable)( \d+)?$/
+const KW = /^(Ambush|Obstacle|Friendly|Persistent|Unique|Fatiguing|Disconnected|Setup|Conduit|Manifestation|Deployed|Dormant|Spirit|Illumination|Mycelial|Untraversable|Dangerous)( \d+)?$/
 
 export function parse(text: string | undefined): Parsed {
 	const out: Parsed = { keywords: [], tests: [], challenge: {}, clear: [], arrival: [], abilities: [], other: [] }

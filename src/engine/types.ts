@@ -1,5 +1,5 @@
 import type { Aspect } from '../data/data'
-import type { Effect, Step } from './dsl'
+import type { Effect, Step, Via } from './dsl'
 import type { Sym } from './text'
 
 /** Where a card in play sits. */
@@ -20,6 +20,8 @@ export interface Inst {
 	owner: number | null
 	attachedTo: number | null
 	faceDown?: boolean
+	/** Infusion Canteen: the aspect chosen when it was played. */
+	aspect?: Aspect
 	/** Ranger card: whose deck it goes back to. */
 	deckOf?: number
 	kind: 'path' | 'ranger' | 'location' | 'weather' | 'mission' | 'role'
@@ -70,9 +72,16 @@ export interface Job {
 	/** Answer to an "ask" condition. */
 	asked?: boolean
 	/** Fully internal job (end of test, new round…). */
-	sys?: 'finishTest' | 'newRound' | 'endTurn' | 'momentDone' | 'drawPath' | 'moments' | 'readyAll' | 'clearDone'
+	sys?: 'finishTest' | 'newRound' | 'endTurn' | 'momentDone' | 'drawPath' | 'moments' | 'readyAll' | 'clearDone' | 'restEnd' | 'restDone'
 	/** A challenge effect: skipped if its card was cleared or exhausted earlier in the test. */
 	chal?: boolean
+	/** …unless a card says to resolve it anyway (Umbra's Shadow, Nal's Understanding). */
+	forced?: boolean
+	/** Cards already offered to cancel this challenge effect (Calming Presence); the last one is being asked about. */
+	guards?: number[]
+	guardAsked?: boolean
+	/** The result of a Ranger's own test: harm it adds is added by that Ranger. */
+	mine?: boolean
 	/** finishTest of a path moment's test: no turn ends. */
 	noTurn?: boolean
 	/** Answer to a choice with more than two options. */
@@ -110,20 +119,41 @@ export type Prompt =
 			fatigued: number
 			/** A path moment's test (index into its momentTests): not a turn, can't be cancelled. */
 			mt?: number
+			/** The test is printed on this moment, which is being played (Sky Whip): part of that turn, can't be cancelled. */
+			card?: string
+			/** Cards dodged by the test itself (Wrist-mounted Darter). */
+			free?: number[]
 			/** Group test: every Ranger may commit energy and icons. */
 			group?: boolean
 	  }
 	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number }
 	/** Pick a card in a Ranger's hand (or discard pile). */
-	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard'; options: number[]; optional: boolean }
+	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard' | 'deck' | /** The path deck followed by the path discard. */ 'path'; options: number[]; optional: boolean; /** Pick up to this many, in order (the first one ends up on top). */ max?: number; /** Whose pile it is, when it isn't the Ranger choosing. */ of?: number }
 	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[] }
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
 	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string }
-	| { kind: 'scout'; ranger: number; deck: 'path' | 'ranger' | `side:${string}`; cards: string[]; drawAfter?: number }
+	| { kind: 'scout'; ranger: number; deck: 'path' | 'ranger' | 'challenge' | `side:${string}`; cards: string[]; drawAfter?: number }
+	/** A challenge card is revealed and something can change it (Probability Compass, Throng of Life). The test isn't carried out until this is answered. */
+	| { kind: 'reveal'; ranger: number; challenge: number; title: string; text: string; commit: CommitIntent; options: RevealOption[] }
 	| { kind: 'equip'; ranger: number }
 	| { kind: 'travel' }
 	| { kind: 'dayOver'; reason: string }
+
+/** A change to a revealed challenge card. */
+export type RevealPick =
+	/** Probability Compass (`uid`, or a Functional Replica copying one): use another aspect's modifier for 1 energy of it. */
+	| { k: 'compass'; uid: number; aspect: Aspect }
+	/** Throng of Life: choose the modifier, then an additional icon to resolve. */
+	| { k: 'throng'; ranger: number; id: string; via?: Via; aspect?: Aspect; icon?: Sym }
+export interface RevealOption {
+	label: string
+	/** Card shown for this option. */
+	card: string
+	picks: RevealPick[]
+	/** Nothing more to choose: carry out the test. */
+	done?: boolean
+}
 
 export interface Game {
 	v: 1
@@ -174,13 +204,21 @@ export interface Game {
 	rewards: string[]
 	/** Rangers that suffered a third injury today (each adds a Lingering Injury). */
 	lingering: number[]
+	/** Rangers who treated a Lingering Injury today, once for each (it leaves their deck). */
+	treated?: number[]
 	/** Effects being carried out, first one runs. */
 	jobs: Job[]
 	lastTest: LastTest | null
 	/** Cards dodged / at presence 0 during the current test. */
 	dodge?: number[]
 	zeroPresence?: number[]
+	/** One With Nature: these cards have presence 0 for this many more turn ends. */
+	flatUntil?: { uids: number[]; turns: number }
+	/** A test is being resolved ("a maximum of 1[progress] per test"). */
+	testing?: boolean
 	fatiguedThisTest?: number
+	/** Challenge effects resolved during the current test (Scepter of Harmony). */
+	chalResolved?: number
 	/** Card that last got progress during the current test. */
 	progressTo?: number | null
 	/** Extra path cards the lead Ranger draws next round. */
@@ -189,6 +227,7 @@ export interface Game {
 	moment?: number | null
 }
 
+export type CommitIntent = Extract<Intent, { t: 'commit' }>
 export type Intent =
 	| { t: 'keep'; ranger: number; mulligan?: number[]; setup?: string }
 	| { t: 'test'; ranger: number; src: number | null; test: number | string; target?: number | null; useRole?: boolean }
@@ -206,12 +245,15 @@ export type Intent =
 			/** Keys of TestOptions.extras to use. */
 			extras?: string[]
 			versatile?: number[]
+			/** What was done with the revealed challenge card. */
+			reveal?: RevealPick[]
 			/** Group tests: what the other Rangers commit. */
 			others?: { ranger: number; energy: number; discards: number[] }[]
 	  }
 	| { t: 'cancelTest' }
+	| { t: 'reveal'; index: number }
 	| { t: 'choose'; uids: number[] }
-	| { t: 'pickHand'; index: number | null }
+	| { t: 'pickHand'; index: number | null; /** Several cards, in order (prompts with `max`). */ picks?: number[] }
 	| { t: 'answer'; yes: boolean; pick?: number }
 	| { t: 'manualDone' }
 	| { t: 'aspect'; a: Aspect }
@@ -220,7 +262,7 @@ export type Intent =
 	| { t: 'play'; ranger: number; hand: number; target?: number | null; x?: number; useRole?: boolean }
 	| { t: 'ability'; ranger: number; uid: number; line: number; useRole?: boolean }
 	| { t: 'rest'; ranger: number }
-	| { t: 'travel'; to: string; camp: boolean }
+	| { t: 'travel'; to: string; camp: boolean; /** By Hidden Trail, two paths away: the second path. */ trail?: string }
 	| { t: 'stay' }
 	| { t: 'endDay'; reason: string }
 	| { t: 'manual'; op: ManualOp }

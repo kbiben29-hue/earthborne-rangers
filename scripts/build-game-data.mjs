@@ -87,9 +87,10 @@ function clean(t) {
 		.replace(/\\(b|f|i)>/g, '</$1>')
 		.replace(/<f>(.*?)<f>/g, '<f>$1</f>')
 		.replace(/\r/g, '')
+		.replace(/\bReponse:/g, 'Response:')
 		.trim()
 }
-const KEYWORDS = ['Ambush', 'Obstacle', 'Friendly', 'Persistent', 'Unique', 'Fatiguing', 'Disconnected', 'Setup', 'Conduit', 'Manifestation', 'Deployed', 'Dormant', 'Expert', 'Illumination', 'Mycelial', 'Untraversable']
+const KEYWORDS = ['Ambush', 'Obstacle', 'Friendly', 'Persistent', 'Unique', 'Fatiguing', 'Disconnected', 'Setup', 'Conduit', 'Manifestation', 'Deployed', 'Dormant', 'Expert', 'Illumination', 'Mycelial', 'Untraversable', 'Dangerous']
 function keywords(text) {
 	const first = (text.split('\n')[0] || '').replace(/<[^>]+>/g, '')
 	const out = []

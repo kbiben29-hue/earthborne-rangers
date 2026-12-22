@@ -48,9 +48,6 @@ export const INTRO: { title: string; body: string }[] = [
 	},
 ]
 
-/** Cards the game still leaves partly to the player: not good tutorial suggestions. */
-const BY_HAND = new Set(['Reverb Locket', 'Perfect Recall', 'Functional Replica', 'Paratrepsis Whistle', 'Root Snare', 'Harmonize', 'Sky Whip', 'Local Fare'])
-
 /** A sensible move for Ranger r right now. */
 function suggest(g: Game, r: number): { what: string; hint: Hint; why: string } {
 	const R = g.rangers[r]
@@ -61,7 +58,7 @@ function suggest(g: Game, r: number): { what: string; hint: Hint; why: string } 
 	const pred = zoneCards(g, 'reach', r).find((i) => ready(i.uid) && typeOf(g, i.uid) === 'Being' && traitsOf(g, i.uid).includes('predator'))
 	if (pred && R.energy.AWA > 0) return { what: `Avoid ${nameOf(g, pred.uid)}`, hint: { buttons: ['avoid'], uids: [pred.uid] }, why: 'A ready predator within reach fatigues you whenever you reach past it, and its challenge effects can injure you. Avoid exhausts it.' }
 	// 2. Play a cheap gear or being from hand.
-	const h = R.hand.findIndex((id) => !BY_HAND.has(card(id).name) && ['Gear', 'Being'].includes(card(id).type) && typeof costOf(id) === 'number' && R.energy[card(id).aspect ?? 'AWA'] >= (costOf(id) as number) && (costOf(id) as number) <= 2)
+	const h = R.hand.findIndex((id) => ['Gear', 'Being'].includes(card(id).type) && typeof costOf(id) === 'number' && R.energy[card(id).aspect ?? 'AWA'] >= (costOf(id) as number) && (costOf(id) as number) <= 2)
 	if (h >= 0) return { what: `play ${card(R.hand[h]).name}`, hint: { hand: [h] }, why: 'Gear and companions stay in play and help you all day. Drag the glowing card from your hand up onto the table to play it (tap it first to read what it does).' }
 	// 3. Traverse the location if nothing blocks the way.
 	if (typeof t === 'number' && loc.progress < t && R.energy.FIT > 0) {
@@ -121,6 +118,8 @@ export function coachFor(g: Game, me: number, seen: Set<string>): CoachStep | nu
 				return { key: 'choose', title: 'Choose a card', body: `${h.text} The cards you can pick glow gold.` }
 			case 'ask':
 				return { key: 'ask', title: 'Your call', body: h.options ? 'Pick one of the options. A path moment’s choices are printed on the card too (tap it to read).' : h.yes ? 'Pick one of the two options.' : 'The game can’t tell this one by itself. Look at the table and answer.' }
+			case 'reveal':
+				return { key: 'reveal', title: 'Change the challenge card?', body: 'You have a card that can change the challenge card you just drew. Tap the card you want to use, or keep the result.' }
 			case 'aspect':
 				return { key: 'aspect', title: 'Pick an energy type', body: h.text }
 			case 'guide':

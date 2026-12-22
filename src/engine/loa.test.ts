@@ -268,7 +268,12 @@ test('days at every arcology location play out, one path after another', () => {
 			for (let k = 0; k < 250 && !g.ended; k++) {
 				const h = g.queue[0]
 				if (h) {
-					if (h.kind === 'test') g = apply(g, { t: 'commit', energy: 1, discards: [0], extra: 0, extras: testOptions(g, h).extras.slice(0, 1).map((x) => x.key) })
+					if (h.kind === 'test') {
+						// a card can't be both played for its effect and committed
+						const x = testOptions(g, h).extras.filter((y) => y.cost?.aspect !== h.aspect || g.rangers[h.ranger].energy[h.aspect] > y.cost.n).slice(0, 1)
+						const c = tryApply(g, { t: 'commit', energy: 1, discards: x[0]?.hand ? [] : [0], extra: 0, dodgeRole: true, extras: x.map((y) => y.key) })
+						g = c.err ? apply(g, { t: 'cancelTest' }) : c.g
+					}
 					else if (h.kind === 'travel') {
 						const ways = travelWays(g).filter((w) => !w.why)
 						g = canTravel(g) == null && ways.length ? apply(g, { t: 'travel', to: ways[k % ways.length].to, camp: false }) : apply(g, { t: 'stay' })
@@ -294,4 +299,15 @@ test('days at every arcology location play out, one path after another', () => {
 			}
 			assert.ok(g.round >= 1 && (g.ended || g.round > 1), `${card(id).name} seed ${seed}: round ${g.round}, ${g.queue[0]?.kind}`)
 		}
+})
+test('Dangerous: a card that fatigues you also deals 1 injury', () => {
+	const g = bare(byName('Oasis of Sunlight'))
+	const u = put(g, 'Spore Mushroom', 'reach')
+	assert.ok(has(g, u, 'Dangerous'))
+	const before = g.rangers[0].injuries
+	let n = apply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location })
+	n = settle(apply(n, { t: 'commit', energy: 1, discards: [], extra: 0 }))
+	assert.ok(n.rangers[0].injuries > before, JSON.stringify(n.log.slice(-9)))
+	// the injury is this card's doing, not the failed Traverse
+	assert.ok(n.log.some((l) => /Spore Mushroom is dangerous/.test(typeof l === 'string' ? l : JSON.stringify(l))))
 })

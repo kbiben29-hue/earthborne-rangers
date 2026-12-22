@@ -20,6 +20,22 @@ export interface Filter {
 	hasTok?: number
 	/** Presence at most n ("beings with 2 or fewer presence"). */
 	maxPresence?: number
+	/** Has at least n progress. */
+	prog?: number
+	/** Can take 1 more harm without going over its threshold. */
+	room?: boolean
+	/** Not friendly (weapons can't affect friendly cards). */
+	notFriendly?: boolean
+	/** The location counts too ("a trail"). */
+	loc?: boolean
+	/** Has this trait (the name doesn't count: "an aid card"). */
+	trait?: string
+	/** Has named tokens printed on it (sips, tracks, charges…). */
+	tokened?: boolean
+	/** Within reach of the Ranger resolving this (not of another Ranger). */
+	myReach?: boolean
+	/** Has at least one challenge effect. */
+	chal?: boolean
 }
 export type Ref =
 	| { r: 'self' }
@@ -28,7 +44,8 @@ export type Ref =
 	| { r: 'role' }
 	| { r: 'target' }
 	| { r: 'weather' }
-	| { r: 'choose'; f: Filter; n?: number }
+	/** `opt`: any number up to n, or none ("you may"). */
+	| { r: 'choose'; f: Filter; n?: number; opt?: boolean }
 	| { r: 'each'; f: Filter }
 	| { r: 'highest' | 'lowest'; f: Filter }
 	| { r: 'named'; name: string }
@@ -42,6 +59,8 @@ export type Amount =
 	| { effort: true; per?: number; mult?: number; min?: number }
 	| { presence: 'self' | 'that'; min?: number }
 	| { aspect: Aspect }
+	/** Energy of this type in that Ranger's pool. */
+	| { energy: Aspect }
 	| { tokens: 'self' }
 	| { all: true }
 	| { same: true }
@@ -52,13 +71,19 @@ export type Amount =
 	| { n: number; tale: number }
 	/** Total presence of the matching cards. */
 	| { sumPresence: Filter }
+	/** n, plus `more` if the card it goes to matches. */
+	| { n: number; more: number; f: Filter }
+	/** [harm] on "that" card in excess of its harm threshold. */
+	| { overHarm: true }
+/** Where a moment is played from when it isn't in hand: the discard (Perfect Recall) or a Reverb Locket. */
+export type Via = { v: 'recall' } | { v: 'locket'; uid: number }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
 
 export type Step =
 	| { k: 'addTok' | 'remTok'; what: 'progress' | 'harm' | 'tokens'; amt: Amount; to: Ref }
 	| { k: 'exhaust' | 'ready' | 'discard' | 'flip' | 'shuffleIn' | 'topOfPath' | 'faceDown'; to: Ref }
 	| { k: 'move'; to: Ref; area?: 'reach' | 'along' | 'other' | 'sameAsThat'; ranger?: 'other'; noAmbush?: boolean }
-	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who }
+	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who; /** Scouting Ranger cards: cards to draw afterwards. */ drawAfter?: number }
 	| { k: 'fatiguesYou'; from: Ref }
 	| { k: 'rangerToken'; to: Ref | { r: 'roleToken' }; each?: boolean }
 	| { k: 'guide'; entry: string; /** which box's guide, if not the card's own */ pack?: string }
@@ -73,7 +98,7 @@ export type Step =
 	| { k: 'endDay'; reason: string }
 	| { k: 'manual'; text: string }
 	| { k: 'byChallenge'; sun: StepWhen[]; mountain: StepWhen[]; crest: StepWhen[] }
-	| { k: 'either'; a: StepWhen[]; b: StepWhen[]; la: string; lb: string }
+	| { k: 'either'; a: StepWhen[]; b: StepWhen[]; la: string; lb: string; /** When one side can't be done, the other one is taken without asking. */ aIf?: Cond; bIf?: Cond }
 	/** Moments on the Path: "YOU CHOOSE / RANGERS CHOOSE / EACH RANGER CHOOSES" A) B) C). */
 	| { k: 'options'; opts: { label: string; steps: StepWhen[] }[]; each?: boolean }
 	/** A path moment's test (Parsed.momentTests[i]); group tests take effort from every Ranger. */
@@ -82,7 +107,7 @@ export type Step =
 	| { k: 'challengeAgain'; sun: StepWhen[]; mountain: StepWhen[]; crest: StepWhen[] }
 	/** The path moment stays (placed in the surroundings / attached) instead of being discarded. */
 	| { k: 'keepMoment'; to: 'surroundings' }
-	| { k: 'energy'; n: number; aspect?: Aspect; gain: boolean; /** n = the test's effort */ byEffort?: boolean }
+	| { k: 'energy'; n: number; aspect?: Aspect; gain: boolean; /** n = the test's effort */ byEffort?: boolean; /** The aspect chosen when this card was played. */ chosen?: boolean; who?: 'choose' }
 	/** Legacy of the Ancestors: every area is illuminated until the end of the test. */
 	| { k: 'litTest' }
 	/** This card gains illumination until the end of the turn. */
@@ -98,7 +123,17 @@ export type Step =
 	| { k: 'gearToHand' }
 	/** Resolve that card's challenge effect. */
 	| { k: 'resolveChallenge'; sym: 'sun' | 'mountain' | 'crest' }
-	| { k: 'moveTok'; what: 'progress' | 'harm'; from: Ref; to: Ref; n?: number }
+	| { k: 'moveTok'; what: 'progress' | 'harm' | 'tokens'; from: Ref; to: Ref; n?: number }
+	/** Infusion Canteen: choose an aspect for this card. */
+	| { k: 'pickAspect' }
+	/** "Exhaust (use X tokens)": choose how many to use ("the same amount" follows). */
+	| { k: 'useX' }
+	/** Exhaust up to one being for each energy of this type you have. */
+	| { k: 'exhaustUpTo'; aspect: Aspect }
+	/** Its presence is 0 until the end of the turn. */
+	| { k: 'zeroPresence'; to: Ref }
+	/** A Dear Friend: divide the cleared card's progress among other beings. */
+	| { k: 'spread' }
 	| { k: 'fromDiscard'; id: string }
 	| { k: 'extraPath'; n: number }
 	| { k: 'endRound' }
@@ -108,14 +143,50 @@ export type Step =
 	/** Pay for an ability: exhaust the card and/or use its tokens (the rest stops if it can't). */
 	| { k: 'payCard'; uid: number; exhaust: boolean; use: number }
 	/** Pay for a Response moment from hand and discard it. */
-	| { k: 'payMoment'; id: string; ranger?: number }
+	| { k: 'payMoment'; id: string; ranger?: number; via?: Via }
+	/** Discard any number (at least 1) of tokens from a card: the player says how many ("an equal number" follows). */
+	| { k: 'takeAny'; what: 'progress' | 'harm' | 'tokens'; f: Filter }
+	/** Perform a test printed on a moment that is being played. */
+	| { k: 'cardTest'; id: string; i: number }
+	/** Perfect Recall: choose a moment in your discard, pay its cost in [FOC] and play it. */
+	| { k: 'recall' }
+	/** Reverb Locket: attach a moment from your hand to this card. */
+	| { k: 'stowMoment' }
+	/** Functional Replica: resolve the effect of any equipped gear. */
+	| { k: 'replicate' }
 	/** Fatigue / injury that can no longer be prevented. */
-	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string }
+	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string; ranger?: number; path?: boolean; /** Preventions already offered: the others still can be. */ skip?: string[] }
 	| { k: 'note'; text: string }
 	| { k: 'record'; what: string; n: number }
 	/** Move a card from your discard (matching words) to the top of your fatigue stack / your hand. */
 	| { k: 'discardTo'; f: Filter; to: 'fatigue' | 'hand'; pick?: boolean }
-	| { k: 'fatigueToDeck'; n: number }
+	| { k: 'fatigueToDeck'; n: number; /** As many as your effort instead. */ effort?: boolean }
+	/** Put up to n cards of these types from any Rangers' discards on top of their own fatigue stacks. */
+	| { k: 'stackDiscards'; n: number; types: string[]; /** The card doing this isn't in the discard yet. */ not: string }
+	/** Search your deck for any number of cards and put them on top of your fatigue stack in the order you choose. */
+	| { k: 'deckToFatigue' }
+	/** "Choose a Ranger. That Ranger …": the steps run with that Ranger as "you" (only Rangers who can do it are offered). */
+	| { k: 'asRanger'; need: 'gear' | 'attachment'; steps: StepWhen[] }
+	/** The Right Tool: discard one of your equipped gear to search your deck for a gear and equip it for free. */
+	| { k: 'swapGear' }
+	/** The Mother of Invention: play an attachment from your discard as if it were in your hand. */
+	| { k: 'playAttachment' }
+	/** Move [progress] from "that" card to other cards in play, up to 1 on each. */
+	| { k: 'spreadOne' }
+	/** Resolve a challenge effect of "that" card, or each of them in the order you choose, even if it is exhausted. */
+	| { k: 'resolveChal'; all?: boolean; done?: string[] }
+	/** Divide fatigue to soothe (the [progress] on "that" card) between all Rangers. */
+	| { k: 'divideSoothe' }
+	/** "Exhaust (use X tokens): … a path card with presence X": choose the card and use that many tokens. */
+	| { k: 'usePresence' }
+	/** One With Nature: every card in play has presence 0 until the end of the next turn. */
+	| { k: 'allFlat' }
+	/** Shape the Earth: move any number of [progress] between these cards, as often as you like. */
+	| { k: 'redistribute'; f: Filter }
+	/** Search the path deck and discard for one of these cards (you pick which) and put it into play. */
+	| { k: 'pickPath'; f: Filter }
+	/** Return this card to its Ranger's collection (it leaves the deck for good). */
+	| { k: 'toCollection' }
 	/** Place a card from your hand on top of your fatigue stack (optional), then `back` returns from discard to hand. */
 	| { k: 'handToFatigue'; back?: string; to?: 'discard'; f?: Filter; random?: boolean }
 	/** Run the steps once for each Ranger (that Ranger is "you"). */
@@ -188,6 +259,12 @@ export type Cond =
 	| { c: 'energyLess'; aspect: Aspect }
 	/** More Ranger tokens on this card than power. */
 	| { c: 'crowded' }
+	/** "you have 1 or more [FOC] in your energy pool" */
+	| { c: 'energyMin'; aspect: Aspect; min: number }
+	/** n or more facedown cards are attached to this card. */
+	| { c: 'faceDownOnSelf'; min: number }
+	/** "if the being hasn't cleared" */
+	| { c: 'thatNotCleared' }
 
 export interface Effect {
 	/** Text as printed (flavor removed), for the log and the card viewer. */
@@ -224,6 +301,7 @@ const TYPO: [RegExp, string][] = [
 	[/\byout\b/g, 'your'],
 	[/\bcaards\b/g, 'cards'],
 	[/\]to\b/g, '] to'],
+	[/\]is\b/g, '] is'],
 ]
 export function normalize(s: string): string {
 	let t = s
@@ -363,7 +441,7 @@ export function sentence(raw: string): Step[] | null {
 		const b = sentence(m[2])
 		if (a?.length && b?.length) return [{ k: 'either', a, b, la: cap(m[1]), lb: cap(m[2]) }]
 	}
-	if (/^this is in addition to the test's standard effect$/i.test(s)) return []
+	if (/^this is in addition to the test['’]s standard effect$/i.test(s)) return []
 	// ---- Legacy of the Ancestors: illumination and power
 	const machine: Filter = { words: ['machine', 'tech'] }
 	if (/^for the remainder of this test, all areas (?:are|count as) illuminated$/i.test(s)) return [{ k: 'litTest' }]
@@ -540,7 +618,7 @@ export function sentence(raw: string): Step[] | null {
 	// exhaust / ready / discard / flip
 	if ((m = s.match(/^(exhaust|ready|discard|flip) (.+)$/i))) {
 		const verb = m[1].toLowerCase() as 'exhaust' | 'ready' | 'discard' | 'flip'
-		if (/^your role$/i.test(m[2])) return verb === 'exhaust' ? [{ k: 'exhaustRole' }] : null
+		if (/^your role$/i.test(m[2])) return verb === 'exhaust' ? [{ k: 'exhaustRole' }] : verb === 'ready' ? [{ k: 'ready', to: { r: 'role' } }] : null
 		if (verb === 'exhaust' && (m = m[2].match(new RegExp(`^${N} of your equipped gear$`, 'i')))) return [{ k: 'exhaustGear', n: num(m[1]) }]
 		const rest = s.replace(/^\w+ /, '')
 		if (verb === 'discard' && /^an equipped gear$/i.test(rest)) return [{ k: 'discardGear' }]
@@ -673,6 +751,7 @@ export function condition(raw: string): Cond | null {
 			if (all.every(Boolean)) return { c: 'and', all: all as Cond[] }
 		}
 	}
+	if ((m = s.match(/^you have (\d+) or more \[(AWA|FIT|FOC|SPI)\] in your energy pool$/i))) return { c: 'energyMin', aspect: m[2].toUpperCase() as Aspect, min: Number(m[1]) }
 	if ((m = s.match(/^(?:your|the group's) effort (?:is|was) (\d+) or more$/i))) return { c: 'effortAtLeast', n: Number(m[1]) }
 	if ((m = s.match(/^(?:your|the group's) effort (?:is|was) less than (\d+)$/i))) return { c: 'effortAtLeast', n: Number(m[1]), below: true }
 	if ((m = s.match(/^(\d+) or fewer cards were added to the path deck this way$/i))) return { c: 'lastAmt', max: Number(m[1]) }

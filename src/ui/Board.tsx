@@ -10,6 +10,9 @@ import {
 	baseTests,
 	timingOf,
 	attachments,
+	areaDodges,
+	asksX,
+	attachProblem,
 	availableTests,
 	between,
 	canTakeTurn,
@@ -17,6 +20,8 @@ import {
 	commonTargetOk,
 	costOf,
 	equipUsed,
+	aimAt,
+	dodgeOrder,
 	isResponse,
 	has,
 	iconsFor,
@@ -24,6 +29,7 @@ import {
 	P,
 	presence,
 	testOptions,
+	testOnly,
 	tokenEffort,
 	typeOf,
 	zoneCards,
@@ -243,19 +249,30 @@ export function Board({
 	const choosing = head?.kind === 'choose' ? head : null
 	const idle = !head && g.phase === 'turns'
 
+	/** A test printed on a card. A gear's test may first need the card you use it on. */
+	const startOwn = (uid: number, test: number | string, name: string) => {
+		const at = typeof test === 'number' ? aimAt(g, me, uid, test) : null
+		if (!at || at.length < 2) {
+			dispatch({ t: 'test', ranger: me, src: uid, test, useRole })
+			return
+		}
+		setBubble(null)
+		setSel(null)
+		setPick({ why: `${name}: tap the card to use it on`, ok: (u) => at.includes(u), done: (u) => dispatch({ t: 'test', ranger: me, src: uid, test, target: u, useRole }) })
+	}
 	// What a tap on a card in play can do right now
 	const cardActions = (uid: number) => {
 		const out: { label: string; aspect?: Aspect; run: () => void }[] = []
 		if (!idle || !g.inst[uid]) return out
 		for (const t of availableTests(g, me).filter((t) => t.src === uid))
-			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: uid, test: t.test, useRole }) })
+			out.push({ label: t.name, aspect: t.aspect, run: () => startOwn(uid, t.test, t.name) })
 		for (const t of baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, uid)))
 			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: uid, useRole }) })
 		P(g, uid).abilities.forEach((a, i) => {
-			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.text)) return
+			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) (?:performs?|scouts?)/i.test(a.text)) return
 			const inst = g.inst[uid]
 			if (inst.exhausted || (inst.zone === 'player' && inst.owner !== me && inst.kind !== 'path')) return
-			out.push({ label: a.text.replace(/^Exhaust(?: \(use [^)]*\))?:\s*/i, '').slice(0, 42), run: () => dispatch({ t: 'ability', ranger: me, uid, line: i }) })
+			out.push({ label: a.text.replace(/^Exhaust(?: \(use [^)]*\))?:\s*/i, '').slice(0, 42), run: () => dispatch({ t: 'ability', ranger: me, uid, line: i, useRole }) })
 		})
 		return out
 	}
@@ -314,7 +331,7 @@ export function Board({
 		const id = Rr.hand[i]
 		if (!id || !idle) return false
 		const c = card(id)
-		if (c.type === 'Attribute') return false
+		if (c.type === 'Attribute' || testOnly(id)) return false
 		const resp = isResponse(id)
 		const why = canTakeTurn(g, r)
 		if (!resp && why != null && why !== 'role') return false
@@ -324,15 +341,18 @@ export function Board({
 	const playHand = (r: number, i: number, dropOn?: number) => {
 		const id = g.rangers[r].hand[i]
 		const c = card(id)
-		const cost = costOf(id)
-		const x = cost === 'X' ? Number(prompt(`Pay how much for ${c.name}? (X)`, '1') || '0') : undefined
+		const x = asksX(id) ? Number(prompt(`Pay how much for ${c.name}? (X)`, '1') || '0') : undefined
 		setLifted(null)
+		if (c.type === 'Attachment' && /\bAttach to your role\./i.test((c.text ?? '').replace(/<[^>]+>/g, ''))) {
+			dispatch({ t: 'play', ranger: r, hand: i, x, useRole })
+			return
+		}
 		if (c.type === 'Attachment' && dropOn != null && g.inst[dropOn]) {
 			dispatch({ t: 'play', ranger: r, hand: i, target: dropOn, x, useRole })
 			return
 		}
 		if (c.type === 'Attachment' && !/^Search the path deck and discard for/i.test((c.text ?? '').replace(/<[^>]+>/g, ''))) {
-			setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (u) => !!g.inst[u], done: (u) => dispatch({ t: 'play', ranger: r, hand: i, target: u, x, useRole }) })
+			setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (u) => !!g.inst[u] && !attachProblem(g, id, u, r), done: (u) => dispatch({ t: 'play', ranger: r, hand: i, target: u, x, useRole }) })
 			return
 		}
 		dispatch({ t: 'play', ranger: r, hand: i, x, useRole })
@@ -859,8 +879,10 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 			return <Mulligan g={g} r={head.ranger} dispatch={dispatch} />
 		case 'test':
 			return <Commit key={g.log.length} g={g} head={head} dispatch={dispatch} coachEnergy={coachEnergy} />
+		case 'reveal':
+			return <Reveal head={head} dispatch={dispatch} />
 		case 'choose':
-			return <Choose g={g} head={head} dispatch={dispatch} />
+			return <Choose key={head.key + g.log.length} g={g} head={head} dispatch={dispatch} />
 		case 'ask':
 			return <Ask head={head} dispatch={dispatch} />
 		case 'pickHand':
@@ -973,9 +995,12 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	const tok = tokenEffort(g, head.ranger, head.target)
 	const minE = head.group && helpEnergy > 0 ? 0 : 1
 	const total = Math.max(0, Math.min(energy, max) + icons + tok + extra + boosts.length + helpEnergy + helpIcons + xsOn.reduce((n, x) => n + x.effort, 0) + opt.mods.reduce((n, m) => n + m.effort, 0))
-	const dodges = (dodgeRole ? 1 : 0) + xsOn.reduce((n, x) => n + x.dodge, 0) + resp.reduce((n, h) => n + (opt.responses.find((x) => x.hand === h && x.kind === 'dodge')?.n ?? 0), 0)
-	const hurting = opt.inWay.filter((u) => !has(g, u, 'Friendly')).sort((a, b) => presence(g, b) - presence(g, a))
-	const fat = hurting.slice(dodges).reduce((n, u) => n + Math.max(0, presence(g, u) - buffers), 0)
+	const dodges = (dodgeRole ? 1 : 0) + xsOn.reduce((n, x) => n + (x.among ? 0 : x.dodge), 0) + resp.reduce((n, h) => n + (opt.responses.find((x) => x.hand === h && x.kind === 'dodge')?.n ?? 0), 0)
+	const hurting = dodgeOrder(g, opt.inWay)
+	const inArea = areaDodges(hurting, xsOn)
+	const left = hurting.filter((u) => !inArea.includes(u)).slice(dodges)
+	const walls = left.filter((u) => has(g, u, 'Obstacle'))
+	const fat = left.filter((u) => !has(g, u, 'Friendly')).reduce((n, u) => n + Math.max(0, presence(g, u) - buffers), 0)
 	const toggle = (list: number[], set: (x: number[]) => void, v: number) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 	const respIdx = new Set(resp)
 	return (
@@ -991,6 +1016,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 					In the way: {hurting.map((u) => `${nameOf(g, u)} (${presence(g, u)})`).join(', ')} → you suffer {fat} fatigue.
 				</p>
 			)}
+			{head.mt == null && !head.card && walls.length > 0 && <p className="warn">Obstacle: dodge {walls.map((u) => nameOf(g, u)).join(' and ')} to go on, or cancel.</p>}
 			{(opt.dodgeRole != null || opt.greaves || opt.swap) && (
 				<div className="checks">
 					{opt.dodgeRole != null && hurting.length > 0 && (
@@ -1067,7 +1093,11 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 					))}
 					{opt.extras.map((x) => (
 						<label className="check" key={x.key}>
-							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs, x.key])} /> {x.label}
+							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => {
+								// a card played for its effect can't also be committed
+								if (!xs.includes(x.key) && x.hand?.ranger === head.ranger) setDisc(disc.filter((i) => R.hand[i] !== x.hand!.id))
+								setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs.filter((k) => !x.group || opt.extras.find((y) => y.key === k)?.group !== x.group), x.key])
+							}} /> {x.label}
 						</label>
 					))}
 				</div>
@@ -1150,31 +1180,70 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 				>
 					Draw a challenge card
 				</button>
-				{head.mt == null && <button onClick={() => dispatch({ t: 'cancelTest' })}>Cancel</button>}
+				{head.mt == null && !head.card && <button onClick={() => dispatch({ t: 'cancelTest' })}>Cancel</button>}
 			</div>
 		</div>
 	)
 }
 
+/** A revealed challenge card that can still be changed: tap the card to use. */
+function Reveal({ head, dispatch }: { head: Extract<Prompt, { kind: 'reveal' }>; dispatch: Dispatch }) {
+	const ch = CHALLENGE[head.challenge]
+	return (
+		<div className="panel prompt reveal">
+			<h3>{head.title}</h3>
+			<p>
+				<IconText text={head.text} />
+			</p>
+			<p className="sub">Tap a card:</p>
+			<ul className="options reveal-cards">
+				{head.options.map((o, k) => (
+					<li key={k}>
+						<button className={o.done ? 'on' : ''} onClick={() => dispatch({ t: 'reveal', index: k })}>
+							<img src={o.card === ch.id ? imgUrl(`${ch.id}.jpg`) : cardImg(o.card)} alt="" data-look={o.card} />
+							<span>{o.label}</span>
+						</button>
+					</li>
+				))}
+			</ul>
+		</div>
+	)
+}
+
 function PickHand({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 'pickHand' }>; dispatch: Dispatch }) {
-	const R = g.rangers[head.ranger]
-	const pile = head.from === 'hand' ? R.hand : R.discard
+	const R = g.rangers[head.of ?? head.ranger]
+	const pile = head.from === 'hand' ? R.hand : head.from === 'deck' ? R.deck : head.from === 'path' ? [...g.pathDeck, ...g.pathDiscard] : R.discard
+	// a deck is shown by type and name: its order isn't yours to know
+	const shown = head.from === 'deck' || head.from === 'path' ? head.options.slice().sort((a, b) => card(pile[a]).type.localeCompare(card(pile[b]).type) || card(pile[a]).name.localeCompare(card(pile[b]).name)) : head.options
+	const [many, setMany] = useState<number[]>([])
 	const [sel, setSel] = useState<number | null>(head.options.length === 1 ? head.options[0] : null)
 	return (
 		<div className="panel prompt">
 			<h3>{head.title}</h3>
 			<p>{head.text}</p>
-			<div className="hand mini">
-				{head.options.map((k) => (
-					<HandCard key={k} id={pile[k]} selected={sel === k} onClick={() => setSel(k)} />
-				))}
+			<div className={`hand mini ${shown.length > 5 ? 'wrap' : ''}`}>
+				{shown.map((k) =>
+					head.max != null ? (
+						<HandCard key={k} id={pile[k]} selected={many.includes(k)} note={many.includes(k) ? String(many.indexOf(k) + 1) : undefined} onClick={() => setMany(many.includes(k) ? many.filter((x) => x !== k) : many.length < head.max! ? [...many, k] : many)} />
+					) : (
+						<HandCard key={k} id={pile[k]} selected={sel === k} onClick={() => setSel(k)} />
+					),
+				)}
 			</div>
+			{head.max != null ? (
+				<div className="btns">
+					<button className="primary" disabled={!many.length && !head.optional} onClick={() => dispatch({ t: 'pickHand', index: null, picks: many })}>
+						{many.length ? `Choose ${many.length} card${many.length > 1 ? 's' : ''}` : 'Choose none'}
+					</button>
+				</div>
+			) : (
 			<div className="btns">
 				<button className="primary" disabled={sel == null} onClick={() => dispatch({ t: 'pickHand', index: sel })}>
 					{sel != null ? `Choose ${card(pile[sel]).name}` : 'Choose a card'}
 				</button>
 				{head.optional && <button onClick={() => dispatch({ t: 'pickHand', index: null })}>Skip</button>}
 			</div>
+			)}
 		</div>
 	)
 }
@@ -1185,7 +1254,7 @@ function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 
 		<div className="panel prompt">
 			<h3>{head.title}</h3>
 			<p>{head.text}</p>
-			<p className="sub">{head.max === 1 ? 'Tap a glowing card on the table, or pick it here.' : `Pick ${head.max}.`}</p>
+			<p className="sub">{head.max === 1 ? 'Tap a glowing card on the table, or pick it here.' : head.min < head.max ? `Pick up to ${head.max}.` : `Pick ${head.max}.`}</p>
 			<ul className="options">
 				{head.options.map((u) => (
 					<li key={u}>
@@ -1202,6 +1271,7 @@ function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 
 					</li>
 				))}
 			</ul>
+			{head.max === 1 && head.min === 0 && <button onClick={() => dispatch({ t: 'choose', uids: [] })}>No more</button>}
 			{head.max > 1 && (
 				<button className="primary" disabled={sel.length < head.min} onClick={() => dispatch({ t: 'choose', uids: sel })}>
 					Done
@@ -1336,15 +1406,15 @@ function Scout({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: '
 	return (
 		<div className="panel prompt">
 			<h3>
-				Scout {head.cards.length} {head.deck === 'path' ? 'path' : 'Ranger'} card{head.cards.length === 1 ? '' : 's'}
+				Scout {head.cards.length} {head.deck === 'path' ? 'path' : head.deck === 'challenge' ? 'challenge' : 'Ranger'} card{head.cards.length === 1 ? '' : 's'}
 			</h3>
-			<p className="sub">Put each card on the top or bottom of the {head.deck === 'path' ? 'path deck' : `${g.rangers[head.ranger].name}'s deck`}, in any order. The first card listed ends up on top.</p>
+			<p className="sub">Put each card on the top or bottom of the {head.deck === 'path' ? 'path deck' : head.deck === 'challenge' ? 'challenge deck' : `${g.rangers[head.ranger].name}'s deck`}, in any order. The first card listed ends up on top.</p>
 			<ul className="scout">
 				{order.map((c, k) => (
 					<li key={c.i}>
 						<HandCard id={c.id} />
 						<div>
-							<b>{card(c.id).name}</b>
+							<b>{head.deck === 'challenge' ? 'Challenge card' : card(c.id).name}</b>
 							<div className="btns">
 								<button onClick={() => move(k, -1)}>↑</button>
 								<button onClick={() => move(k, 1)}>↓</button>
@@ -1375,7 +1445,7 @@ function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
 			{!why && (
 				<ul className="links">
 					{ways.map((l) => (
-						<li key={l.to + l.path + (l.via ?? '')}>
+						<li key={l.to + l.path + (l.via ?? '') + (l.trail ?? '')}>
 							<span>
 								<b>{card(l.to).name}</b> <small>by {TERRAINS[l.path] ?? l.path}</small>
 								{card(l.to).pivotal && <small className="pivotal"> ✦ pivotal</small>}
@@ -1383,10 +1453,10 @@ function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
 								{l.why && l.path !== 'river' && <small className="locked"> 🔒 {l.why}</small>}
 							</span>
 							<span className="btns">
-								<button className="go-btn" disabled={!!l.why} title={l.why ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false })}>
+								<button className="go-btn" disabled={!!l.why} title={l.why ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false, trail: l.trail ? l.path : undefined })}>
 									Travel
 								</button>
-								<button disabled={!!l.why} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true })}>
+								<button disabled={!!l.why} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true, trail: l.trail ? l.path : undefined })}>
 									Travel &amp; camp
 								</button>
 							</span>
@@ -1474,7 +1544,7 @@ function Viewer({
 		const canPlay = c.type !== 'Attribute'
 		const play = (x?: number) => {
 			if (c.type === 'Attachment' && !/^Search the path deck and discard for/i.test((c.text ?? '').replace(/<[^>]+>/g, ''))) {
-				setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (uid) => !!g.inst[uid], done: (uid) => dispatch({ t: 'play', ranger: sel.ranger, hand: sel.index, target: uid, x, useRole }) })
+				setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (uid) => !!g.inst[uid] && !attachProblem(g, id, uid), done: (uid) => dispatch({ t: 'play', ranger: sel.ranger, hand: sel.index, target: uid, x, useRole }) })
 				close()
 				return
 			}
@@ -1492,7 +1562,7 @@ function Viewer({
 				<RulesText text={c.text} />
 				<div className="btns">
 					{canPlay && (
-						<button className="primary" disabled={!turnOk && !/Response:/.test(c.text || '')} onClick={() => (cost === 'X' ? play(Number(prompt('Pay how much (X)?', '1') || '0')) : play())}>
+						<button className="primary" disabled={!turnOk && !/Response:/.test(c.text || '')} onClick={() => (asksX(id) ? play(Number(prompt('Pay how much (X)?', '1') || '0')) : play())}>
 							Play ({cost} {c.aspect})
 						</button>
 					)}
@@ -1532,7 +1602,13 @@ function Viewer({
 			{(tests.length > 0 || commons.length > 0) && g.phase === 'turns' && (
 				<div className="btns">
 					{tests.map((t) => (
-						<button key={String(t.test)} className="primary" disabled={!turnOk || R.energy[t.aspect] < 1} onClick={() => dispatch({ t: 'test', ranger: me, src: inst.uid, test: t.test, useRole })}>
+						<button key={String(t.test)} className="primary" disabled={!turnOk || R.energy[t.aspect] < 1} onClick={() => {
+							const at = typeof t.test === 'number' ? aimAt(g, me, inst.uid, t.test) : null
+							if (at && at.length > 1) {
+								setPick({ why: `${t.name}: tap the card to use it on`, ok: (u) => at.includes(u), done: (u) => dispatch({ t: 'test', ranger: me, src: inst.uid, test: t.test, target: u, useRole }) })
+								close()
+							} else dispatch({ t: 'test', ranger: me, src: inst.uid, test: t.test, useRole })
+						}}>
 							{t.name} <small className={`asp-${t.aspect}`}>{t.aspect}</small> [{t.diff === 'X' ? `X=${Math.max(1, presence(g, inst.uid))}` : t.diff}]
 						</button>
 					))}
@@ -1546,7 +1622,7 @@ function Viewer({
 			{abilities.length > 0 && (
 				<div className="btns">
 					{abilities.map(({ l, i }) => (
-						<button key={i} onClick={() => dispatch({ t: 'ability', ranger: me, uid: inst.uid, line: i })}>
+						<button key={i} onClick={() => dispatch({ t: 'ability', ranger: me, uid: inst.uid, line: i, useRole })}>
 							Use: {l.slice(0, 48)}{l.length > 48 ? '…' : ''}
 						</button>
 					))}

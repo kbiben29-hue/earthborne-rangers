@@ -2,14 +2,13 @@
 // effect is rewritten here in plain sentences the reader understands, with the same meaning.
 // Keys: card id + side + part. Parts: sun, mountain, crest, test0, test0fail, clear, refresh,
 // enters, arrival0…  A few effects that need special steps are built in code below.
-import { stratumOf } from '../data/data'
+import { stratumOf, type Aspect } from '../data/data'
 import { LOA_BUILT, LOA_REWRITE } from './arcology'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
-import type { Parsed, Sym } from './text'
+import type { Parsed, Sym, TestDef } from './text'
 
 export const REWRITE: Record<string, string> = {
 	// Caustic Mulcher
-	'01265A:sun': 'If there is another active being, exhaust it. If there is another active being, attach it to this being. If there is no other active being, move your [ranger] to this being.',
 	'01265A:crest': 'Add 1[harm] to each being attached to this being. Each Ranger with their [ranger] on this being suffers 1 injury.',
 	'01265A:test0': 'Exhaust this being. Return your [ranger] to your role.',
 	// Circling Irix
@@ -107,6 +106,13 @@ export const REWRITE: Record<string, string> = {
 	'01410B:arrival0': 'Draw 1 path card.',
 	'01410B:arrival1': 'Draw 1 path card.',
 
+	// Hydrolens Goggles
+	'01040A:test0': 'Scout path cards equal to your effort. Draw 1 path card.',
+	// Dolewood Canoe
+	'01213A:test0': 'Move your [ranger] to this feature or return your [ranger] to your role.',
+	// Orlin Thumper
+	'01071A:test0': 'Add 1[harm] to a being. Exhaust it.',
+
 	// ---------------- Stewards of the Valley (Ranger cards)
 	// Grell's Secret Map
 	'03002A:ab0': 'Add 1 hunch to this card. Add 1[progress] to the location.',
@@ -135,6 +141,22 @@ export const REWRITE: Record<string, string> = {
 	'03063A:test0': 'Shuffle the top card of your fatigue stack into your deck. Add 2[progress] to each human within reach.',
 }
 
+/** Challenge effects built from steps (keyed id+side:icon). */
+const BUILT_SYM: Record<string, () => Effect> = {
+	// Caustic Mulcher: "If there is another active being, exhaust it and attach it to this biomeld. If not, move your [ranger] to this biomeld."
+	'01265A:sun': () => ({
+		text: 'If there is another active being, exhaust it and attach it to this biomeld. If not, move your [ranger] to this biomeld.',
+		pre: [],
+		steps: [
+			{ k: 'rangerToken', to: { r: 'self' }, when: { c: 'exists', f: { words: ['being'], active: true, notSelf: true }, negate: true, bind: false } },
+			{ k: 'exhaust', to: { r: 'choose', f: { words: ['being'], active: true, notSelf: true } } },
+			{ k: 'attach', what: { r: 'that' }, to: { r: 'self' } },
+		],
+		auto: true,
+	}),
+}
+
+const sootheByEnergy = (a: Aspect): Effect => ({ text: `Choose a Ranger. That Ranger soothes fatigue equal to the number of [${a}] in their energy pool.`, pre: [], steps: [{ k: 'soothe', amt: { energy: a }, who: 'choose' }], auto: true })
 /** Effects built from steps, where even a rewrite can't say it. */
 const BUILT: Record<string, () => Effect> = {
 	// The Full Understory: "Scout X path cards. X is equal to twice the number of flora in play. If there are no flora in play, search the path deck for the next flora and put it into play."
@@ -180,8 +202,252 @@ const BUILT: Record<string, () => Effect> = {
 		],
 		auto: true,
 	}),
+	// Trail Mix, Philosopher's Honey, Quisi's Favorite Snack
+	'01004A:ab0': () => sootheByEnergy('FIT'),
+	'01227A:ab0': () => sootheByEnergy('FOC'),
+	'01228A:ab0': () => sootheByEnergy('SPI'),
+	// One Eye Open
+	'01019A:ab0': () => ({ text: 'Exhaust up to one being for each [AWA] in your energy pool.', pre: [], steps: [{ k: 'exhaustUpTo', aspect: 'AWA' }], auto: true }),
+	// Loose-Leaf Tea Kit
+	'01034A:ab1': () => ({ text: 'Choose a Ranger. That Ranger gains 1 energy of any type.', pre: [], steps: [{ k: 'energy', n: 1, gain: true, who: 'choose' }], auto: true }),
+	// Field Journal
+	'01046A:ab0': () => ({ text: 'Add entries equal to the number of [FOC] in your energy pool.', pre: [], steps: [{ k: 'addTok', what: 'tokens', amt: { energy: 'FOC' }, to: { r: 'self' } }], auto: true }),
+	// Infusion Canteen
+	'01059A:ab0': () => ({ text: 'Gain 1 energy matching the chosen aspect.', pre: [], steps: [{ k: 'energy', n: 1, gain: true, chosen: true }], auto: true }),
+	// Guardian
+	'01065A:ab0': () => ({ text: "Reduce a being's presence to 0 until the end of the turn.", pre: [], steps: [{ k: 'zeroPresence', to: { r: 'choose', f: { words: ['being'] } } }], auto: true }),
+	// Pokodo the Ferret
+	'01077A:ab0': () => ({
+		text: 'Discard 1[progress] from this being to add 1 token to an aid card and 2[progress] to another being.',
+		pre: [{ k: 'remTok', what: 'progress', amt: { n: 1 }, to: { r: 'self' } }],
+		steps: [
+			{ k: 'addTok', what: 'tokens', amt: { n: 1 }, to: { r: 'choose', f: { trait: 'aid', tokened: true } } },
+			{ k: 'addTok', what: 'progress', amt: { n: 2 }, to: { r: 'choose', f: { words: ['being'], notSelf: true } } },
+		],
+		auto: true,
+	}),
+	// A Dear Friend
+	'01078A:ab0': () => ({ text: 'Move the [progress] from it to any number of other beings, divided as you choose.', pre: [], steps: [{ k: 'spread' }], auto: true }),
+	// Prodigy of the Floating Tower
+	'01080A:ab0': () => ({ text: 'Choose a manifestation in your discard and add it to your hand.', pre: [], steps: [{ k: 'discardTo', f: { words: ['manifestation'] }, to: 'hand', pick: true }], auto: true }),
+	// The conduits: "Exhaust (use X tokens): …"
+	'01083A:ab1': () => ({ text: 'Scout X path cards.', pre: [{ k: 'useX' }], steps: [{ k: 'scoutPath', amt: { same: true } }], auto: true }),
+	'01086A:ab1': () => ({ text: 'Add X[progress] to a trail.', pre: [{ k: 'useX' }], steps: [{ k: 'addTok', what: 'progress', amt: { same: true }, to: { r: 'choose', f: { words: ['trail'], loc: true } } }], auto: true }),
+	'01089A:ab1': () => ({ text: 'Scout X Ranger cards.', pre: [{ k: 'useX' }], steps: [{ k: 'scoutRanger', amt: { same: true } }], auto: true }),
+	'01092A:ab1': () => ({ text: 'Add X[progress] to a being.', pre: [{ k: 'useX' }], steps: [{ k: 'addTok', what: 'progress', amt: { same: true }, to: { r: 'choose', f: { words: ['being'] } } }], auto: true }),
+	// Kinetic Glass Sculpture
+	'01206A:ab0': () => ({ text: 'Exhaust and move a being.', pre: [], steps: [{ k: 'exhaust', to: { r: 'choose', f: { words: ['being'] } } }, { k: 'move', to: { r: 'that' } }], auto: true }),
+	// Biosign Sensor
+	'01222A:ab0': () => ({ text: 'Scout path cards equal to the number of beings in play.', pre: [], steps: [{ k: 'scoutPath', amt: { count: { words: ['being'] }, mult: 1 } }], auto: true }),
+	// Functional Replica
+	'01013A:ab0': () => ({ text: "Choose a Ranger's equipped gear and resolve its effect.", pre: [], steps: [{ k: 'replicate' }], auto: true }),
+	// Moment of Desperation (a weapon: it can't affect a friendly being)
+	'01015A:play': () => ({
+		text: 'Discard one of your equipped gear to add [harm] to a being equal to the number of tokens on it.',
+		pre: [{ k: 'discardGear' }],
+		steps: [{ k: 'addTok', what: 'harm', amt: { same: true }, to: { r: 'choose', f: { words: ['being'], notFriendly: true } } }],
+		auto: true,
+	}),
+	// Nature's Abundance
+	'01035A:play': () => ({
+		text: 'Each Ranger may add 1[harm] to a flora to soothe 1 fatigue and gain 1 energy of any type.',
+		pre: [],
+		steps: [
+			{
+				k: 'eachRanger',
+				steps: [
+					{
+						k: 'either',
+						a: [
+							{ k: 'addTok', what: 'harm', amt: { n: 1 }, to: { r: 'choose', f: { words: ['flora'], room: true } } },
+							{ k: 'soothe', amt: { n: 1 } },
+							{ k: 'energy', n: 1, gain: true },
+						],
+						b: [],
+						la: 'Add 1 harm to a flora: soothe 1 fatigue and gain 1 energy',
+						lb: 'No thanks',
+						when: { c: 'exists', f: { words: ['flora'], room: true }, bind: false },
+					},
+				],
+			},
+		],
+		auto: true,
+	}),
+	// Afforded by Nature (a weapon)
+	'01044A:play': () => ({
+		text: 'Discard any number of [progress] from a trail to add an equal number of [harm] to a being.',
+		pre: [{ k: 'takeAny', what: 'progress', f: { words: ['trail'], prog: 1, loc: true } }],
+		steps: [{ k: 'addTok', what: 'harm', amt: { same: true }, to: { r: 'choose', f: { words: ['being'], notFriendly: true } } }],
+		auto: true,
+	}),
+	// ---------------- core cards, third batch
+	// Paths We've Roamed Before
+	'01002A:play': () => ({ text: "Choose up to 4 moments or attributes from any Rangers' discards and place them on top of their fatigue stacks.", pre: [], steps: [{ k: 'stackDiscards', n: 4, types: ['Moment', 'Attribute'], not: '01002' }], auto: true }),
+	// Meditation Pillow
+	'01009A:test0': () => ({ text: 'Shuffle cards from your fatigue stack into your Ranger deck equal to your effort.', pre: [], steps: [{ k: 'fatigueToDeck', n: 0, effort: true }], auto: true }),
+	// The Right Tool
+	'01010A:play': () => ({ text: 'A Ranger may discard one of their equipped gear to search their deck for a gear and equip it for free.', pre: [], steps: [{ k: 'asRanger', need: 'gear', steps: [{ k: 'swapGear' }] }], auto: true }),
+	// The Mother of Invention
+	'01014A:play': () => ({ text: "Choose an attachment in a Ranger's discard. That Ranger may play it as if it were in their hand.", pre: [], steps: [{ k: 'asRanger', need: 'attachment', steps: [{ k: 'playAttachment' }] }], auto: true }),
+	// A Gentle Nudge
+	'01021A:play': () => ({
+		text: 'Each Ranger may move a being within reach of them and add 1[progress] to it.',
+		pre: [],
+		steps: [{ k: 'eachRanger', steps: [{ k: 'move', to: { r: 'choose', f: { words: ['being'], myReach: true }, opt: true } }, { k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'that' } }] }],
+		auto: true,
+	}),
+	// A Deeper Understanding
+	'01024A:play': () => ({ text: 'Move [progress] from a being to other cards in play, up to 1 on each.', pre: [{ k: 'spreadOne' }], steps: [], auto: true }),
+	// Healing Touch
+	'01025A:play': () => ({
+		text: 'Choose one: discard 1[harm] from a being to add 3[progress] to it, or heal 1 injury from a Ranger.',
+		pre: [],
+		steps: [
+			{
+				k: 'either',
+				a: [{ k: 'remTok', what: 'harm', amt: { n: 1 }, to: { r: 'choose', f: { words: ['being'], harm: 1 } } }, { k: 'addTok', what: 'progress', amt: { n: 3 }, to: { r: 'that' } }],
+				b: [{ k: 'heal', amt: { n: 1 }, who: 'choose' }],
+				la: 'Discard 1[harm] from a being to add 3[progress] to it',
+				lb: 'Heal 1 injury from a Ranger',
+				aIf: { c: 'exists', f: { words: ['being'], harm: 1 }, bind: false },
+				bIf: { c: 'injured' },
+			},
+		],
+		auto: true,
+	}),
+	// Carbonforged Trowel: Tend
+	'01032A:test0': () => ({
+		text: 'Add or remove [harm] from a flora equal to your effort.',
+		pre: [],
+		steps: [{ k: 'either', a: [{ k: 'addTok', what: 'harm', amt: { effort: true }, to: { r: 'target' } }], b: [{ k: 'remTok', what: 'harm', amt: { effort: true }, to: { r: 'target' } }], la: 'Add [harm]', lb: 'Remove [harm]', bIf: { c: 'targetIs', f: { harm: 1 } } }],
+		auto: true,
+	}),
+	// Share in the Valley's Secrets
+	'01041A:play': () => ({ text: 'Exhaust each obstacle. Suffer fatigue equal to the number of obstacles exhausted this way.', pre: [], steps: [{ k: 'exhaust', to: { r: 'each', f: { words: ['obstacle'], ready: true } } }, { k: 'fatigue', amt: { same: true } }], auto: true }),
+	// Cradled by the Earth
+	'01050A:play': () => ({ text: 'Soothe fatigue equal to the [progress] on a trail, divided between all Rangers.', pre: [], steps: [{ k: 'divideSoothe' }], auto: true }),
+	// Orlin Thumper, failed: "discard 1[progress] from that being; if you cannot, it fatigues you instead"
+	'01071A:test0fail': () => ({
+		text: 'Discard 1[progress] from that being; if you cannot, it fatigues you instead.',
+		pre: [],
+		steps: [
+			{ k: 'fatiguesYou', from: { r: 'target' }, when: { c: 'not', x: { c: 'targetIs', f: { prog: 1 } } } },
+			{ k: 'remTok', what: 'progress', amt: { n: 1 }, to: { r: 'target' }, when: { c: 'targetIs', f: { prog: 1 } } },
+		],
+		auto: true,
+	}),
+	// Ancestral Teachings
+	'01076A:play': () => ({
+		text: 'Exhaust a being. Add [progress] to it equal to the number of exhausted beings within reach.',
+		pre: [],
+		steps: [{ k: 'exhaust', to: { r: 'choose', f: { words: ['being'], ready: true } } }, { k: 'addTok', what: 'progress', amt: { count: { words: ['being'], exhausted: true, myReach: true }, mult: 1 }, to: { r: 'that' } }],
+		auto: true,
+	}),
+	// Sil's Sketchbook
+	'01204A:ab0': () => ({ text: 'Exhaust a path card with presence X.', pre: [{ k: 'usePresence' }], steps: [{ k: 'exhaust', to: { r: 'that' } }], auto: true }),
+	'01204A:test0': () => ({ text: "Add sketches to this book equal to that card's presence.", pre: [], steps: [{ k: 'addTok', what: 'tokens', amt: { presence: 'that' }, to: { r: 'self' } }], auto: true }),
+	// Ar Tel's Vaulting Rod
+	'01211A:ab0': () => ({ text: 'Exhaust an obstacle.', pre: [], steps: [{ k: 'exhaust', to: { r: 'choose', f: { words: ['obstacle'], ready: true } } }], auto: true }),
+	'01211A:test0': () => ({ text: 'Add 2[progress] to a water card and soothe 2 fatigue.', pre: [], steps: [{ k: 'addTok', what: 'progress', amt: { n: 2 }, to: { r: 'target' } }, { k: 'soothe', amt: { n: 2 } }], auto: true }),
+	// The Kasende Technique (a weapon)
+	'01214A:play': () => ({
+		text: 'Add 5[harm] to a being. Suffer fatigue equal to the [harm] on it in excess of its harm threshold.',
+		pre: [],
+		steps: [{ k: 'addTok', what: 'harm', amt: { n: 5 }, to: { r: 'choose', f: { words: ['being'], notFriendly: true } } }, { k: 'fatigue', amt: { overHarm: true } }],
+		auto: true,
+	}),
+	// Tala's Perseverance
+	'01216A:play': () => ({ text: "Add 3[progress] to a trail (5 if it's a mountain or obstacle).", pre: [], steps: [{ k: 'addTok', what: 'progress', amt: { n: 3, more: 2, f: { words: ['mountain', 'obstacle'], loc: true } }, to: { r: 'choose', f: { words: ['trail'], loc: true } } }], auto: true }),
+	// Umbra's Shadow
+	'01217A:play': () => ({
+		text: 'You may move each being. Then resolve a challenge effect on a being of your choice, even if it is exhausted.',
+		pre: [],
+		steps: [{ k: 'move', to: { r: 'choose', f: { words: ['being'] }, n: 99, opt: true } }, { k: 'resolveChal' }],
+		auto: true,
+	}),
+	// Silaro's Insight
+	'01220A:play': () => ({
+		text: "Scout 1 path card, 1 challenge card, and 1 Ranger card from each Ranger's deck.",
+		pre: [],
+		steps: [{ k: 'scoutPath', amt: { n: 1 } }, { k: 'scoutChallenge', amt: { n: 1 } }, { k: 'eachRanger', steps: [{ k: 'scoutRanger', amt: { n: 1 } }] }],
+		auto: true,
+	}),
+	// Clarity of the Headwaters
+	'01224A:play': () => ({ text: 'Search your Ranger deck for any number of cards and place them on top of your fatigue stack in the order of your choice.', pre: [], steps: [{ k: 'deckToFatigue' }], auto: true }),
+	// Nal's Understanding
+	'01225A:play': () => ({
+		text: "Add 5[progress] to a being. If it hasn't cleared, resolve each of its challenge effects in an order of your choice.",
+		pre: [],
+		steps: [{ k: 'addTok', what: 'progress', amt: { n: 5 }, to: { r: 'choose', f: { words: ['being'] } } }, { k: 'resolveChal', all: true, when: { c: 'thatNotCleared' } }],
+		auto: true,
+	}),
+	// Hy Pimpot's Secret Recipe (X = the harm added; soothing comes first here only so X is still at hand)
+	'01226A:play': () => ({
+		text: 'Add 1[harm] to each flora, that much [progress] to each being, and each Ranger soothes that much fatigue.',
+		pre: [],
+		steps: [{ k: 'addTok', what: 'harm', amt: { n: 1 }, to: { r: 'each', f: { words: ['flora'] } } }, { k: 'soothe', amt: { same: true }, who: 'each' }, { k: 'addTok', what: 'progress', amt: { same: true }, to: { r: 'each', f: { words: ['being'] } } }],
+		auto: true,
+	}),
+	// Connectedness of All Things
+	'01230A:play': () => ({ text: 'Each Ranger soothes all fatigue.', pre: [], steps: [{ k: 'soothe', amt: { n: 999 }, who: 'each' }], auto: true }),
+	// One With Nature
+	'01069A:play': () => ({ text: 'Reduce the presence of each card in play to 0 until the end of the next turn.', pre: [], steps: [{ k: 'allFlat' }], auto: true }),
+	// Shape the Earth
+	'01085A:play': () => ({
+		text: 'Add 1[progress] to each feature and location. Then you may move any number of [progress] between them.',
+		pre: [],
+		steps: [{ k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'each', f: { words: ['feature', 'location'], loc: true } } }, { k: 'redistribute', f: { words: ['feature', 'location'], loc: true } }],
+		auto: true,
+	}),
+	// Seen Through Cycles
+	'01091A:play': () => ({
+		text: 'Shuffle a being into the path deck. Then search the path deck and discard for a being and put it into play.',
+		pre: [],
+		steps: [{ k: 'shuffleIn', to: { r: 'choose', f: { words: ['being'], path: true } } }, { k: 'pickPath', f: { words: ['being'] } }],
+		auto: true,
+	}),
+	// Light As a Feather
+	'01205A:play': () => ({ text: 'Shuffle any number of path cards within reach into the path deck, then draw 1 path card.', pre: [], steps: [{ k: 'shuffleIn', to: { r: 'choose', f: { path: true, myReach: true }, n: 99, opt: true } }, { k: 'drawPath', amt: { n: 1 } }], auto: true }),
+	// Touch of the Verdessa
+	'01215A:play': () => ({
+		text: "Add 1[harm] to a flora to add 4[harm] or 4[progress] to a path card (6 if it's a biomeld).",
+		pre: [{ k: 'addTok', what: 'harm', amt: { n: 1 }, to: { r: 'choose', f: { words: ['flora'] } } }],
+		steps: [
+			{
+				k: 'either',
+				a: [{ k: 'addTok', what: 'progress', amt: { n: 4, more: 2, f: { words: ['biomeld'] } }, to: { r: 'choose', f: { path: true } } }],
+				b: [{ k: 'addTok', what: 'harm', amt: { n: 4, more: 2, f: { words: ['biomeld'] } }, to: { r: 'choose', f: { path: true } } }],
+				la: 'Add 4[progress] to a path card (6 to a biomeld)',
+				lb: 'Add 4[harm] to a path card (6 to a biomeld)',
+			},
+		],
+		auto: true,
+	}),
+	// Lingering Injury
+	'01240A:test0': () => ({ text: 'Return this card to your collection.', pre: [], steps: [{ k: 'toCollection' }], auto: true }),
+	// Hy Pimpot, Chef
+	'01345A:test0': () => ({
+		text: 'Attach a flora facedown to Hy. If there are 3 flora attached to Hy: [guide] 47.4',
+		pre: [],
+		steps: [{ k: 'attach', what: { r: 'choose', f: { words: ['flora'], path: true } }, to: { r: 'self' }, faceDown: true }, { k: 'guide', entry: '47.4', when: { c: 'faceDownOnSelf', min: 3 } }],
+		auto: true,
+	}),
 	// Dolewood Lute
 	'03068A:ab0': () => ({ text: 'Choose a Ranger. That Ranger soothes 1 fatigue (2 if a tale is attached to their role).', pre: [], steps: [{ k: 'soothe', amt: { n: 1, tale: 1 }, who: 'choose' }], auto: true }),
+}
+
+/** What a test needs besides its effect: the card it interacts with, or a card that must be in play. */
+const TEST_EXTRA: Record<string, Partial<TestDef>> = {
+	// Carbonforged Trowel: Tend
+	'01032A:test0': { target: { words: ['flora'] } },
+	// Wrist-mounted Darter: the dodge is done when the test starts (`dodgesAll` in the engine)
+	'01058A:test0': { always: undefined },
+	// Sil's Sketchbook: Sketch
+	'01204A:test0': { target: { path: true } },
+	// Ar Tel's Vaulting Rod: Fish
+	'01211A:test0': { target: { words: ['water'], loc: true }, needs: { f: { words: ['water'], loc: true }, why: 'There is no water card in play.' } },
+	// Hy Pimpot: Harvest
+	'01345A:test0': { needs: { f: { words: ['flora'], path: true }, why: 'There is no flora in play to harvest.' } },
 }
 
 /** "Draw 1 challenge card and do the following based on its icon" arrivals. */
@@ -202,7 +468,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 			if (t) p.challenge[sym] = effect(t)
 			else delete p.challenge[sym]
 		}
-		const b = make(sym)
+		const b = BUILT_SYM[`${key}:${sym}`]?.() ?? make(sym)
 		if (b) p.challenge[sym] = b
 	}
 	p.tests.forEach((t, k) => {
@@ -211,6 +477,12 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		const f = get(`test${k}fail`)
 		if (f !== undefined) t.fail = effect(f)
 		t.success = make(`test${k}`) ?? t.success
+		const b = BUILT[`${key}:test${k}`]
+		if (b) t.success = b()
+		const bf = BUILT[`${key}:test${k}fail`]
+		if (bf) t.fail = bf()
+		const x = TEST_EXTRA[`${key}:test${k}`]
+		if (x) Object.assign(t, x)
 	})
 	const c = get('clear')
 	if (c !== undefined && p.clear[0]) p.clear[0].effect = effect(c)
