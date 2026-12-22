@@ -780,6 +780,13 @@ img.big.land {
 .hand.mini .hand-card {
 	width: 76px;
 }
+/* a deck or a long discard to pick from */
+.hand.mini.wrap {
+	flex-wrap: wrap;
+	max-height: 42dvh;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+}
 .side {
 	grid-area: side;
 	overflow: auto;
@@ -2316,4 +2323,12 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 /* long labels must not squash the tick box */
 .check input {
 	flex: none;
+}
+
+/* icons inside the text of a choice (the picture rule above is for cards) */
+.options button .ic-img {
+	width: auto;
+	height: 1.1em;
+	border-radius: 0;
+	box-shadow: none;
 }

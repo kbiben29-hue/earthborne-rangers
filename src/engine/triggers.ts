@@ -95,6 +95,7 @@ export function readTiming(timing: string): On[] | null {
 	if (/^you would suffer 1 or more fatigue from a path card$/i.test(t)) return [{ ev: 'wouldFatigue', you: true, fromPath: true }]
 	// Safeguard costs an injury, so it is only offered for another Ranger's (its harm half is in the engine's 'addTok' step)
 	if (/^a Ranger would suffer an injury or \[harm\] would be added to a being$/i.test(t)) return [{ ev: 'wouldInjury', other: true }]
+	if (/^a Ranger would suffer 1 or more fatigue$/i.test(t)) return [{ ev: 'wouldFatigue' }]
 	if (/^you would suffer 1 or more fatigue$/i.test(t)) return [{ ev: 'wouldFatigue', you: true }]
 	if (/^you would suffer 1 or more fatigue or an injury while this spirit is within reach$/i.test(t))
 		return [

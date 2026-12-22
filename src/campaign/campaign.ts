@@ -226,11 +226,15 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	n.location = loc?.id ?? n.location
 	n.terrain = g.terrain
 	n.camped = !!g.ended?.camp
+	// Lingering Injury treated during the day ("return this card to your collection"); a new one can still be added below
+	for (const r of g.treated ?? []) {
+		const k = n.rangers[r]?.deck.indexOf(LINGERING_INJURY) ?? -1
+		if (k >= 0) n.rangers[r].deck.splice(k, 1)
+	}
 	for (const r of g.lingering) {
 		const cr = n.rangers[r]
 		if (cr && !cr.deck.includes(LINGERING_INJURY)) cr.deck.push(LINGERING_INJURY)
 	}
-	// Lingering Injury removed during the day ("return this card to your collection")
 	n.history.push({ day: n.day, summary: `${g.ended?.reason ?? 'Day ended.'} (${card(n.location).name})` })
 	n.day += 1
 	// the next day's weather comes from the campaign tracker (Legacy of the Ancestors: for the map you're on)

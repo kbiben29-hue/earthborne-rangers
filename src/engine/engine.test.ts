@@ -84,7 +84,8 @@ test('cards within reach are between you and cards along the way', () => {
 	g.inst[uidAlong] = { uid: uidAlong, id: '01273', side: 'A', exhausted: false, progress: 0, harm: 0, tokens: 0, zone: 'along', owner: null, attachedTo: null, kind: 'path' }
 	assert.deepEqual(between(g, 0, uidAlong), [uidReach])
 	assert.deepEqual(between(g, 0, g.location).sort(), [uidReach, uidAlong].sort())
-	// Shale Scree is an obstacle: can't traverse the location past it
+	// Shale Scree is an obstacle: can't traverse the location past it (the role can dodge one card while it is ready)
+	g.inst[g.rangers[0].roleUid].exhausted = true
 	const t = tryApply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location })
 	assert.match(t.err ?? '', /obstacle/)
 	assert.match(canTravel(g) ?? '', /progress|obstacle/)
@@ -133,7 +134,10 @@ test('a random day plays out without crashing', () => {
 		for (let k = 0; k < 300 && !g.ended; k++) {
 			const h = g.queue[0]
 			if (h) {
-				if (h.kind === 'test') g = apply(g, { t: 'commit', energy: 1, discards: [0, 1], extra: 0, dodgeRole: true, boosts: [], responses: [0] })
+				if (h.kind === 'test') {
+					const c = tryApply(g, { t: 'commit', energy: 1, discards: [0, 1], extra: 0, dodgeRole: true, boosts: [], responses: [0] })
+					g = c.err ? apply(g, { t: 'cancelTest' }) : c.g
+				}
 				else if (h.kind === 'travel') {
 					const links = card(g.inst[g.location].id).links!.filter((l) => l.path !== 'river')
 					g = canTravel(g) == null ? apply(g, { t: 'travel', to: links[k % links.length].to, camp: k > 200 }) : apply(g, { t: 'stay' })

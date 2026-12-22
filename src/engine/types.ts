@@ -75,6 +75,8 @@ export interface Job {
 	sys?: 'finishTest' | 'newRound' | 'endTurn' | 'momentDone' | 'drawPath' | 'moments' | 'readyAll' | 'clearDone' | 'restEnd' | 'restDone'
 	/** A challenge effect: skipped if its card was cleared or exhausted earlier in the test. */
 	chal?: boolean
+	/** …unless a card says to resolve it anyway (Umbra's Shadow, Nal's Understanding). */
+	forced?: boolean
 	/** Cards already offered to cancel this challenge effect (Calming Presence); the last one is being asked about. */
 	guards?: number[]
 	guardAsked?: boolean
@@ -119,12 +121,14 @@ export type Prompt =
 			mt?: number
 			/** The test is printed on this moment, which is being played (Sky Whip): part of that turn, can't be cancelled. */
 			card?: string
+			/** Cards dodged by the test itself (Wrist-mounted Darter). */
+			free?: number[]
 			/** Group test: every Ranger may commit energy and icons. */
 			group?: boolean
 	  }
 	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number }
 	/** Pick a card in a Ranger's hand (or discard pile). */
-	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard'; options: number[]; optional: boolean }
+	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard' | 'deck' | /** The path deck followed by the path discard. */ 'path'; options: number[]; optional: boolean; /** Pick up to this many, in order (the first one ends up on top). */ max?: number; /** Whose pile it is, when it isn't the Ranger choosing. */ of?: number }
 	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[] }
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
@@ -188,12 +192,18 @@ export interface Game {
 	rewards: string[]
 	/** Rangers that suffered a third injury today (each adds a Lingering Injury). */
 	lingering: number[]
+	/** Rangers who treated a Lingering Injury today, once for each (it leaves their deck). */
+	treated?: number[]
 	/** Effects being carried out, first one runs. */
 	jobs: Job[]
 	lastTest: LastTest | null
 	/** Cards dodged / at presence 0 during the current test. */
 	dodge?: number[]
 	zeroPresence?: number[]
+	/** One With Nature: these cards have presence 0 for this many more turn ends. */
+	flatUntil?: { uids: number[]; turns: number }
+	/** A test is being resolved ("a maximum of 1[progress] per test"). */
+	testing?: boolean
 	fatiguedThisTest?: number
 	/** Challenge effects resolved during the current test (Scepter of Harmony). */
 	chalResolved?: number
@@ -249,7 +259,7 @@ export type Intent =
 	| { t: 'cancelTest' }
 	| { t: 'reveal'; index: number }
 	| { t: 'choose'; uids: number[] }
-	| { t: 'pickHand'; index: number | null }
+	| { t: 'pickHand'; index: number | null; /** Several cards, in order (prompts with `max`). */ picks?: number[] }
 	| { t: 'answer'; yes: boolean; pick?: number }
 	| { t: 'manualDone' }
 	| { t: 'aspect'; a: Aspect }

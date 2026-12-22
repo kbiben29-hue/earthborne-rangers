@@ -73,7 +73,10 @@ test('days at every expansion location play out without crashing', () => {
 			for (let k = 0; k < 250 && !g.ended; k++) {
 				const h = g.queue[0]
 				if (h) {
-					if (h.kind === 'test') g = apply(g, { t: 'commit', energy: 1, discards: [0], extra: 0, extras: testOptions(g, h).extras.slice(0, 1).map((x) => x.key) })
+					if (h.kind === 'test') {
+						const c = tryApply(g, { t: 'commit', energy: 1, discards: [0], extra: 0, dodgeRole: true, extras: testOptions(g, h).extras.slice(0, 1).map((x) => x.key) })
+						g = c.err ? apply(g, { t: 'cancelTest' }) : c.g
+					}
 					else if (h.kind === 'travel') {
 						const links = card(g.inst[g.location].id).links!.filter((l) => l.path !== 'river')
 						g = canTravel(g) == null && links.length ? apply(g, { t: 'travel', to: links[k % links.length].to, camp: false }) : apply(g, { t: 'stay' })
