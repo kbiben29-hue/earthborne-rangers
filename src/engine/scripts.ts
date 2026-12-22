@@ -279,6 +279,47 @@ const BUILT: Record<string, () => Effect> = {
 		],
 		auto: true,
 	}),
+	// Functional Replica
+	'01013A:ab0': () => ({ text: "Choose a Ranger's equipped gear and resolve its effect.", pre: [], steps: [{ k: 'replicate' }], auto: true }),
+	// Moment of Desperation (a weapon: it can't affect a friendly being)
+	'01015A:play': () => ({
+		text: 'Discard one of your equipped gear to add [harm] to a being equal to the number of tokens on it.',
+		pre: [{ k: 'discardGear' }],
+		steps: [{ k: 'addTok', what: 'harm', amt: { same: true }, to: { r: 'choose', f: { words: ['being'], notFriendly: true } } }],
+		auto: true,
+	}),
+	// Nature's Abundance
+	'01035A:play': () => ({
+		text: 'Each Ranger may add 1[harm] to a flora to soothe 1 fatigue and gain 1 energy of any type.',
+		pre: [],
+		steps: [
+			{
+				k: 'eachRanger',
+				steps: [
+					{
+						k: 'either',
+						a: [
+							{ k: 'addTok', what: 'harm', amt: { n: 1 }, to: { r: 'choose', f: { words: ['flora'], room: true } } },
+							{ k: 'soothe', amt: { n: 1 } },
+							{ k: 'energy', n: 1, gain: true },
+						],
+						b: [],
+						la: 'Add 1 harm to a flora: soothe 1 fatigue and gain 1 energy',
+						lb: 'No thanks',
+						when: { c: 'exists', f: { words: ['flora'], room: true }, bind: false },
+					},
+				],
+			},
+		],
+		auto: true,
+	}),
+	// Afforded by Nature (a weapon)
+	'01044A:play': () => ({
+		text: 'Discard any number of [progress] from a trail to add an equal number of [harm] to a being.',
+		pre: [{ k: 'takeAny', what: 'progress', f: { words: ['trail'], prog: 1, loc: true } }],
+		steps: [{ k: 'addTok', what: 'harm', amt: { same: true }, to: { r: 'choose', f: { words: ['being'], notFriendly: true } } }],
+		auto: true,
+	}),
 	// Dolewood Lute
 	'03068A:ab0': () => ({ text: 'Choose a Ranger. That Ranger soothes 1 fatigue (2 if a tale is attached to their role).', pre: [], steps: [{ k: 'soothe', amt: { n: 1, tale: 1 }, who: 'choose' }], auto: true }),
 }

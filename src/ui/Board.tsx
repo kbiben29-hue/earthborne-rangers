@@ -11,6 +11,9 @@ import {
 	baseTests,
 	timingOf,
 	attachments,
+	areaDodges,
+	asksX,
+	attachProblem,
 	availableTests,
 	between,
 	canTakeTurn,
@@ -27,6 +30,7 @@ import {
 	P,
 	presence,
 	testOptions,
+	testOnly,
 	tokenEffort,
 	typeOf,
 	zoneCards,
@@ -258,7 +262,7 @@ export function Board({
 			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.text)) return
 			const inst = g.inst[uid]
 			if (inst.exhausted || (inst.zone === 'player' && inst.owner !== me && inst.kind !== 'path')) return
-			out.push({ label: a.text.replace(/^Exhaust(?: \(use [^)]*\))?:\s*/i, '').slice(0, 42), run: () => dispatch({ t: 'ability', ranger: me, uid, line: i }) })
+			out.push({ label: a.text.replace(/^Exhaust(?: \(use [^)]*\))?:\s*/i, '').slice(0, 42), run: () => dispatch({ t: 'ability', ranger: me, uid, line: i, useRole }) })
 		})
 		return out
 	}
@@ -317,7 +321,7 @@ export function Board({
 		const id = Rr.hand[i]
 		if (!id || !idle) return false
 		const c = card(id)
-		if (c.type === 'Attribute') return false
+		if (c.type === 'Attribute' || testOnly(id)) return false
 		const resp = isResponse(id)
 		const why = canTakeTurn(g, r)
 		if (!resp && why != null && why !== 'role') return false
@@ -327,15 +331,14 @@ export function Board({
 	const playHand = (r: number, i: number, dropOn?: number) => {
 		const id = g.rangers[r].hand[i]
 		const c = card(id)
-		const cost = costOf(id)
-		const x = cost === 'X' ? Number(prompt(`Pay how much for ${c.name}? (X)`, '1') || '0') : undefined
+		const x = asksX(id) ? Number(prompt(`Pay how much for ${c.name}? (X)`, '1') || '0') : undefined
 		setLifted(null)
 		if (c.type === 'Attachment' && dropOn != null && g.inst[dropOn]) {
 			dispatch({ t: 'play', ranger: r, hand: i, target: dropOn, x, useRole })
 			return
 		}
 		if (c.type === 'Attachment' && !/^Search the path deck and discard for/i.test((c.text ?? '').replace(/<[^>]+>/g, ''))) {
-			setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (u) => !!g.inst[u], done: (u) => dispatch({ t: 'play', ranger: r, hand: i, target: u, x, useRole }) })
+			setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (u) => !!g.inst[u] && !attachProblem(g, id, u), done: (u) => dispatch({ t: 'play', ranger: r, hand: i, target: u, x, useRole }) })
 			return
 		}
 		dispatch({ t: 'play', ranger: r, hand: i, x, useRole })
@@ -976,9 +979,10 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	const tok = tokenEffort(g, head.ranger, head.target)
 	const minE = head.group && helpEnergy > 0 ? 0 : 1
 	const total = Math.max(0, Math.min(energy, max) + icons + tok + extra + boosts.length + helpEnergy + helpIcons + xsOn.reduce((n, x) => n + x.effort, 0) + opt.mods.reduce((n, m) => n + m.effort, 0))
-	const dodges = (dodgeRole ? 1 : 0) + xsOn.reduce((n, x) => n + x.dodge, 0) + resp.reduce((n, h) => n + (opt.responses.find((x) => x.hand === h && x.kind === 'dodge')?.n ?? 0), 0)
+	const dodges = (dodgeRole ? 1 : 0) + xsOn.reduce((n, x) => n + (x.among ? 0 : x.dodge), 0) + resp.reduce((n, h) => n + (opt.responses.find((x) => x.hand === h && x.kind === 'dodge')?.n ?? 0), 0)
 	const hurting = opt.inWay.filter((u) => !has(g, u, 'Friendly')).sort((a, b) => presence(g, b) - presence(g, a))
-	const fat = hurting.slice(dodges).reduce((n, u) => n + Math.max(0, presence(g, u) - buffers), 0)
+	const inArea = areaDodges(hurting, xsOn)
+	const fat = hurting.filter((u) => !inArea.includes(u)).slice(dodges).reduce((n, u) => n + Math.max(0, presence(g, u) - buffers), 0)
 	const toggle = (list: number[], set: (x: number[]) => void, v: number) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 	const respIdx = new Set(resp)
 	return (
@@ -1070,7 +1074,11 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 					))}
 					{opt.extras.map((x) => (
 						<label className="check" key={x.key}>
-							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs, x.key])} /> {x.label}
+							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => {
+								// a card played for its effect can't also be committed
+								if (!xs.includes(x.key) && x.hand?.ranger === head.ranger) setDisc(disc.filter((i) => R.hand[i] !== x.hand!.id))
+								setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs.filter((k) => !x.group || opt.extras.find((y) => y.key === k)?.group !== x.group), x.key])
+							}} /> {x.label}
 						</label>
 					))}
 				</div>
@@ -1153,7 +1161,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 				>
 					Draw a challenge card
 				</button>
-				{head.mt == null && <button onClick={() => dispatch({ t: 'cancelTest' })}>Cancel</button>}
+				{head.mt == null && !head.card && <button onClick={() => dispatch({ t: 'cancelTest' })}>Cancel</button>}
 			</div>
 		</div>
 	)
@@ -1483,7 +1491,7 @@ function Viewer({
 		const canPlay = c.type !== 'Attribute'
 		const play = (x?: number) => {
 			if (c.type === 'Attachment' && !/^Search the path deck and discard for/i.test((c.text ?? '').replace(/<[^>]+>/g, ''))) {
-				setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (uid) => !!g.inst[uid], done: (uid) => dispatch({ t: 'play', ranger: sel.ranger, hand: sel.index, target: uid, x, useRole }) })
+				setPick({ why: `Attach ${c.name}: tap the card to attach it to`, ok: (uid) => !!g.inst[uid] && !attachProblem(g, id, uid), done: (uid) => dispatch({ t: 'play', ranger: sel.ranger, hand: sel.index, target: uid, x, useRole }) })
 				close()
 				return
 			}
@@ -1501,7 +1509,7 @@ function Viewer({
 				<RulesText text={c.text} />
 				<div className="btns">
 					{canPlay && (
-						<button className="primary" disabled={!turnOk && !/Response:/.test(c.text || '')} onClick={() => (cost === 'X' ? play(Number(prompt('Pay how much (X)?', '1') || '0')) : play())}>
+						<button className="primary" disabled={!turnOk && !/Response:/.test(c.text || '')} onClick={() => (asksX(id) ? play(Number(prompt('Pay how much (X)?', '1') || '0')) : play())}>
 							Play ({cost} {c.aspect})
 						</button>
 					)}
@@ -1555,7 +1563,7 @@ function Viewer({
 			{abilities.length > 0 && (
 				<div className="btns">
 					{abilities.map(({ l, i }) => (
-						<button key={i} onClick={() => dispatch({ t: 'ability', ranger: me, uid: inst.uid, line: i })}>
+						<button key={i} onClick={() => dispatch({ t: 'ability', ranger: me, uid: inst.uid, line: i, useRole })}>
 							Use: {l.slice(0, 48)}{l.length > 48 ? '…' : ''}
 						</button>
 					))}

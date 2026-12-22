@@ -20,6 +20,14 @@ export interface Filter {
 	maxPresence?: number
 	/** In another area than this card ("If there is a flora in another area"). */
 	otherArea?: boolean
+	/** Has at least n progress. */
+	prog?: number
+	/** Can take 1 more harm without going over its threshold. */
+	room?: boolean
+	/** Not friendly (weapons can't affect friendly cards). */
+	notFriendly?: boolean
+	/** The location counts too ("a trail"). */
+	loc?: boolean
 }
 export type Ref =
 	| { r: 'self' }
@@ -54,6 +62,8 @@ export type Amount =
 	| { sumPresence: Filter }
 	/** "… (minimum 1)" */
 	| { atLeast: number; of: Amount }
+/** Where a moment is played from when it isn't in hand: the discard (Perfect Recall) or a Reverb Locket. */
+export type Via = { v: 'recall' } | { v: 'locket'; uid: number }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
 
 export type Step =
@@ -107,7 +117,17 @@ export type Step =
 	/** Pay for an ability: exhaust the card and/or use its tokens (the rest stops if it can't). */
 	| { k: 'payCard'; uid: number; exhaust: boolean; use: number }
 	/** Pay for a Response moment from hand and discard it. */
-	| { k: 'payMoment'; id: string; ranger?: number }
+	| { k: 'payMoment'; id: string; ranger?: number; via?: Via }
+	/** Discard any number (at least 1) of tokens from a card: the player says how many ("an equal number" follows). */
+	| { k: 'takeAny'; what: 'progress' | 'harm' | 'tokens'; f: Filter }
+	/** Perform a test printed on a moment that is being played. */
+	| { k: 'cardTest'; id: string; i: number }
+	/** Perfect Recall: choose a moment in your discard, pay its cost in [FOC] and play it. */
+	| { k: 'recall' }
+	/** Reverb Locket: attach a moment from your hand to this card. */
+	| { k: 'stowMoment' }
+	/** Functional Replica: resolve the effect of any equipped gear. */
+	| { k: 'replicate' }
 	/** Fatigue / injury that can no longer be prevented. */
 	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string }
 	| { k: 'note'; text: string }

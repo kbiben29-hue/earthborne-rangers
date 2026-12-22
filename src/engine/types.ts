@@ -73,6 +73,9 @@ export interface Job {
 	sys?: 'finishTest' | 'newRound' | 'endTurn' | 'momentDone' | 'drawPath' | 'moments' | 'readyAll' | 'clearDone'
 	/** A challenge effect: skipped if its card was cleared or exhausted earlier in the test. */
 	chal?: boolean
+	/** Cards already offered to cancel this challenge effect (Calming Presence); the last one is being asked about. */
+	guards?: number[]
+	guardAsked?: boolean
 	/** finishTest of a path moment's test: no turn ends. */
 	noTurn?: boolean
 	/** Answer to a choice with more than two options. */
@@ -110,6 +113,8 @@ export type Prompt =
 			fatigued: number
 			/** A path moment's test (index into its momentTests): not a turn, can't be cancelled. */
 			mt?: number
+			/** The test is printed on this moment, which is being played (Sky Whip): part of that turn, can't be cancelled. */
+			card?: string
 			/** Group test: every Ranger may commit energy and icons. */
 			group?: boolean
 	  }
