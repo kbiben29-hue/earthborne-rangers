@@ -2311,3 +2311,8 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 }
 @keyframes peekfade { from { background: rgba(8, 14, 11, 0); } }
 @keyframes peekpop { from { transform: scale(0.85); opacity: 0.4; } }
+
+/* long labels must not squash the tick box */
+.check input {
+	flex: none;
+}

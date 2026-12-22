@@ -41,6 +41,11 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   rest, play, enters, conduit) and offers matching gear / attachment / role / Response-moment abilities;
   "When you would suffer …" prevention via `offerPrevention`. Test-time extras (spirits, Deployed gear,
   "When a Ranger performs a test" moments) are in `testExtras()` and show as checkboxes on the commit panel.
+- Moments: `momentSources()` lists every moment a Ranger can play in response and from where (hand, discard via Perfect
+  Recall, a Reverb Locket: `Via`), `payFor()` pays, `playMoment()` carries it out, `momentProblem()` says why it can't be
+  played. A moment's own test is a `cardTest` step → test prompt with `card` (target chosen first, no extra turn).
+  Before a challenge effect: `offerCancel()` (Calming Presence); after it: `harmonize()`; predator injury / harm:
+  `offerWhistle()`. Test extras can have a `group` (one of), `among` (dodge only these cards), `cost`, `hand`, `won`.
 - Stewards of the Valley: Spirit keyword (common tests can't target spirits; only Spiritual attachments),
   spiritspeaking (`Ranger.spiritspeak`, `SPIRIT_TESTS` replace `COMMON_TESTS` until the role readies,
   `baseTests()`), aspirations (`record` step → `g.records`; `finishDay` adds marks + tokens on objective gear,
@@ -99,10 +104,17 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Next steps
 
-1. Ranger cards still partly by hand: Reverb Locket, Perfect Recall, Functional Replica, Paratrepsis
-   Whistle, Calming Presence's cancel, Root Snare, Harmonize, Sky Whip (moment tests), Local Fare,
-   Nature's Abundance, Afforded by Nature, Moment of Desperation; path cards: Whispering Fields, Mount
-   Nim, Elders' deck swaps, Dace, Evergreen Hall / Hearty Brew, Spire deck, Biscuit Basket.
+1. Core Ranger cards (first batch done, tests in `ranger-cards.test.ts`: Reverb Locket, Perfect Recall, Functional
+   Replica, Paratrepsis Whistle, Calming Presence, Root Snare, Harmonize, Sky Whip, Local Fare, Nature's Abundance,
+   Afforded by Nature, Moment of Desperation). Functional Replica can't copy a gear's own test, "use X" effects or a
+   Reverb Locket. **Next batch** — core cards that still show a manual step or are never offered: Trail Mix, Philosopher's
+   Honey, Quisi's Favorite Snack, Loose-Leaf Tea Kit, Static Sifter, Infusion Canteen, Masterwork, One Eye Open, Phonoscopic
+   Headset, Field Journal, Memorill Sketchpad, Hidden Trail, Breathe Into It, Carbonforged Cable, Trail Markers, Camoweave
+   Cloak, Lynx Fur Cloak, Guardian, Tracked, Safeguard, Nidocyte Sentinel, Pokodo, A Dear Friend, Prodigy of the
+   Floating Tower, the conduits (Stave of the Sun, Rod of the Clouds: "use X"), What Should Never Be, Throng of Life,
+   Novice Lens; rewards: Scuttler Tunnel, Kinetic Glass Sculpture, Probability Compass, Translocator, Face Your Fears,
+   Biosign Sensor, Harvest Crown, Ranger Badge. (Listed from the parser's `manual` steps; check each in the engine first.)
+   Path cards: Whispering Fields, Mount Nim, Elders' deck swaps, Dace, Evergreen Hall / Hearty Brew, Spire deck, Biscuit Basket.
    Stewards of the Valley by hand: The Best Teacher, Alloy Recycler, Essays' "it does not move", Zoological
    Recorder / Compendium, A Deeper Connection's harm prevention, A Circuitous Route, Show No Fear, All is
    Clay, Spirit of the Verdessa, Atrox / Irix / Lutrinal Spirits, Carbonforged Drum, The Better Part of
