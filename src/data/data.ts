@@ -100,6 +100,12 @@ export const TERRAINS: Record<string, string> = {
 	// Spire in Bloom / Shadow of the Storm
 	thoroughfare: 'Thoroughfare',
 	nimbus: 'Nimbus',
+	// Legacy of the Ancestors (the arcology)
+	ancient_ruins: 'Ancient Ruins',
+	flooded_ruins: 'Flooded Ruins',
+	cave_system: 'Cave System',
+	deep_roots: 'Deep Roots',
+	fungal_forest: 'Fungal Forest',
 }
 /** Expansions that add path cards, locations, missions and weather to the Valley (DragnCards pack codes). */
 export const PATH_PACKS: { code: string; name: string }[] = [

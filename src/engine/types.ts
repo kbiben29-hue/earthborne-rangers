@@ -175,6 +175,24 @@ export interface Game {
 	extraPath?: number
 	/** The path moment being resolved (Moments on the Path). */
 	moment?: number | null
+	/** Legacy of the Ancestors: which campaign ('loa' = Legacy of the Ancestors story, maps limited to its Valley). */
+	story?: 'lotv' | 'loa'
+	/** Glitterain: "For the remainder of this test, all areas count as illuminated." */
+	allLit?: boolean
+	/** Legacy of the Ancestors: today's weather on the Valley map and on the arcology maps (swapped when you change maps). */
+	dayWeather?: { valley: { id: string; side: 'A' | 'B' }; arcology: { id: string; side: 'A' | 'B' } }
+	/** Cards that gained illumination until the end of the turn (Lambance Rig, Portable Generator). */
+	litCards?: number[]
+	/** Notable events on the campaign tracker (copied at the start of the day). */
+	events?: string[]
+	/** Selenoch's Switchback: all cards lose the Mycelial keyword until the end of the turn. */
+	mycelialOff?: boolean
+	/** Name of the location the Rangers traveled here from ("If you traveled to this location from Spire"). */
+	cameFrom?: string
+	/** Routes unlocked at this location today (Flooded / Overgrown / Locked Passage cleared). */
+	unlocked?: string[]
+	/** Ways out that aren't on the map (Arcology Threshold, Arcology Sinkhole, Elevated Passage, Spiral Stairway). */
+	exits?: { to: string[]; terrain: string; why: string; now?: boolean; ignoreObstacles?: boolean }[]
 }
 
 export type Intent =

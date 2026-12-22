@@ -30,8 +30,9 @@ function rcText(c) {
 	const fix = (t) => String(t).replace(/<hr>/g, '\n').replace(/(\d) \[(harm|progress)\]/g, '$1[$2]')
 	const lines = []
 	if (c.text) lines.push(fix(c.text))
-	if (c.arrival_setup) lines.push('Arrival Setup:', fix(c.arrival_setup))
+	// challenge effects before Arrival Setup: the reader takes every line after "Arrival Setup:" as part of it
 	for (const sym of ['sun', 'mountain', 'crest']) if (c[`${sym}_challenge`]) lines.push(`[${sym}] ${fix(c[`${sym}_challenge`])}`)
+	if (c.arrival_setup) lines.push('Arrival Setup:', fix(c.arrival_setup))
 	if (c.type_id === 'location' && c.guide_entry != null && !/\[guide\]/.test(lines.join(' '))) lines.push(`[guide] ${c.guide_entry}`)
 	return lines.join('\n').trim()
 }
@@ -84,6 +85,9 @@ const slug = (s) =>
 		.replace(/[^a-z0-9]+/g, '_')
 		.replace(/^_|_$/g, '')
 
+// DragnCards text that lost its icons or line breaks: private-use glyphs, "FOC + [conflict]" without the
+// aspect icon, or a location back flattened into one line ("[guide] 101 Path Deck Assembly … Arrival Setup …").
+const isMangled = (t) => /[\uE000-\uF8FF]/.test(t) || /(^|[^[\w])(AWA|FIT|FOC|SPI) \+/.test(t) || /\[guide\]\s*[\d.]+\s+(Path Deck Assembly|Arrival Setup)/i.test(t)
 const cards = {}
 for (const [id, c] of Object.entries(db)) {
 	const a = c.A
@@ -104,7 +108,10 @@ for (const [id, c] of Object.entries(db)) {
 	}
 	if (a.traits) o.traits = a.traits
 	const nameA = a.name.split(' / ')[0]
-	const rcA = !clean(a.text) ? rcFind(a.pack_code, nameA === 'Trail of Ooze' ? 'Trial of Ooze' : nameA, type) : null
+	// Some Legacy of the Ancestors path cards come from DragnCards as one flattened line with the icons turned
+	// into private-use glyphs (tests read "AWA + : Discover", "[right_arrow] Add 1 to it"): use the earthborne.build text.
+	const mangled = isMangled(clean(a.text))
+	const rcA = !clean(a.text) || mangled ? rcFind(a.pack_code, nameA === 'Trail of Ooze' ? 'Trial of Ooze' : nameA, type) : null
 	if (rcA) {
 		filled++
 		a.text = rcText(rcA)
@@ -175,7 +182,7 @@ for (const [id, c] of Object.entries(db)) {
 	}
 	if (a.pivotal != null) o.pivotal = a.pivotal === '1'
 	if (b?.name && a.cardBack === 'multi_sided') {
-		const rcB = !clean(b.text) ? rcFind(a.pack_code, b.name, b.type ?? type) : null
+		const rcB = !clean(b.text) || isMangled(clean(b.text)) ? rcFind(a.pack_code, b.name, b.type ?? type) : null
 		if (rcB) {
 			filled++
 			b.text = rcText(rcB)

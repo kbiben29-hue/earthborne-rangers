@@ -45,6 +45,25 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   spiritspeaking (`Ranger.spiritspeak`, `SPIRIT_TESTS` replace `COMMON_TESTS` until the role readies,
   `baseTests()`), aspirations (`record` step → `g.records`; `finishDay` adds marks + tokens on objective gear,
   unlocks the Personal Reward into `CampaignRanger.personal`).
+- Legacy of the Ancestors (its own campaign: `Campaign.story = 'loa'`, `g.story`, pack `LoA` in `expansions` / `g.packs`):
+  `src/data/arcology.ts` has the map facts the card data lacks — `STRATA` (20 arcology locations, strata 1–3),
+  `ROUTE_LOCKS` (Flooded / Overgrown / Locked Passage routes), `LOA_VALLEY` (the 9 Valley locations of its map), `LOA_MAPS`.
+  Engine: `travelOptions()` (map routes for the packs and story in use, locked routes, `g.exits`, Elevated Passage),
+  `unlock` step (a passage cleared opens its routes from that location for the day, `g.unlocked`), `exitNow` step
+  (`EXIT_NOW` in scripts.ts: Arcology Threshold → Chimney, Arcology Sinkhole → Drenching Chamber / Scuttler Network,
+  Spiral Stairway → Spire; asks, then skips the rest of the test and goes straight to travel), `g.cameFrom`,
+  `g.dayWeather` (Valley / arcology weather swapped when changing maps; campaign `LOA_WEATHER`, `dayWeather()`).
+  Illumination: `glows()` (keyword, "Powered [N]: … gains Illumination", `g.litCards`), `areaLit()` (Oasis of Sunlight,
+  Shimmering Runoff, Glitterain's `allLit`, Quisi's Lantern), `illuminated()`; conditions `lit` / `powered` / `cameFrom`;
+  keywords lost when lit and granted by other cards (`loaKeywords()`); tests a card only "gains" (`TestDef.gate`,
+  `gateOpen()`: lit / token on it / a campaign event like CHIMNEY IS SETTLED). Mycelial cards share traits, keywords and
+  challenge effects (`challengeEffects()`); Dangerous; Untraversable; Connect with Mycelial / flora features;
+  `progressBlocked()` (passages need their gear, Shifting Rubble, Trail of Ooze); the Plinth / Pitch Black Passage double
+  progress when lit. Path decks: Arcology set instead of the Valley set below the Valley, Artery set 2 / all / 1 (+ set
+  aside, `sideShuffleIn`), "Randomly shuffle N cards from the X set", mission PDA "At each Valley location" / "If the
+  location is in the arcology". Guide: a LoA campaign reads the `loa` guide for every entry (`guidePackFor()`), the
+  Prologue is a named page. `build-game-data.mjs` replaces DragnCards text that lost its icons (`isMangled`) with the
+  earthborne.build text and puts challenge lines before Arrival Setup.
 - `src/engine/engine.ts` — the rules (one day): `newDay()`, pure `apply(state, intent)` / `tryApply()`.
   Prompts live in `g.queue` (mulligan, test, choose, ask, aspect, manual, guide, scout, equip, travel,
   dayOver); effects run as jobs in `g.jobs` (`runJobs`), stopping only for a prompt. `testOptions()` lists
@@ -99,6 +118,22 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    still by hand: effigies, Silverfin Docks river travel, Parental Bond, many SiB/SoS one-off effects) →
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
-   Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors. Card text for all of them now comes from the
-   earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
-   sets, missions, weather, Otherworld deck, effigies, Arcology…). Into the Maw: only its 5 Ranger cards exist.
+   Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors (done, see
+   Layout; tests in `loa.test.ts`). Into the Maw: only its 5 Ranger cards exist. The Otherworld deck and effigies
+   are Spire in Bloom / Shadow of the Storm things (Otherworld deck is in; effigies still by hand).
+5. Legacy of the Ancestors still by hand:
+   - Map/campaign: Kinetic Transfer Pods' two-paths travel, STRATUM 3 LOST (nothing stops travel there),
+     Desert of Endless Night's facedown cards (arrival and Refresh), Arboretum of Memory's deck swap, Decrepit
+     Station Platform, the Plinth's "[ranger] cannot be moved here except by its test", Limited Time Offer swap meet.
+   - Path cards: Coruscating Phantom (area with most power), Spindlescuttler Matron / Juvenile ("if that feature is
+     a flora"), Flooded Chamber, Heaped Detritus, Vengeful Stalactites' clear, Spindlescuttler Warren's clear, Snarling
+     Roots, Selenoch's Switchback (losing Mycelial: `g.mycelialOff` exists, nothing sets it yet), Progenitor Mushroom
+     (its Response and Grab's draw), Gardener / Archivist / Wanderer Spirits' optional parts, New Growth (gain FOC equal
+     to effort), The Grovetender, Sap Applicator, Quisi Vos (sun), Lunn (sun), Kal Iver (sun), Vagus Capacitor (crest),
+     Unstable Ziggurat (crest), Nutrient Injector / Beat Regulator, The Heart / Prototype (Contracted) and the four
+     emotions, Spore Cloud.
+   - Missions (mostly guide-driven): Search Below, Survey the Depths, Collapse! (rescue deck), Breathe Easier,
+     Spore Specimens, Artificial Adaptation, To the Heart of It, Contact Nal, Overgrown / Jury Rigged, Cardiac Therapy,
+     Clear!, One Thousand Legs, Mycelial Networking.
+   - Reward cards' own abilities (Rebreather, Repellent Spores, Lunn's Door Opener only work passively for passages;
+     Lambance Rig, Portable Generator and Quisi's Lantern light things), the rest of the LoA rewards by hand.

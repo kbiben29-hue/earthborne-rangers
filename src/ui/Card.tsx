@@ -1,6 +1,6 @@
 import { card, IMG_BASE, type CardDef } from '../data/data'
 import type { Game, Inst } from '../engine/types'
-import { nameOf, threshold } from '../engine/engine'
+import { illuminated, nameOf, threshold } from '../engine/engine'
 
 export const imgUrl = (file: string) => IMG_BASE + file
 export const cardImg = (id: string, side: 'A' | 'B' = 'A') => {
@@ -56,6 +56,11 @@ export function CardTile({
 				{inst.tokens > 0 && (
 					<span className="badge tok" title={c.tokens?.name ?? 'Tokens'}>
 						{inst.tokens} {c.tokens?.name?.toLowerCase().slice(0, 6) ?? ''}
+					</span>
+				)}
+				{g.story === 'loa' && inst.kind === 'path' && !inst.faceDown && illuminated(g, inst.uid) && (
+					<span className="badge lit" title="Illuminated">
+						✦
 					</span>
 				)}
 				{tokens.map((k) => (

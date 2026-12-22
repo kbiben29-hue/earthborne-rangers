@@ -3,6 +3,7 @@
 // Card text is read by text.ts / dsl.ts into effects; runJobs() carries them out and only
 // stops to ask when there is a real choice.
 import { ASPECTS, card, CARDS, CHALLENGE, setCards, TERRAINS, type Aspect, type CardDef } from '../data/data'
+import { isArcology, LOA_VALLEY, LOCK_ICON, LOCK_NAME, routeLock, SPIRE, STRATA, THE_CHIMNEY, type Lock } from '../data/arcology'
 import type { Amount, Cond, Effect, Filter, Ref, Step } from './dsl'
 import { effect as effectOf } from './dsl'
 import { pick, shuffle } from './rng'
@@ -50,6 +51,10 @@ export function traitsOf(g: Game, uid: number): string[] {
 		.split('/')
 		.map((t) => t.trim())
 		.filter(Boolean)
+	// Mycelial: "gains the traits, keywords, and challenge effects of each other card in play with the Mycelial keyword"
+	if ((g.packs ?? []).includes('LoA') && P(g, uid).keywords.includes('Mycelial') && !g.mycelialOff)
+		for (const o of inPlay(g)) if (o.uid !== uid && o.kind === 'path' && P(g, o.uid).keywords.includes('Mycelial')) tr = [...tr, ...(card(o.id).traits ?? '').toLowerCase().split('/').map((t) => t.trim()).filter(Boolean)]
+	tr = [...new Set(tr)]
 	for (const a of attachments(g, uid)) {
 		if (a.faceDown) continue
 		const t = flat(a.id)
@@ -81,14 +86,97 @@ export function presence(g: Game, uid: number): number {
 	}
 	return Math.max(0, n)
 }
+const capWord = (w: string) => w[0].toUpperCase() + w.slice(1).toLowerCase()
 export function keywords(g: Game, uid: number): string[] {
-	const out = P(g, uid).keywords.map((k) => k.split(' ')[0])
+	let out = P(g, uid).keywords.map((k) => k.split(' ')[0])
 	// "The attached being gains friendly." (That Which Connects Us)
 	for (const a of attachments(g, uid)) {
 		const m = flat(a.id).match(/The attached \w+ gains (friendly|persistent|obstacle)\./i)
-		if (m) out.push(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase())
+		if (m) out.push(capWord(m[1]))
+	}
+	if (!g.inst[uid] || (g.packs ?? []).includes('LoA')) out = loaKeywords(g, uid, out)
+	return [...new Set(out)]
+}
+
+// ---------------------------------------------------------------- Legacy of the Ancestors
+
+/** Lines on a card that change other cards' keywords ("All Snapping Maws gain Persistent."). */
+const grantCache = new Map<string, { words: string[]; kw: string; when?: 'dark' | 'noProgress' }[]>()
+function grantsOf(id: string) {
+	let out = grantCache.get(id)
+	if (out) return out
+	out = []
+	const t = flat(id)
+	for (const m of t.matchAll(/All ([A-Z][\w' ]+?) gain (\w+)\./g)) out.push({ words: [m[1].toLowerCase().replace(/s$/, '')], kw: capWord(m[2]) })
+	for (const m of t.matchAll(/Each (\w+)(?: and (\w+))?(?: in play)? (that is not illuminated|with no \[progress\]) gains (\w+)\./gi))
+		out.push({ words: [m[1], m[2]].filter(Boolean).map((w) => w.toLowerCase()), kw: capWord(m[4]), when: /illuminated/.test(m[3]) ? 'dark' : 'noProgress' })
+	grantCache.set(id, out)
+	return out
+}
+function loaKeywords(g: Game, uid: number, kws: string[]): string[] {
+	const i = g.inst[uid]
+	if (!i) return kws
+	let out = [...kws]
+	if (glows(g, uid)) out.push('Illumination')
+	if (g.mycelialOff) out = out.filter((k) => k !== 'Mycelial')
+	// Mycelial: gains the keywords of each other Mycelial card in play
+	if (out.includes('Mycelial')) for (const o of inPlay(g)) if (o.uid !== uid && o.kind === 'path' && P(g, o.uid).keywords.includes('Mycelial')) out.push(...P(g, o.uid).keywords.map((k) => k.split(' ')[0]))
+	// "If this predator is illuminated, it loses Ambush." / "… it loses Obstacle and gains the following test"
+	const lose = flat(i.id).match(/If this \w+ is illuminated, it loses (\w+)/i)
+	if (lose && illuminated(g, uid)) out = out.filter((k) => k.toLowerCase() !== lose[1].toLowerCase().replace(/-/g, ''))
+	for (const o of inPlay(g)) {
+		if (o.uid === uid || o.kind === 'role') continue
+		for (const gr of grantsOf(o.id)) {
+			if (!gr.words.some((w) => wordMatch(g, uid, w))) continue
+			if (gr.when === 'dark' && illuminated(g, uid)) continue
+			if (gr.when === 'noProgress' && i.progress > 0) continue
+			out.push(gr.kw)
+		}
 	}
 	return out
+}
+/** "Powered [N]:" — the card has N or more power (N = 0: one per Ranger). */
+export const powered = (g: Game, uid: number, n: number) => (g.inst[uid]?.tokens ?? 0) >= (n || nRangers(g))
+/** Has the Illumination keyword: printed, or "Powered [N]: This machine gains Illumination." */
+export function glows(g: Game, uid: number): boolean {
+	const i = g.inst[uid]
+	if (!i || i.faceDown) return false
+	if (P(g, uid).keywords.some((k) => k === 'Illumination')) return true
+	if (g.litCards?.includes(uid)) return true
+	for (const m of flat(i.id).matchAll(/Powered \[(\d+|ranger|per_ranger)\]: This (?:\w+) (?:gains|loses [\w ,]+? and gains)[\w, ]*?\b(?:Illumination|illumination)\b/g))
+		if (powered(g, uid, /^\d+$/.test(m[1]) ? Number(m[1]) : 0)) return true
+	return false
+}
+/** Is an area ('along', 'reach:0', 'surroundings', 'player:1') illuminated? */
+export function areaLit(g: Game, area: string): boolean {
+	if (g.allLit) return true
+	const loc = g.inst[g.location]
+	// Oasis of Sunlight: "All areas are illuminated unless a Ranger has fewer than 10 cards remaining in their Ranger deck."
+	if (loc && /All areas are illuminated unless a Ranger has fewer than (\d+) cards/i.test(flat(loc.id))) {
+		const n = Number(flat(loc.id).match(/fewer than (\d+) cards/i)![1])
+		if (g.rangers.every((r) => r.deck.length >= n)) return true
+	}
+	// Quisi's Lantern: "While this card has at least 1 gleam remaining, within reach is illuminated."
+	if (area.startsWith('reach:')) {
+		const r = Number(area.slice(6))
+		if (zoneCards(g, 'player', r).some((x) => x.tokens > 0 && /While this card has at least 1 \w+ remaining, within reach is illuminated/i.test(flat(x.id)))) return true
+	}
+	// Shimmering Runoff: "Along the way is illuminated."
+	for (const w of g.weather) {
+		const wi = g.inst[w]
+		const t = wi ? normalizedSide(wi) : ''
+		if (area === 'along' && /^Along the way is illuminated\.?$/im.test(t)) return true
+	}
+	return Object.values(g.inst).some((o) => !o.faceDown && o.kind !== 'role' && areaOf(g, o.uid) === area && glows(g, o.uid))
+}
+const normalizedSide = (i: Inst) => {
+	const c = card(i.id)
+	return ((i.side === 'B' && c.B ? c.B.text : c.text) ?? '').replace(/<f>[\s\S]*?<\/f>/g, '').replace(/<[^>]+>/g, '')
+}
+/** A card is illuminated when a card with Illumination is in its area (itself included). */
+export function illuminated(g: Game, uid: number): boolean {
+	if (!g.inst[uid]) return false
+	return areaLit(g, areaOf(g, uid))
 }
 export const has = (g: Game, uid: number, kw: string) => keywords(g, uid).includes(kw)
 const nRangers = (g: Game) => g.rangers.length
@@ -298,7 +386,9 @@ export function between(g: Game, r: number, target: number | null): number[] {
 	else if (tz.zone === 'along') out = mine
 	else if (tz.zone === 'surroundings') out = [...mine, ...zoneCards(g, 'along').map((i) => i.uid)]
 	if (tz.zone !== 'player') out = [...out, ...roleAttached.filter((u) => u !== target)]
-	return out.filter((u) => u !== target && u !== tz.uid && !g.inst[u].exhausted && !g.inst[u].faceDown && !(g.dodge ?? []).includes(u))
+	// The Chimney: "Response: When you interact with this location, dodge all illuminated cards."
+	const chimneyDodge = tz.kind === 'location' && /When you interact with this location, dodge all illuminated cards/i.test(flat(tz.id))
+	return out.filter((u) => u !== target && u !== tz.uid && !g.inst[u].exhausted && !g.inst[u].faceDown && !(g.dodge ?? []).includes(u) && !(chimneyDodge && illuminated(g, u)))
 }
 export function blockedBy(g: Game, r: number, target: number | null): number | null {
 	for (const u of between(g, r, target)) if (has(g, u, 'Obstacle')) return u
@@ -311,12 +401,20 @@ function interactFatigue(g: Game, r: number, target: number | null): number {
 		const n = presence(g, u)
 		if (n > 0) {
 			sufferFatigue(g, r, n, nameOf(g, u))
+			dangerous(g, r, u)
 			total += n
 		}
 	}
 	return total
 }
 
+/** Legacy of the Ancestors, Dangerous: "After a card with the dangerous keyword fatigues you, suffer 1 injury." */
+function dangerous(g: Game, r: number, u: number) {
+	if (g.inst[u] && has(g, u, 'Dangerous')) {
+		log(g, `${nameOf(g, u)} is dangerous.`)
+		injure(g, r, 1)
+	}
+}
 /** Active cards for challenge effects, in resolution order. */
 export function activeCards(g: Game, r: number, target: number | null): number[] {
 	const list: Inst[] = []
@@ -372,6 +470,7 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	if (f.attachedToSelf && (job?.src == null || i.attachedTo !== job.src)) return false
 	if (f.maxPresence != null && presence(g, uid) > f.maxPresence) return false
 	if (f.mine && (i.zone !== 'player' || i.owner !== job?.ranger)) return false
+	if (f.otherArea && job?.src != null && g.inst[job.src] && areaOf(g, uid) === areaOf(g, job.src)) return false
 	// path moments don't enter play (unless one stays in the surroundings or attached)
 	if (i.kind === 'path' && !i.kept && i.attachedTo == null && isPathMoment(i.id)) return false
 	return true
@@ -410,6 +509,7 @@ function amount(g: Game, a: Amount, job: Job, to?: number): number {
 	if ('same' in a) return job.lastAmt ?? 0
 	if ('count' in a) return candidates(g, a.count, job).length * a.mult
 	if ('sumPresence' in a) return candidates(g, a.sumPresence, job).reduce((n, u) => n + presence(g, u), 0)
+	if ('atLeast' in a) return Math.max(a.atLeast, amount(g, a.of, job, to))
 	if ('spirits' in a) return inPlay(g).filter((i) => isSpirit(g, i.uid) && (a.spirits === 'along' ? i.zone === 'along' : i.zone === 'reach' && i.owner === (to ?? job.ranger))).length + a.plus
 	return 0
 }
@@ -454,6 +554,16 @@ function refs(g: Game, ref: Ref, job: Job, key: string, title: string): number[]
 			const others = g.rangers.map((R, k) => (k !== job.ranger ? R.roleUid : -1)).filter((u) => u >= 0)
 			if (others.length <= 1) return others
 			return choose(g, job, key, others, 1, `${title}: which Ranger?`)
+		}
+		case 'mostTok':
+		case 'leastTok': {
+			const c = candidates(g, ref.f, job)
+			if (!c.length) return []
+			const vs = c.map((u) => g.inst[u][ref.what])
+			const best = ref.r === 'mostTok' ? Math.max(...vs) : Math.min(...vs)
+			const tied = c.filter((u) => g.inst[u][ref.what] === best)
+			if (tied.length === 1) return tied
+			return choose(g, job, key, tied, 1, `${title} (tied for the ${ref.r === 'mostTok' ? 'most' : 'least'} ${ref.what === 'tokens' ? 'tokens' : ref.what})`)
 		}
 		case 'highest':
 		case 'lowest': {
@@ -578,6 +688,35 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 			const v = evalCond(g, c.x, job)
 			return v === null ? null : !v
 		}
+		case 'lit': {
+			let ok: boolean
+			if (c.area) ok = areaLit(g, c.area === 'reach' ? `reach:${whoseReach(g, job)[0]}` : 'along')
+			else {
+				const u = c.who === 'that' ? (job.that?.[0] ?? job.target) : c.who === 'host' ? (job.src != null ? g.inst[job.src]?.attachedTo : null) : job.src
+				ok = u != null && illuminated(g, u)
+			}
+			return c.negate ? !ok : ok
+		}
+		case 'powered':
+			return job.src != null && powered(g, job.src, c.n)
+		case 'cameFrom': {
+			const ok = (g.cameFrom ?? '').toLowerCase() === c.name.toLowerCase()
+			return c.negate ? !ok : ok
+		}
+		case 'hostIs': {
+			const h = job.src != null ? g.inst[job.src]?.attachedTo : null
+			return h != null && matches(g, h, c.f, job)
+		}
+		case 'locProg': {
+			const v = g.inst[g.location]?.progress ?? 0
+			return (c.min == null || v >= c.min) && (c.max == null || v <= c.max)
+		}
+		case 'lastAmtMin':
+			return (job.lastAmt ?? 0) >= c.min
+		case 'energyBelowPresence':
+			return job.src != null && g.rangers[job.ranger].energy[c.aspect] < presence(g, job.src)
+		case 'hasAttached':
+			return job.src != null && attachments(g, job.src).some((a) => matches(g, a.uid, c.f, job))
 	}
 }
 
@@ -754,7 +893,10 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return each(
 				s.from,
 				(u) => {
-					if (!g.inst[u].exhausted) sufferFatigue(g, r, presence(g, u), nameOf(g, u))
+					if (!g.inst[u].exhausted) {
+						sufferFatigue(g, r, presence(g, u), nameOf(g, u))
+						dangerous(g, r, u)
+					}
 				},
 				'a card',
 			)
@@ -1079,9 +1221,17 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		case 'moveTok': {
 			const from = refs(g, s.from, job, key + 'f', `${title}: move ${s.what} from which card?`)
 			if (from === null) return 'wait'
+			// "from one machine to another": the second card can't be the first
+			const that0 = job.that
+			if (s.to.r === 'choose' && s.to.f.notThat) job.that = from
 			const to = refs(g, s.to, job, key + 't', `${title}: move it to which card?`)
+			job.that = that0
 			if (to === null) return 'wait'
 			if (!from.length || !to.length) return 'ok'
+			if (s.what === 'progress' && progressBlocked(g, to[0])) {
+				log(g, progressBlocked(g, to[0])!)
+				return 'ok'
+			}
 			const n = Math.min(g.inst[from[0]][s.what], s.n ?? 999)
 			g.inst[from[0]][s.what] -= n
 			g.inst[to[0]][s.what] += n
@@ -1090,6 +1240,57 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		}
 		case 'extraPath':
 			g.extraPath = (g.extraPath ?? 0) + s.n
+			return 'ok'
+		case 'unlock': {
+			const lock = LOCK_ICON[s.icon]
+			if (lock && !(g.unlocked ?? []).includes(lock)) g.unlocked = [...(g.unlocked ?? []), lock]
+			if (lock) log(g, `Routes locked by the ${LOCK_NAME[lock]} icon can be traveled from ${nameOf(g, g.location)} today.`)
+			return 'ok'
+		}
+		case 'exitNow': {
+			if (g.story !== 'loa') return 'ok'
+			const where = s.to.map((id) => card(id).name).join(' or ')
+			if (job.asked == null) {
+				g.queue.unshift({ kind: 'ask', title: s.why, text: `If the entry lets you, travel to ${where} right now (even past obstacles, using the ${TERRAINS[s.terrain] ?? s.terrain} terrain set)? The rest of this test isn't resolved.`, ranger: job.ranger, yes: `Travel to ${where}`, no: 'Stay and finish the test' })
+				return 'wait'
+			}
+			if (!job.asked) return 'ok'
+			// the remainder of this test isn't resolved: straight to the travel phase
+			g.jobs = []
+			g.queue = []
+			g.dodge = []
+			g.zeroPresence = []
+			g.allLit = false
+			for (const R of g.rangers) R.rested = true
+			g.exits = [{ to: s.to, terrain: s.terrain, why: s.why, now: true, ignoreObstacles: true }]
+			g.phase = 'travel'
+			g.acting = null
+			g.queue.push({ kind: 'travel' })
+			log(g, `The Rangers can travel to ${where} now.`)
+			return 'wait'
+		}
+		case 'glowUntil':
+			return each(
+				s.to,
+				(u) => {
+					g.litCards = [...(g.litCards ?? []), u]
+					log(g, `${nameOf(g, u)} gains illumination until the end of the turn.`)
+				},
+				'a path card',
+			)
+		case 'sideShuffleIn': {
+			const d = g.decks?.[s.deck]
+			if (!d?.length) return 'ok'
+			const mixed = shuffle(d, g.rng)
+			const got = mixed.slice(0, s.n)
+			g.decks![s.deck] = mixed.slice(s.n)
+			g.pathDeck = shuffle([...g.pathDeck, ...got], g.rng)
+			log(g, `${got.map((id) => card(id).name).join(', ')} ${got.length > 1 ? 'are' : 'is'} shuffled into the path deck.`)
+			return 'ok'
+		}
+		case 'allLit':
+			g.allLit = true
+			log(g, 'All areas count as illuminated for the rest of this test.')
 			return 'ok'
 		case 'endRound':
 			for (const R of g.rangers) R.rested = true
@@ -1379,6 +1580,7 @@ function sysJob(g: Game, job: Job) {
 			g.dodge = []
 			g.zeroPresence = []
 			g.fatiguedThisTest = 0
+			g.allLit = false
 			if (!job.noTurn) endTurn(g, job.ranger)
 			return
 		case 'endTurn':
@@ -1587,6 +1789,7 @@ function beginTurn(g: Game, r: number, useRole?: boolean): string | null {
 function endTurn(g: Game, r: number) {
 	g.lastTurn = r
 	g.acting = null
+	g.litCards = []
 	if (g.endAfterTurn && !g.ended) endDay(g, g.endAfterTurn)
 }
 
@@ -1615,9 +1818,20 @@ export function availableTests(g: Game, r: number): TestChoice[] {
 		if (g.rangers[r].spiritspeak && !isSpirit(g, i.uid)) continue
 		if (i.zone === 'player' && i.owner !== r) continue
 		if (i.zone === 'attached' && i.attachedTo != null && g.inst[i.attachedTo]?.zone === 'player' && g.inst[i.attachedTo]?.owner !== r) continue
-		P(g, i.uid).tests.forEach((t, k) => out.push({ src: i.uid, test: k, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
+		P(g, i.uid).tests.forEach((t, k) => {
+			if (t.gate && !gateOpen(g, i.uid, r, t.gate)) return
+			out.push({ src: i.uid, test: k, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null })
+		})
 	}
 	return out
+}
+/** Legacy of the Ancestors: is a test that a card only "gains" available now? */
+export function gateOpen(g: Game, uid: number, r: number, gate: string): boolean {
+	if (/is illuminated/i.test(gate)) return illuminated(g, uid)
+	if (/While your \[ranger\] is on this/i.test(gate)) return g.rangers[r].token === uid
+	const rec = gate.match(/If (?:the )?([A-Z][A-Z' ]+[A-Z])\b/)
+	if (rec) return (g.events ?? []).some((e) => e.toUpperCase() === rec[1].toUpperCase() || e.toUpperCase() === `THE ${rec[1].toUpperCase()}`)
+	return true
 }
 export function commonTargetOk(g: Game, key: string, uid: number): boolean {
 	if (!g.inst[uid]) return false
@@ -1626,8 +1840,16 @@ export function commonTargetOk(g: Game, key: string, uid: number): boolean {
 	if (key === 'commune') return isSpirit(g, uid)
 	// Stewards of the Valley: common tests can't interact with spirits
 	if (isSpirit(g, uid)) return false
-	if (key === 'traverse') return ty === 'Feature' || ty === 'Location'
-	if (key === 'connect') return ty === 'Being' && !has(g, uid, 'Disconnected')
+	// Legacy of the Ancestors: Untraversable (Rift in the Artery, The Ferrymen) — unless your token is on it
+	if (key === 'traverse') return (ty === 'Feature' || ty === 'Location') && !(has(g, uid, 'Untraversable') && !g.rangers.some((R) => R.token === uid))
+	if (key === 'connect') {
+		if (ty === 'Being') return !has(g, uid, 'Disconnected')
+		// The Ferrymen: "Rangers can Connect with features that have the Mycelial keyword." Ghost in the Mycelia: "You can Connect with flora features."
+		if (ty !== 'Feature') return false
+		const texts = inPlay(g).map((i) => normalizedSide(i))
+		if (has(g, uid, 'Mycelial') && texts.some((t) => /Rangers can Connect with features that have the Mycelial keyword/i.test(t))) return true
+		return traitsOf(g, uid).includes('flora') && texts.some((t) => /You can Connect with flora features/i.test(t))
+	}
 	if (key === 'avoid') return ty === 'Being'
 	return false
 }
@@ -1674,6 +1896,9 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	if (typeof it.test === 'number' && it.src != null) {
 		const rd = P(g, it.src).tests[it.test].raw.match(/Reduce the difficulty of this test by 1 for each (\w+) in play/i)
 		if (rd) less = inPlay(g).filter((i) => matches(g, i.uid, { words: [rd[1].toLowerCase()] }, null)).length
+		// The Spiral Stairway: "If this feature is illuminated, decrease the difficulty of this test by 2."
+		const lit = P(g, it.src).tests[it.test].raw.match(/If this \w+ is illuminated, decrease the difficulty of this test by (\d+)/i)
+		if (lit && illuminated(g, it.src)) less += Number(lit[1])
 	}
 	log(g, `${rangerName(g, r)} performs ${name}${target != null ? ` on ${nameOf(g, target)}` : ''}.`)
 	g.fatiguedThisTest = 0
@@ -1725,6 +1950,21 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	const tArea = pr.target != null && g.inst[pr.target] ? areaOf(g, pr.target) : null
 	// Aid of the Ancestors: "Commit 1 effort to all tests that interact with this being."
 	if (pr.target != null) for (const a of attachments(g, pr.target)) if (/Commit 1 effort to all tests that interact with this being/i.test(flat(a.id))) mods.push({ label: nameOf(g, a.uid), effort: 1 })
+	// Legacy of the Ancestors locations
+	const loc = g.inst[g.location]
+	if (loc) {
+		const lt = flat(loc.id)
+		const lname = nameOf(g, g.location)
+		const isCommon = typeof pr.test === 'string'
+		// Inverted Forest: "When you perform a common test, if your [ranger] is on this location, commit 1 effort."
+		if (isCommon && /When you perform a common test, if your \[ranger\] is on this location, commit 1 effort/i.test(lt) && g.rangers[r].token === g.location) mods.push({ label: lname, effort: 1 })
+		// Drenching Chamber: "When a ranger performs a Traverse test on this location, they may spend 1 energy of any type … to commit 1 effort."
+		if (pr.test === 'traverse' && pr.target === g.location && /performs a Traverse test on this location, they may spend 1 energy of any type/i.test(lt)) {
+			const R = g.rangers[r]
+			const a = ASPECTS.filter((x) => x !== pr.aspect).sort((x, y) => R.energy[y] - R.energy[x])[0]
+			if (R.energy[a] > 0) extras.push({ key: `loc${g.location}`, label: `${lname}: spend 1 ${a} for +1 effort`, effort: 1, dodge: 0, pay: (g) => (g.rangers[r].energy[a] -= 1) })
+		}
+	}
 	for (const i of Object.values(g.inst)) {
 		if (i.faceDown || i.kind !== 'ranger') continue
 		const t = flat(i.id)
@@ -2061,8 +2301,11 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	// Group tests: each Ranger who committed effort also resolves challenge effects within reach.
 	const active = [...new Set([...activeCards(g, r, pr.target), ...helpers.flatMap((h) => activeCards(g, h, null))])]
 	for (const u of active) {
-		const e = P(g, u).challenge[ch.symbol]
+		const effs = challengeEffects(g, u, ch.symbol)
+		const e = effs[0]
 		if (!e) continue
+		// Mycelial: the other Mycelial cards' challenge effects resolve on this card too (each one once)
+		for (const x of effs.slice(1)) addJob(g, { title: `${nameOf(g, u)} ${SYM_LABEL[ch.symbol]} (Mycelial)`, eff: x, src: u, chal: true, ...base0 })
 		// Response: "Before a <name> would resolve a challenge effect, discard N[progress] from this spirit to exhaust the <name>."
 		const guard = Object.values(g.inst).find((i) => {
 			const m = i.kind === 'ranger' && !i.faceDown ? flat(i.id).match(/Before an? ([\w' ]+?) would resolve a challenge effect, discard (\d+)\[progress\] from this spirit to exhaust/i) : null
@@ -2087,10 +2330,24 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	return null
 }
 export const SYM_LABEL: Record<Sym, string> = { sun: '☀', mountain: '⛰', crest: '⚜' }
+/** A card's challenge effects for an icon: its own, plus (Mycelial) those of each other Mycelial card in play, each once. */
+export function challengeEffects(g: Game, uid: number, sym: Sym): Effect[] {
+	const own = P(g, uid).challenge[sym]
+	const out: Effect[] = own ? [own] : []
+	if (!(g.packs ?? []).includes('LoA') || !P(g, uid).keywords.includes('Mycelial') || !has(g, uid, 'Mycelial')) return out
+	for (const o of inPlay(g)) {
+		if (o.uid === uid || o.kind !== 'path' || !has(g, o.uid, 'Mycelial')) continue
+		const e = P(g, o.uid).challenge[sym]
+		if (e && !out.some((x) => x.text === e.text)) out.push(e)
+	}
+	return out
+}
 
 function common(g: Game, key: string, r: number, target: number | null, effort: number, success: boolean) {
 	if (key === 'traverse') {
-		if (success && target != null) addTokens(g, target, 'progress', effort)
+		// Carbonforged Maze: "When you Traverse this location, reduce the amount of [progress] added by 1 unless your [ranger] is on this location."
+		const maze = target === g.location && /When you Traverse this location, reduce the amount of \[progress\] added by 1 unless your \[ranger\] is on this location/i.test(flat(g.inst[g.location].id)) && g.rangers[r].token !== g.location
+		if (success && target != null) addTokens(g, target, 'progress', maze ? effort - 1 : effort)
 		if (!success) injure(g, r, 1)
 	} else if (key === 'connect') {
 		if (success && target != null) addTokens(g, target, 'progress', effort)
@@ -2116,10 +2373,37 @@ function common(g: Game, key: string, r: number, target: number | null, effort: 
 	}
 }
 
+/** Legacy of the Ancestors: why progress can't go on this card right now (passages, Shifting Rubble, Trail of Ooze). */
+export function progressBlocked(g: Game, uid: number): string | null {
+	const i = g.inst[uid]
+	if (!i) return null
+	const t = flat(i.id)
+	const eq = t.match(/\[progress\] cannot be added or moved to this \w+ except by a Ranger with an equipped ([\w' ]+?)\./i)
+	if (eq) {
+		const r = g.acting
+		const has = r != null && zoneCards(g, 'player', r).some((x) => card(x.id).name.toLowerCase().replace(/[’']/g, "'") === eq[1].toLowerCase().replace(/[’']/g, "'"))
+		if (!has) return `Only a Ranger with ${eq[1]} equipped can add progress to ${nameOf(g, uid)}.`
+	}
+	if (/\[progress\] cannot be added or moved to this clue/i.test(t) && i.attachedTo != null) return `No progress can be added to ${nameOf(g, uid)} while it is attached.`
+	for (const a of attachments(g, uid)) if (!a.faceDown && /While this feature is attached to another card, \[progress\] cannot be added or moved to that card/i.test(flat(a.id))) return `${nameOf(g, a.uid)} is attached to ${nameOf(g, uid)}: no progress can be added to it.`
+	return null
+}
 function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n: number) {
 	const i = g.inst[uid]
 	if (!i || n <= 0) return
 	if (what === 'progress' && /maximum of 1\[progress\] per test/i.test(card(i.id).text || '')) n = Math.min(n, 1)
+	if (what === 'progress') {
+		const no = progressBlocked(g, uid)
+		if (no) {
+			log(g, no)
+			return
+		}
+		// The Plinth, Pitch Black Passage: "When 1 or more [progress] is added to this feature, if it is illuminated, double that [progress]."
+		if (/When 1 or more \[progress\] is added to this \w+, if it is illuminated, double that \[progress\]/i.test(flat(i.id)) && illuminated(g, uid)) {
+			n *= 2
+			log(g, `${nameOf(g, uid)} is illuminated: the progress is doubled.`)
+		}
+	}
 	i[what] += n
 	if (what === 'progress') g.progressTo = uid
 	const label = what === 'tokens' ? (card(i.id).tokens?.name ?? 'token').toLowerCase() : what
@@ -2341,6 +2625,7 @@ function rest(g: Game, r: number): string | null {
 		sufferFatigue(g, r, n, `${nameOf(g, i.uid)} (fatiguing)`)
 	}
 	g.lastTurn = r
+	g.litCards = []
 	if (g.endAfterTurn && !g.ended) endDay(g, g.endAfterTurn)
 	if (!g.ended && g.rangers.every((x) => x.rested)) startTravelPhase(g)
 	return null
@@ -2355,6 +2640,9 @@ export function canTravel(g: Game): string | null {
 	if (typeof t === 'number' && loc.progress < t) return `${nameOf(g, g.location)} needs ${t} progress to travel (has ${loc.progress}).`
 	const ob = inPlay(g).find((i) => !i.exhausted && has(g, i.uid, 'Obstacle'))
 	if (ob) return `${nameOf(g, ob.uid)} (obstacle) prevents travel.`
+	// Talpid's Squeeze: "If there are 1 or more debris on this location, you cannot travel."
+	const db = flat(loc.id).match(/If there (?:are|is) 1 or more (\w+) on this location, you cannot travel/i)
+	if (db && loc.tokens > 0) return `There ${loc.tokens === 1 ? 'is' : 'are'} still ${loc.tokens} ${db[1]} on ${nameOf(g, g.location)}: you cannot travel.`
 	return null
 }
 function startTravelPhase(g: Game) {
@@ -2375,7 +2663,9 @@ export function setAll(g: Game, name: string): string[] {
 	const out = all(name)
 	return out.length ? out : all(name.replace(/^The /, '')).length ? all(name.replace(/^The /, '')) : all(`The ${name}`)
 }
-const PDA_SETS: Record<string, string> = { Othrwoods: 'The Othrwoods', Otherwoods: 'The Othrwoods' }
+const PDA_SETS: Record<string, string> = { Othrwoods: 'The Othrwoods', Otherwoods: 'The Othrwoods', 'Severed Artery': 'Artery', 'Branching Artery': 'Artery', 'Terminal Artery': 'Artery' }
+/** Legacy of the Ancestors: cards set aside from a set at path deck assembly (Terminal Artery). */
+const ASIDE = (set: string) => `${set} (set aside)`
 const NUM_WORD: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }
 /** "2 Cloudhive Swarms and 1 Cloudhive", "an Icy Path", "two Strong Currents" → [name, count]. */
 function itemList(t: string): [string, number][] {
@@ -2410,7 +2700,10 @@ function otherAssembly(g: Game, loc: CardDef, terrain: string) {
 		let t = pda
 		let m: RegExpMatchArray | null
 		let ok = true
-		if ((m = t.match(/^If you are (not )?arriving at (?!a non-pivotal)([\w' ]+?), (.+)$/i))) {
+		if ((m = t.match(/^(?:At each Valley location|If the location is in the arcology), (.+)$/i))) {
+			ok = /arcology/i.test(t) === isArcology(loc.id)
+			t = m[1]
+		} else if ((m = t.match(/^If you are (not )?arriving at (?!a non-pivotal)([\w' ]+?), (.+)$/i))) {
 			ok = (loc.name.toLowerCase() === m[2].toLowerCase()) !== !!m[1]
 			t = m[3]
 		} else if ((m = t.match(/^(?:If you are arriving at a non-pivotal location|At any non-pivotal location), (.+)$/i))) {
@@ -2428,7 +2721,7 @@ function otherAssembly(g: Game, loc: CardDef, terrain: string) {
 		if ((m = t.match(/^use the (\w[\w-]*) terrain set$/i))) out.terrain = m[1].toLowerCase().replace(/-/g, '_')
 		else if ((m = t.match(/^search the ([\w' -]+?) set for (.+?) and shuffle them into the Valley set before adding those cards to the path deck$/i)))
 			for (const [nm, n] of itemList(m[2])) out.valley.push(...pathCardsNamed(g, m[1], nm, n))
-		else if ((m = t.match(/^search the ([\w' -]+?) set for (.+?),? and shuffle (?:it|them) into the path deck$/i)))
+		else if ((m = t.match(/^search the ([\w' -]+?) set for (.+?),? and (?:shuffle (?:it|them) into|add (?:it|them) to) the path deck$/i)))
 			for (const [nm, n] of itemList(m[2])) out.cards.push(...pathCardsNamed(g, m[1], nm, n))
 		else if ((m = t.match(/^(?:add|shuffle) (.+?) (?:to|into) the path deck$/i))) for (const [nm, n] of itemList(m[1])) out.cards.push(...pathCardsNamed(g, null, nm, n))
 		else out.manual.push(`${c.name}: ${pda}`)
@@ -2446,14 +2739,27 @@ export function buildPathDeck(g: Game, locId: string, terrain: string) {
 	const notes: string[] = []
 	g.decks = {}
 	if (loc.pivotal) {
-		const own = setAll(g, PDA_SETS[loc.name] ?? loc.name)
+		const ownSet = PDA_SETS[loc.name] ?? loc.name
+		let own = setAll(g, ownSet)
+		// Legacy of the Ancestors: "Randomly choose and shuffle only 2 cards from the Artery set into the path deck." (Terminal Artery: "Set the others aside.")
+		const only = pda.match(/Randomly choose and shuffle only (\d+) cards? from the ([\w' -]+?) set into the path deck/i)
+		if (only) {
+			const mixed = shuffle(own, g.rng)
+			own = mixed.slice(0, Number(only[1]))
+			// Terminal Artery: "Set the others aside." (its Refresh brings back "1 of the set aside / remaining cards from the Artery set")
+			if (new RegExp(`Set the others aside|(?:set aside|remaining) cards? from the ${only[2]} set`, 'i').test(`${pda} ${loc.text ?? ''} ${loc.B?.text ?? ''}`)) {
+				g.decks[ASIDE(only[2])] = mixed.slice(Number(only[1]))
+				notes.push(`${mixed.length - own.length} ${only[2]} cards set aside`)
+			}
+		}
 		// "Do not add the Spire set to the path deck. Shuffle it separately … This is the Spire deck."
 		if ((m = pda.match(/Do not add the ([\w' -]+?) set to the path deck\. Shuffle it separately.*?This is the ([\w' -]+?) deck/i))) {
 			g.decks[m[2]] = shuffle(own, g.rng)
 			notes.push(`${m[2]} deck`)
 		} else cards.push(...own)
 	} else if (!/Do not add cards from the Valley set/i.test(pda)) {
-		const valley = shuffle([...setAll(g, 'The Valley'), ...other.valley], g.rng)
+		// Legacy of the Ancestors: below the Valley the Arcology set takes the Valley set's place
+		const valley = shuffle([...(isArcology(locId) ? setAll(g, 'Arcology') : setAll(g, 'The Valley')), ...other.valley], g.rng)
 		const must = pda.match(/1 of the 3 cards added from the Valley set must be ([\w' -]+?)\./i)?.[1]
 		const forced = must ? valley.find((id) => card(id).name.toLowerCase() === must.toLowerCase()) : undefined
 		const pick = forced ? [forced, ...valley.filter((id) => id !== forced).slice(0, 2)] : valley.slice(0, 3)
@@ -2469,8 +2775,9 @@ export function buildPathDeck(g: Game, locId: string, terrain: string) {
 			cards.push(...found)
 		}
 	}
-	// "Add 3 random cards from the Woods set to the path deck."
-	for (const mm of pda.matchAll(/Add (\d+) random cards from the ([\w' -]+?) set to the path deck/gi)) cards.push(...shuffle(setAll(g, mm[2]), g.rng).slice(0, Number(mm[1])))
+	// "Add 3 random cards from the Woods set to the path deck." / "Randomly shuffle 3 cards from the Woods set into the path deck."
+	for (const mm of pda.matchAll(/(?:Add (\d+) random cards from the ([\w' -]+?) set to the path deck|Randomly shuffle (\d+) cards from the ([\w' -]+?) set into the path deck)/gi))
+		cards.push(...shuffle(setAll(g, mm[2] ?? mm[4]), g.rng).slice(0, Number(mm[1] ?? mm[3])))
 	// "Do not add X and Y to the path deck. Shuffle them together with 6 random cards from the Ravine set and 6 … This is the Otherworld deck."
 	if ((m = pda.match(/Do not add (.+?) to the path deck\. Shuffle them together with (.+?), then set them next to the path deck\. This is the ([\w' -]+?) deck/i))) {
 		const names = m[1].split(/,\s*| and /).map((x) => x.trim().toLowerCase())
@@ -2497,7 +2804,7 @@ export function buildPathDeck(g: Game, locId: string, terrain: string) {
 	if (pda && /effigies/i.test(pda)) g.queue.push({ kind: 'manual', title: loc.name, text: `Path deck assembly: ${pda} Attach any effigies you have recorded with the card tools.`, ranger: g.lead })
 	g.pathDeck = shuffle(cards, g.rng)
 	g.pathDiscard = []
-	log(g, `Path deck: ${terrainSet ?? t2} set${loc.pivotal ? ` + ${loc.name} set` : /Do not add cards from the Valley set/i.test(pda) ? '' : ' + 3 Valley cards'} (${g.pathDeck.length} cards)${notes.length ? `; ${notes.join(', ')} beside it` : ''}.`)
+	log(g, `Path deck: ${terrainSet ?? t2} set${loc.pivotal ? ` + ${PDA_SETS[loc.name] ?? loc.name} set` : /Do not add cards from the Valley set/i.test(pda) ? '' : isArcology(locId) ? ' + 3 Arcology cards' : ' + 3 Valley cards'} (${g.pathDeck.length} cards)${notes.length ? `; ${notes.join(', ')}` : ''}.`)
 }
 function arrive(g: Game, locId: string) {
 	const c = card(locId)
@@ -2534,14 +2841,64 @@ function addMoments(g: Game, locId: string | undefined) {
 	g.pathDeck = shuffle([...g.pathDeck, ...pick], g.rng)
 	log(g, `${pick.length} path moment${pick.length > 1 ? 's are' : ' is'} shuffled into the path deck.`)
 }
+export interface TravelOption {
+	to: string
+	path: string
+	/** Why this route can't be taken now (locked passage, river…). */
+	blocked?: string
+	lock?: Lock
+	/** A way out that isn't a route on the map (Arcology Threshold, Arcology Sinkhole, Elevated Passage…). */
+	exit?: string
+	/** Guide entry to read when you take it. */
+	entry?: string
+}
+/** Where the Rangers can go from here: the map's routes (for the packs and campaign in use) and any special exits. */
+export function travelOptions(g: Game): TravelOption[] {
+	const loc = g.inst[g.location]
+	if (!loc) return []
+	const here = card(loc.id)
+	const packs = g.packs ?? ['Core']
+	const river = inPlay(g).some((i) => /travel on river paths/i.test(card(i.id).text || ''))
+	const out: TravelOption[] = []
+	for (const l of here.links ?? []) {
+		const tc = card(l.to)
+		if (!packs.includes(tc.pack) && !(tc.pack === 'LoA' && g.story === 'loa')) continue
+		// Legacy of the Ancestors campaign: only its part of the Valley, plus the arcology
+		if (g.story === 'loa' ? !isArcology(l.to) && !LOA_VALLEY.includes(l.to) : isArcology(l.to)) continue
+		const o: TravelOption = { to: l.to, path: l.path }
+		const lock = routeLock(here.id, l.to)
+		if (lock) {
+			o.lock = lock
+			if (!(g.unlocked ?? []).includes(lock)) o.blocked = `The route is locked: clear a ${LOCK_NAME[lock]} here first.`
+		}
+		if (l.path === 'river' && !river) o.blocked = 'You cannot travel along river paths yet.'
+		out.push(o)
+	}
+	for (const x of g.exits ?? []) for (const to of x.to) if (!out.some((o) => o.to === to && o.exit)) out.push({ to, path: x.terrain, exit: x.why })
+	// Elevated Passage: "When you travel, if each Ranger has their [ranger] on this ruin, [guide] 155.1" — up one stratum, or to the Valley
+	const ep = inPlay(g).find((i) => /if each Ranger has their \[ranger\] on this ruin/i.test(flat(i.id)))
+	if (g.story === 'loa' && ep && g.rangers.every((R) => R.token === ep.uid) && STRATA[here.id]) {
+		const up = STRATA[here.id] - 1
+		const dest = up === 0 ? LOA_VALLEY.filter((id) => id !== '01396') : Object.keys(STRATA).filter((id) => STRATA[id] === up)
+		for (const to of dest) out.push({ to, path: 'cave_system', exit: nameOf(g, ep.uid), entry: '155.1' })
+	}
+	return out
+}
 function travel(g: Game, to: string, camp: boolean): string | null {
 	if (g.phase !== 'travel') return 'You can only travel in the travel phase.'
-	const why = canTravel(g)
-	if (why) return why
 	const from = card(g.inst[g.location].id)
-	const link = from.links?.find((l) => l.to === to)
+	const opts = travelOptions(g).filter((o) => o.to === to)
+	const exit = opts.find((o) => o.exit)
+	const nowExit = exit && (g.exits ?? []).some((x) => x.now && x.to.includes(to))
+	const why = nowExit ? null : canTravel(g)
+	if (why) return why
+	const link = exit ?? opts.find((o) => !o.blocked) ?? opts[0]
 	if (!link) return `${card(to).name} isn't connected to ${from.name}.`
-	if (link.path === 'river' && !inPlay(g).some((i) => /travel on river paths/i.test(card(i.id).text || ''))) return 'You cannot travel along river paths yet.'
+	if (link.blocked) return link.blocked
+	if (link.entry) g.queue.push({ kind: 'guide', entry: link.entry, why: `Traveling by the ${link.exit}`, pack: 'LoA' })
+	g.cameFrom = from.name
+	g.exits = []
+	g.unlocked = []
 	for (const i of Object.values(g.inst)) {
 		if (!g.inst[i.uid]) continue
 		if (i.kind === 'role' || i.kind === 'weather' || i.kind === 'mission' || i.kind === 'location') continue
@@ -2554,7 +2911,7 @@ function travel(g: Game, to: string, camp: boolean): string | null {
 		if (has(g, i.uid, 'Persistent')) continue
 		removeInst(g, i.uid, i.kind === 'path' ? 'collection' : 'discard')
 	}
-	g.queue.shift()
+	g.queue.splice(g.queue.findIndex((q) => q.kind === 'travel'), 1)
 	delete g.inst[g.location]
 	g.location = addInst(g, to, 'surroundings', null, 'location')
 	g.terrain = link.path
@@ -2564,6 +2921,15 @@ function travel(g: Game, to: string, camp: boolean): string | null {
 		return null
 	}
 	fire(g, { e: 'travel', ranger: g.lead })
+	// Legacy of the Ancestors: "When traveling between the two maps, return the old weather to the collection and put the new one into play."
+	if (g.dayWeather && isArcology(from.id) !== isArcology(to)) {
+		const w = isArcology(to) ? g.dayWeather.arcology : g.dayWeather.valley
+		for (const u of g.weather) delete g.inst[u]
+		const u = addInst(g, w.id, 'surroundings', null, 'weather', w.side)
+		g.weather = [u]
+		log(g, `${isArcology(to) ? 'Below the Valley' : 'Back on the surface'}, the weather is ${nameOf(g, u)}.`)
+		for (const a of P(g, u).arrival) addJob(g, { title: `${nameOf(g, u)}: setup`, eff: a.effect, src: u, ranger: g.lead })
+	}
 	buildPathDeck(g, to, link.path)
 	arrive(g, to)
 	fire(g, { e: 'arrive', ranger: g.lead })
@@ -2677,6 +3043,12 @@ export interface DaySetup {
 	packs?: string[]
 	/** Campaign guide entries above today on the tracker (read in step 6 of setup). */
 	entries?: string[]
+	/** Which campaign: 'loa' = Legacy of the Ancestors (its own map and two weathers a day). */
+	story?: 'lotv' | 'loa'
+	/** Legacy of the Ancestors: today's weather on the Valley map and on the arcology maps. */
+	dayWeather?: Game['dayWeather']
+	/** Notable events written on the campaign tracker (cards check some of them: "If the CHIMNEY IS SETTLED"). */
+	events?: string[]
 }
 export function newDay(s: DaySetup): Game {
 	const g: Game = {
@@ -2738,6 +3110,9 @@ export function newDay(s: DaySetup): Game {
 			}
 	})
 	g.challenge = shuffle(CHALLENGE.map((_, k) => k), g.rng)
+	if (s.story) g.story = s.story
+	if (s.events?.length) g.events = s.events.slice()
+	if (s.dayWeather) g.dayWeather = s.dayWeather
 	g.location = addInst(g, s.location, 'surroundings', null, 'location')
 	g.weather = [addInst(g, s.weather, 'surroundings', null, 'weather', s.weatherSide ?? 'A')]
 	for (const m of s.missions) g.missions.push(addInst(g, m.id, 'surroundings', null, 'mission', m.side ?? 'A'))
