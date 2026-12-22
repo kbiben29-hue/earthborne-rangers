@@ -111,7 +111,7 @@ const ICON: Record<string, string> = {
 export const ICON_IMG = new Set(['conflict', 'reason', 'exploration', 'connection', 'progress', 'harm', 'sun', 'mountain', 'crest', 'conditional', 'ranger', 'guide'])
 const ALIAS: Record<string, string> = { right_arrow: 'conditional', cnf: 'conflict', rea: 'reason', exl: 'exploration', con: 'connection', per_ranger: 'perranger', prorgess: 'progress', awa: 'AWA', fit: 'FIT', foc: 'FOC', spi: 'SPI' }
 export const iconSrc = (k: string) => `./icons/${k}.png`
-const iconHtml = (k0: string) => {
+export const iconHtml = (k0: string) => {
 	const k = ALIAS[k0.toLowerCase()] ?? k0
 	if (ICON_IMG.has(k)) return `<img class="ic-img icimg-${k}" src="${iconSrc(k)}" alt="${k}" draggable="false"/>`
 	return ICON[k] ? `<span class="ic ic-${k}">${ICON[k]}</span>` : null

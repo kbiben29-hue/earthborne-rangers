@@ -59,6 +59,9 @@ function useRc(side, c) {
 	}
 }
 const rcThreshold = (v) => (v == null ? null : String(v).replace(/\[per_ranger\]/g, '[perranger]'))
+// spelled differently in the earthborne.build data
+const SPELL = { 'Mysterious Verdessian': 'Mysterious Verdassian' }
+let titled = 0
 let filled = 0
 let filledSym = 0
 
@@ -169,6 +172,14 @@ for (const [id, c] of Object.entries(db)) {
 				text += `\n[${sym}] ${fix(rcAny[`${sym}_challenge`])}`
 				filledSym++
 			}
+	}
+	// Core, SiB and SoS path cards: the entry number in the title bar (rulebook, Campaign Guide Icon), read when the card enters play
+	if (a.cardBack === 'path' && a.pack_code !== 'LoA') {
+		const own = rcBy[`${PACK[a.pack_code]}:${norm(SPELL[nameA] ?? nameA)}`]?.find((c) => c.category_id === 'path' && c.guide_entry != null)
+		if (own && !/^\[guide\] *[\d.]+$/m.test(text)) {
+			text = `${text}\n[guide] ${own.guide_entry}`.trim()
+			titled++
+		}
 	}
 	// "[spi]" → "[SPI]"
 	text = text.replace(/\[(awa|fit|foc|spi)\]/g, (m, k) => `[${k.toUpperCase()}]`)
@@ -290,5 +301,5 @@ for (const [k, d] of Object.entries(def.preBuiltDecks)) {
 const out = { built: new Date().toISOString().slice(0, 10), cards, sets, challenge, prebuilt }
 fs.mkdirSync(path.join(root, 'src/data'), { recursive: true })
 fs.writeFileSync(path.join(root, 'src/data/game.json'), JSON.stringify(out))
-console.log(`text from earthborne.build data for ${filled} card sides; ${filledSym} missing challenge effects added`)
+console.log(`text from earthborne.build data for ${filled} card sides; ${filledSym} missing challenge effects added; ${titled} title-bar guide entries`)
 console.log(`game.json: ${Object.keys(cards).length} cards, ${Object.keys(sets).length} sets, ${Object.keys(prebuilt).length} prebuilt Rangers`)

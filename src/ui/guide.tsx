@@ -1,6 +1,7 @@
 // The campaign guide window. No guide text is kept in this repo: the entry is fetched when you open it
 // from earthborne.build's copy of the campaign guides (github.com/harababurel/earthborne.build), which
 // mirrors The Living Valley (thelivingvalley.earthbornegames.com).
+import { iconHtml } from './Card'
 import { useEffect, useRef, useState } from 'react'
 import { CARDS } from '../data/data'
 
@@ -86,6 +87,12 @@ export function GuideWindow({ entry, pack = 'ebr', onClose, rewards, onUnlock }:
 			if (!page) throw new Error('not found')
 			const copy = page.cloneNode(true) as Element
 			sanitize(copy)
+			// the site's icon font isn't loaded here: show its symbols (clear by progress / by harm…) as our pictures
+			copy.querySelectorAll('span[class^="core-"]').forEach((x) => {
+				const k = x.className.slice(5)
+				const h = iconHtml(k)
+				if (h) x.innerHTML = k === 'progress' || k === 'harm' ? `${h} (${k})` : h
+			})
 			setCur({ anchor, title: page.querySelector('h3')?.textContent ?? `Entry ${entry}` })
 			setHtml(copy.innerHTML)
 			setFound(rewardsIn(copy.textContent ?? ''))

@@ -134,7 +134,7 @@ export const LESSON: LessonStep[] = [
 		title: 'The campaign guide',
 		body: 'Some cards send you to a numbered entry of the campaign guide: a short piece of story. Tap “Open entry 2” to read it, close it, then tap “Done reading”.',
 		target: () => '.tray .prompt',
-		done: (g) => head(g) !== 'guide',
+		done: (g) => !(g.queue[0]?.kind === 'guide' && g.queue[0].entry === '2'),
 		todo: 'Open the entry, then “Done reading”',
 	},
 	{
@@ -150,6 +150,15 @@ export const LESSON: LessonStep[] = [
 		body: 'Hy Pimpot the chef arrived too. He is Friendly (it says so on the card), so he never gets in your way. Friendly people often have a story for you when you help them.',
 		target: (g) => tileOf(g, 'Hy Pimpot, Chef'),
 		next: true,
+	},
+	{
+		key: 'pimpot-guide',
+		title: 'He has something to say',
+		body: 'A card with a number in its title bar sends you to the campaign guide as soon as it shows up. Open Hy’s entry, read the “Enters play” part that fits, then tap “Done reading”.',
+		target: () => '.tray .prompt',
+		done: (g) => head(g) !== 'guide',
+		skip: (g) => head(g) !== 'guide',
+		todo: 'Read the entry, then “Done reading”',
 	},
 	{
 		key: 'turn',

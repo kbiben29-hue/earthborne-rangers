@@ -1852,6 +1852,13 @@ details summary {
 .guide-text .rules-guide-highlight {
 	background: #e3ecd9;
 }
+.guide-text .ic-img {
+	display: inline;
+	height: 1.1em;
+	width: auto;
+	margin: 0;
+	vertical-align: -0.15em;
+}
 .guide-text a {
 	color: #2e6b4f;
 	font-weight: 700;

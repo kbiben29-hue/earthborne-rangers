@@ -59,6 +59,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   `leave` (Arcology Threshold, Sinkhole and Spiral Stairway travel at once, dropping the rest of the test), `travelWays()` (every way out with `why` it's
   closed; Elevated Passage, Kinetic Transfer Pods), `goTo()`, `g.open` passages, `g.skies` (Valley / arcology weather, swapped on crossing; by day in
   `UNDER_SCHEDULE`, taken from DragnCards' tracker), the Arcology set and Arcology Moments below ground.
+- `src/engine/entries.ts` — which campaign guide entry to read: `entryFor()` (a mission's "use [guide] n instead of the normal entries",
+  table `REPLACE`; used on entering play, arrival and clears whose entry is the card's own) and `arrivalEntry()` (a mission's "Arrive at X:
+  [guide] n", on travel). A card's own entry is its `[guide] n` line, added by `build-game-data.mjs` from `guide_entry`.
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
 - `src/ui/` — `Board.tsx` (Holodeck-style table: felt, Ranger mats with piles, fanned hand with green glow on playable cards, click or drag to play, tap a card for its action bubble, right-click / "Look closer" to inspect; prompts float in `.tray`), `motion.ts` (cards fly between piles and zones, keyed by `data-uid` / `data-anchor`), `Screens.tsx` (home, new
   campaign, builder, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
@@ -100,8 +103,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Conductor, Influential, Gratitude of the Valley, Superior Trail, Brightfruit Tree's response.
 2. Done: tracker weather per day (`WEATHER_SCHEDULE`, `weatherMode` difficulty), entries above days
    (`entriesForDay`, `dayEntries`), days 31–45. Rules audit vs the rulebook: `src/engine/rules.test.ts`.
-3. Core, SiB and SoS path cards with an entry number in the title bar should open that entry when they enter play (rulebook, Campaign Guide
-   Icon); only Legacy's do so far (`guide_entry` in the earthborne.build data).
+3. Done: title-bar entries for every box, replaced by missions where they say so (`src/engine/entries.ts`). Still by hand: Collapse!'s
+   UNEXPLORED location and rescue deck, Spirit Council's Estian Ranger cards, Dancer's Round's entry 67, and "Arrive at" lines without a
+   place name (Journey, Lure, Search).
 4. Online play with a friend (PeerJS, like Afterlife).
 5. Expansion order agreed with Kris: SoV (done, see above) → Spire in Bloom + Shadow of the Storm (in: campaign
    `expansions`, `g.packs`, `setAll()` merges sets across packs, `buildPathDeck` reads the location's `pda`

@@ -61,7 +61,7 @@ export type Step =
 	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who }
 	| { k: 'fatiguesYou'; from: Ref }
 	| { k: 'rangerToken'; to: Ref | { r: 'roleToken' }; each?: boolean }
-	| { k: 'guide'; entry: string; /** which box's guide, if not the card's own */ pack?: string }
+	| { k: 'guide'; entry: string; /** which box's guide, if not the card's own */ pack?: string; /** what sent you there (default: the card's name) */ why?: string }
 	| { k: 'searchPath'; f: Filter; then: 'discard' | 'play'; alsoDiscard?: boolean }
 	| { k: 'searchSet'; set: string; f: Filter; then: 'shuffle' | 'play' | 'attachLocation'; n?: number; random?: boolean; /** one for each token on this card */ perToken?: boolean }
 	| { k: 'attach'; what: Ref; to: Ref; faceDown?: boolean }

@@ -5,6 +5,7 @@
 import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, lockOn, PASSAGES, setCards, SPIRE, STRATA, stratumOf, TERRAINS, type Aspect, type CardDef, type Passage } from '../data/data'
 import type { Amount, Cond, Effect, Filter, Ref, Step } from './dsl'
 import { effect as effectOf } from './dsl'
+import { arrivalEntry, entryFor } from './entries'
 import { pick, shuffle } from './rng'
 import { MOMENT_TEXT, scriptFor } from './scripts'
 import { COMMON_TESTS, parse, parseMoment, SPIRIT_TESTS, type Ability, type Parsed, type Sym, type TestDef } from './text'
@@ -329,6 +330,12 @@ function drawPathCard(g: Game, r: number, why = 'draws') {
 	const id = g.pathDeck.shift()!
 	putPathInPlay(g, id, r, why)
 }
+/** Sends the player to a card's own guide entry, or the one a mission has them read instead. */
+function readEntry(g: Game, id: string, entry: string, why: string) {
+	const e = entryFor(missionsUp(g), g.inst[g.location]?.id, id, entry)
+	g.queue.push({ kind: 'guide', entry: e.entry, why: e.by ? `${why} (${e.by} replaces its usual entry)` : why, pack: e.pack })
+}
+const missionsUp = (g: Game) => g.missions.map((u) => g.inst[u]).filter((i) => !!i)
 export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', area?: 'reach' | 'along'): number {
 	const c = card(id)
 	// Rulebook, Path Moments: they don't enter play; the Ranger who drew it resolves its text, then discards it.
@@ -346,7 +353,7 @@ export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', are
 	log(g, `${rangerName(g, r)} ${why} ${c.name} (${zone === 'reach' ? 'within reach' : 'along the way'}).`)
 	if (/This \w+ enters play exhausted/i.test(c.text ?? '')) g.inst[uid].exhausted = true
 	const p = parsedOf(id)
-	if (p.guide) g.queue.push({ kind: 'guide', entry: p.guide, why: `${c.name} entered play`, pack: c.pack })
+	if (p.guide) readEntry(g, id, p.guide, `${c.name} entered play`)
 	if (zone === 'reach' && p.keywords.includes('Ambush') && has(g, uid, 'Ambush')) sufferFatigue(g, r, presence(g, uid), `${c.name} (ambush)`)
 	if (p.enters) addJob(g, { title: `${c.name} enters play`, eff: p.enters, src: uid, ranger: r }, 'end')
 	fire(g, { e: 'enters', ranger: r, uid, words: [] })
@@ -878,7 +885,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			)
 		}
 		case 'guide':
-			g.queue.unshift({ kind: 'guide', entry: s.entry, why: job.src != null && g.inst[job.src] ? nameOf(g, job.src) : job.title, pack: s.pack ?? (job.src != null && g.inst[job.src] ? card(g.inst[job.src].id).pack : undefined) })
+			g.queue.unshift({ kind: 'guide', entry: s.entry, why: s.why ? s.why : job.src != null && g.inst[job.src] ? nameOf(g, job.src) : job.title, pack: s.pack ?? (job.src != null && g.inst[job.src] ? card(g.inst[job.src].id).pack : undefined) })
 			return 'pause'
 		case 'searchPath': {
 			const pools: string[][] = [g.pathDeck, ...(s.alsoDiscard ? [g.pathDiscard] : [])]
@@ -2385,6 +2392,17 @@ function clearsBy(g: Game, i: Inst): 'progress' | 'harm' | 'ranger' | null {
 	if (typeof ht === 'number' && ht > 0 && i.harm >= ht) return 'harm'
 	return null
 }
+/** A clear effect that reads the card's own entry: a mission may replace it; and it says how the card was cleared (entries differ). */
+function clearEntry(g: Game, i: Inst, own: string | undefined, how: string, eff: Effect): Effect {
+	if (!eff.steps.some((s) => s.k === 'guide')) return eff
+	const why = `${nameOf(g, i.uid)} was cleared by ${how === 'ranger' ? 'Ranger tokens' : how}`
+	const steps = eff.steps.map((s) => {
+		if (s.k !== 'guide') return s
+		const e = s.entry === own ? entryFor(missionsUp(g), g.inst[g.location]?.id, i.id, s.entry, how) : null
+		return e?.by ? { ...s, entry: e.entry, pack: e.pack, why: `${why} (${e.by} replaces its usual entry)` } : { ...s, why }
+	})
+	return { ...eff, steps }
+}
 /**
  * Rulebook, Clear: resolve its "Clear" effects first, then discard it if it still has enough tokens,
  * then "after it is cleared" effects.
@@ -2409,7 +2427,7 @@ function checkClears(g: Game) {
 		i.clearing = how
 		const done: Job = { ...(SYS('clearDone', r, { target: i.uid }) as Job), effort: 0, that: null, stage: 'cond', i: 0, picks: {} }
 		if (eff) {
-			addJob(g, { title: `${name} clears`, eff: eff.effect, src: i.uid, ranger: r }, 'front')
+			addJob(g, { title: `${name} clears`, eff: clearEntry(g, i, p.guide, how, eff.effect), src: i.uid, ranger: r }, 'front')
 			g.jobs.splice(1, 0, done)
 		} else g.jobs.unshift(done)
 	}
@@ -2784,11 +2802,17 @@ export function buildPathDeck(g: Game, locId: string, terrain: string) {
 	g.pathDiscard = []
 	log(g, `Path deck: ${terrainSet ?? t2} set${loc.pivotal ? ` + ${loc.name} set` : /Do not add cards from the Valley set/i.test(pda) ? '' : ` + 3 ${under ? 'Arcology' : 'Valley'} cards`} (${g.pathDeck.length} cards)${notes.length ? `; ${notes.join(', ')} beside it` : ''}.`)
 }
-function arrive(g: Game, locId: string) {
+function arrive(g: Game, locId: string, travelled = false) {
 	const c = card(locId)
+	// Rulebook, Travel step 5: missions to "arrive at" this location resolve now
+	if (travelled)
+		for (const i of missionsUp(g)) {
+			const a = arrivalEntry(i.side === 'B' ? card(i.id).B?.text : card(i.id).text, locId)
+			if (a) g.queue.push({ kind: 'guide', entry: a.entry, why: `${nameOf(g, i.uid)}: you arrived at ${c.name}${a.when ? ` (only if you did so ${a.when})` : ''}`, pack: card(i.id).pack })
+		}
 	const pB = parsedOf(locId, 'B')
 	const pb = pB.arrival.length || pB.guide ? pB : parsedOf(locId, 'A')
-	if (pb.guide) g.queue.push({ kind: 'guide', entry: pb.guide, why: `Arriving at ${c.name}`, pack: c.pack })
+	if (pb.guide) readEntry(g, locId, pb.guide, `Arriving at ${c.name}`)
 	let who = g.lead
 	let first = true
 	for (const a of pb.arrival) {
@@ -2869,7 +2893,7 @@ function goTo(g: Game, to: string, path: string, camp: boolean) {
 	}
 	fire(g, { e: 'travel', ranger: g.lead })
 	buildPathDeck(g, to, path)
-	arrive(g, to)
+	arrive(g, to, true)
 	fire(g, { e: 'arrive', ranger: g.lead })
 	refresh(g)
 }
