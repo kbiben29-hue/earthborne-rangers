@@ -1,5 +1,5 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
-import { card, CARDS, LOCATION_START, PREBUILT, weathersOf, type Aspect, type CardDef } from '../data/data'
+import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
 import type { Game } from '../engine/types'
 
 export interface CampaignRanger {
@@ -64,6 +64,10 @@ export interface Campaign {
 	weatherManual?: boolean
 	/** Rulebook, Customizing Difficulty with Weather: 'tracker' (recommended) or one weather card every day. */
 	weatherMode?: string
+	/** Which story: Lure of the Valley, or 'LoA' (Legacy of the Ancestors: its own guide, map and tracker). */
+	story?: string
+	/** Weather under the Valley, when picked by hand for the next day (else the tracker's). */
+	under?: { id: string; side: 'A' | 'B' }
 	/** Campaign guide entries written above days on the tracker (by the guide's instructions). */
 	dayEntries?: Record<number, string[]>
 }
@@ -97,6 +101,31 @@ export const WEATHER_SCHEDULE: [from: number, to: number, weather: string][] = [
 export function weatherForDay(day: number): string {
 	return WEATHER_SCHEDULE.find(([a, b]) => day >= a && day <= b)?.[2] ?? '01373'
 }
+/** Legacy of the Ancestors tracker: the weather on the arcology maps, by day (day 7 and the like start on Shimmering Runoff). */
+const SILENCE = { id: '03249', side: 'A' as const }
+const GLITTERAIN = { id: '03250', side: 'A' as const }
+const RUNOFF = { id: '03250', side: 'B' as const }
+const UNDER_SCHEDULE: [from: number, to: number, weather: { id: string; side: 'A' | 'B' }][] = [
+	[1, 3, SILENCE],
+	[4, 6, GLITTERAIN],
+	[7, 8, RUNOFF],
+	[9, 12, SILENCE],
+	[13, 15, GLITTERAIN],
+	[16, 18, SILENCE],
+	[19, 21, GLITTERAIN],
+	[22, 23, RUNOFF],
+	[24, 27, SILENCE],
+	[28, 30, GLITTERAIN],
+]
+export const underForDay = (day: number) => UNDER_SCHEDULE.find(([a, b]) => day >= a && day <= b)?.[2] ?? SILENCE
+export const UNDER_WEATHER: { id: string; side: 'A' | 'B'; label: string }[] = [
+	{ ...SILENCE, label: 'Enveloping Silence' },
+	{ ...GLITTERAIN, label: 'Glitterain' },
+	{ ...RUNOFF, label: 'Shimmering Runoff' },
+	{ id: '03248', side: 'A', label: 'A Preserved Day' },
+]
+export const hasArcology = (c: Pick<Campaign, 'expansions'>) => !!c.expansions?.includes('LoA')
+export const isUnder = (c: Pick<Campaign, 'location'>) => stratumOf(c.location) > 0
 /** Difficulty choices for the weather (rulebook): the tracker, or always one card. */
 export const WEATHER_MODES: { id: string; label: string }[] = [
 	{ id: 'tracker', label: 'Follow the campaign tracker (recommended)' },
@@ -109,18 +138,19 @@ export const dailyWeather = (c: Pick<Campaign, 'weatherMode'>, day: number) => (
 /** Campaign guide entries printed above days on the tracker (core box, and the expansions' starting entries). */
 const TRACKER_ENTRIES: Record<string, Record<number, string[]>> = { Core: { 3: ['94.1'], 4: ['1.04'] }, SiB: { 8: ['216.1'] }, SoS: { 24: ['246.1'] } }
 /** Entries to read above this day (step 6 of setup): printed ones plus any the guide had you write in. */
-export function entriesForDay(c: Pick<Campaign, 'expansions' | 'dayEntries'>, day: number): string[] {
-	const printed = ['Core', ...(c.expansions ?? [])].flatMap((p) => TRACKER_ENTRIES[p]?.[day] ?? [])
+export function entriesForDay(c: Pick<Campaign, 'expansions' | 'dayEntries' | 'story'>, day: number): string[] {
+	// Legacy of the Ancestors has its own tracker: only what its guide had you write in
+	const printed = c.story === 'LoA' ? [] : ['Core', ...(c.expansions ?? [])].flatMap((p) => TRACKER_ENTRIES[p]?.[day] ?? [])
 	return [...new Set([...printed, ...(c.dayEntries?.[day] ?? [])])]
 }
 
 /** Weather cards to choose from: the core four plus any expansion weather. */
 export function weatherOptions(c: Pick<Campaign, 'expansions'>): { id: string; label: string }[] {
-	const extra = weathersOf(c.expansions ?? []).map((w) => ({ id: w.id, label: `${w.name}${w.B ? ` / ${w.B.name}` : ''} (${w.pack})` }))
+	const extra = weathersOf((c.expansions ?? []).filter((p) => p !== 'LoA')).map((w) => ({ id: w.id, label: `${w.name}${w.B ? ` / ${w.B.name}` : ''} (${w.pack})` }))
 	return [...WEATHER, ...extra]
 }
 
-export function newCampaign(name: string, rangers: CampaignRanger[], expansions: string[] = []): Campaign {
+export function newCampaign(name: string, rangers: CampaignRanger[], expansions: string[] = [], story?: string): Campaign {
 	return {
 		v: 1,
 		id: Math.random().toString(36).slice(2, 10),
@@ -140,7 +170,8 @@ export function newCampaign(name: string, rangers: CampaignRanger[], expansions:
 		entries: ['1'],
 		game: null,
 		lead: 0,
-		expansions,
+		expansions: story === 'LoA' ? [...new Set([...expansions, 'LoA'])] : expansions,
+		...(story ? { story } : {}),
 	}
 }
 
@@ -183,6 +214,7 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	n.weather = dailyWeather(n, n.day)
 	n.weatherSide = 'A'
 	n.weatherManual = false
+	delete n.under
 	// Mission cards flipped during play keep their side.
 	for (const u of g.missions) {
 		const i = g.inst[u]

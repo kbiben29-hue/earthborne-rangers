@@ -2,6 +2,8 @@
 // effect is rewritten here in plain sentences the reader understands, with the same meaning.
 // Keys: card id + side + part. Parts: sun, mountain, crest, test0, test0fail, clear, refresh,
 // enters, arrival0…  A few effects that need special steps are built in code below.
+import { stratumOf } from '../data/data'
+import { LOA_BUILT, LOA_REWRITE } from './arcology'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
 import type { Parsed, Sym } from './text'
 
@@ -190,33 +192,46 @@ const BY_CHALLENGE: Record<string, Record<Sym, string>> = {
 
 export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	const key = id + side
-	const get = (part: string) => REWRITE[`${key}:${part}`]
+	// an arcology location's back is the same card again (arrival reads that side)
+	const loa = stratumOf(id) ? `${id}A` : key
+	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`]
+	const make = (part: string) => LOA_BUILT[`${loa}:${part}`]?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {
 			if (t) p.challenge[sym] = effect(t)
 			else delete p.challenge[sym]
 		}
+		const b = make(sym)
+		if (b) p.challenge[sym] = b
 	}
 	p.tests.forEach((t, k) => {
 		const s = get(`test${k}`)
 		if (s !== undefined) t.success = effect(s)
 		const f = get(`test${k}fail`)
 		if (f !== undefined) t.fail = effect(f)
+		t.success = make(`test${k}`) ?? t.success
 	})
 	const c = get('clear')
 	if (c !== undefined && p.clear[0]) p.clear[0].effect = effect(c)
+	const cb = make('clear')
+	if (cb && p.clear[0]) p.clear[0].effect = cb
 	const r = get('refresh')
 	if (r !== undefined) p.refresh = effect(r)
+	p.refresh = make('refresh') ?? p.refresh
 	const e = get('enters')
 	if (e !== undefined) p.enters = effect(e)
+	p.enters = make('enters') ?? p.enters
 	p.arrival.forEach((a, k) => {
 		const s = get(`arrival${k}`)
 		if (s !== undefined) a.effect = effect(s)
+		a.effect = make(`arrival${k}`) ?? a.effect
 	})
 	p.abilities.forEach((a, k) => {
 		const t = get(`ab${k}`)
 		if (t !== undefined) a.effect = effect(t)
+		// handled by the engine where it happens: nothing to offer
+		if (t === '') a.timing = undefined
 		const b = BUILT[`${key}:ab${k}`]
 		if (b) a.effect = b()
 	})

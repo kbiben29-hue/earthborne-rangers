@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deleteCampaign, entriesForDay, finishDay, loadAll, newCampaign, saveCampaign, tutorialCampaign, type Campaign } from './campaign/campaign'
+import { deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
 import type { Game, Intent } from './engine/types'
 import { Board } from './ui/Board'
@@ -88,6 +88,8 @@ export default function App() {
 			rewards: c.rewards,
 			lead: c.lead,
 			packs: c.expansions ?? [],
+			under: hasArcology(c) ? (c.under ?? underForDay(c.day)) : undefined,
+			story: c.story,
 			entries: c.tutorial || (c.day === 1 && c.history.length === 0) ? [] : entriesForDay(c, c.day),
 		})
 		if (c.tutorial) {
@@ -107,8 +109,8 @@ export default function App() {
 			<NewCampaign
 				cancel={() => setScreen({ s: 'home' })}
 				guideFirst={!campaigns.some((x) => !x.tutorial)}
-				done={(name, rangers, expansions, guided) => {
-					const c = { ...newCampaign(name, rangers, expansions), guided }
+				done={(name, rangers, expansions, guided, story) => {
+					const c = { ...newCampaign(name, rangers, expansions, story), guided }
 					update(c)
 					setScreen({ s: 'campaign', id: c.id })
 				}}

@@ -1,6 +1,6 @@
 import { card, IMG_BASE, type CardDef } from '../data/data'
 import type { Game, Inst } from '../engine/types'
-import { nameOf, threshold } from '../engine/engine'
+import { illuminated, nameOf, shines, threshold } from '../engine/engine'
 
 export const imgUrl = (file: string) => IMG_BASE + file
 export const cardImg = (id: string, side: 'A' | 'B' = 'A') => {
@@ -29,9 +29,12 @@ export function CardTile({
 	const tokens = g.rangers.map((r, k) => (r.token === inst.uid ? k : -1)).filter((k) => k >= 0)
 	const c = card(inst.id)
 	const landscape = c.type === 'Location'
+	// Legacy of the Ancestors: what gives light, and what stands in it
+	const lit = !inst.faceDown && (inst.zone === 'reach' || inst.zone === 'along' || inst.kind === 'location') && illuminated(g, inst.uid)
+	const lamp = lit && shines(g, inst.uid)
 	return (
 		<button
-			className={`tile ${small ? 'small' : ''} ${inst.exhausted ? 'exhausted' : ''} ${selected ? 'selected' : ''} ${pickable ? 'pickable' : ''} ${landscape ? 'land' : ''}`}
+			className={`tile ${small ? 'small' : ''} ${inst.exhausted ? 'exhausted' : ''} ${selected ? 'selected' : ''} ${pickable ? 'pickable' : ''} ${landscape ? 'land' : ''} ${lit ? 'lit' : ''}`}
 			onClick={onClick}
 			title={nameOf(g, inst.uid)}
 			data-uid={inst.uid}
@@ -56,6 +59,11 @@ export function CardTile({
 				{inst.tokens > 0 && (
 					<span className="badge tok" title={c.tokens?.name ?? 'Tokens'}>
 						{inst.tokens} {c.tokens?.name?.toLowerCase().slice(0, 6) ?? ''}
+					</span>
+				)}
+				{lamp && (
+					<span className="badge lamp" title="Illumination: it lights up its whole area">
+						💡
 					</span>
 				)}
 				{tokens.map((k) => (

@@ -91,7 +91,7 @@ function findTests(flat: string): { tests: TestDef[]; before: string } {
 	return { tests, before: flat.slice(0, hits[0].index!).trim() }
 }
 
-const KW = /^(Ambush|Obstacle|Friendly|Persistent|Unique|Fatiguing|Disconnected|Setup|Conduit|Manifestation|Deployed|Dormant|Spirit)( \d+)?$/
+const KW = /^(Ambush|Obstacle|Friendly|Persistent|Unique|Fatiguing|Disconnected|Setup|Conduit|Manifestation|Deployed|Dormant|Spirit|Illumination|Mycelial|Untraversable)( \d+)?$/
 
 export function parse(text: string | undefined): Parsed {
 	const out: Parsed = { keywords: [], tests: [], challenge: {}, clear: [], arrival: [], abilities: [], other: [] }
@@ -129,6 +129,8 @@ export function parse(text: string | undefined): Parsed {
 			return
 		}
 		const asi = flat.match(/^Arrival Setup:\s*(.+)$/i)
+		// a location's challenge effects can follow its arrival setup
+		if (inArrival && /^\[(sun|mountain|crest)\]/.test(flat)) inArrival = false
 		if (asi || inArrival) {
 			const body = asi ? asi[1] : flat
 			const who = body.match(/^(Lead Ranger|Next Ranger|Each Ranger):\s*(.*)$/i)
@@ -138,6 +140,12 @@ export function parse(text: string | undefined): Parsed {
 		const sym = flat.match(/^\[(sun|mountain|crest)\]\s*(.*)$/)
 		if (sym) {
 			out.challenge[sym[1] as Sym] = effect(sym[2])
+			return
+		}
+		// Legacy of the Ancestors: "Enters Play: …"
+		const ep = flat.match(/^Enters Play:\s*(.*)$/i)
+		if (ep) {
+			out.enters = effect(ep[1])
 			return
 		}
 		const found = findTests(flat)

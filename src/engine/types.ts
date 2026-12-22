@@ -151,6 +151,18 @@ export interface Game {
 	acting: number | null
 	location: number
 	terrain: string
+	/** Legacy of the Ancestors: today's weather on the Valley map and on the arcology maps (swapped when you cross over). */
+	skies?: { valley: { id: string; side: 'A' | 'B' }; under: { id: string; side: 'A' | 'B' } }
+	/** The location the Rangers last travelled from. */
+	from?: string | null
+	/** Which campaign guide comes first: 'LoA' in the Legacy of the Ancestors campaign. */
+	story?: string
+	/** Passages opened at this location (their locked paths can be taken until the Rangers travel). */
+	open?: ('flooded' | 'locked' | 'overgrown')[]
+	/** Every area is illuminated until the end of the test (Glitterain). */
+	allLit?: boolean
+	/** Cards that gained illumination until the end of the turn. */
+	lit?: number[]
 	weather: number[]
 	missions: number[]
 	queue: Prompt[]

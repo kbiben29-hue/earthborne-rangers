@@ -50,6 +50,15 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   dayOver); effects run as jobs in `g.jobs` (`runJobs`), stopping only for a prompt. `testOptions()` lists
   what can be added to a test (role/response dodges, greaves, gear boosts, Memlev poles, responses,
   Versatile); `iconsFor()` handles Vigilant-style attributes.
+- Legacy of the Ancestors (`packs` has 'LoA'; `Campaign.story` / `g.story` 'LoA' = its own campaign, whose guide's version of a core entry comes
+  first: `guidePack()`). `data.ts`: `STRATA` / `stratumOf()` (0 = the Valley), `lockOn(from, to)` (lock icons read off the maps 03379A / 03380A) and
+  `PASSAGES`. Card text: DragnCards' is missing its icons, so `build-game-data.mjs` uses the earthborne.build text for both sides, matched by DragnCards'
+  `_idMap` (`loaSides`); path cards get a `[guide] n` line, read when they enter play. `src/engine/arcology.ts` holds its rewrites (`LOA_REWRITE`,
+  `LOA_BUILT`; a location's A key also serves its back). Engine: `areaLit` / `illuminated` / `shines` (illumination lights an area), "Powered [n]:" → cond
+  `powered` (power is `Inst.tokens`), `mycelium()` (shared traits, keywords, challenge effects), Untraversable in `commonTargetOk`, `wayOut()` + step
+  `leave` (Arcology Threshold, Sinkhole and Spiral Stairway travel at once, dropping the rest of the test), `travelWays()` (every way out with `why` it's
+  closed; Elevated Passage, Kinetic Transfer Pods), `goTo()`, `g.open` passages, `g.skies` (Valley / arcology weather, swapped on crossing; by day in
+  `UNDER_SCHEDULE`, taken from DragnCards' tracker), the Arcology set and Arcology Moments below ground.
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
 - `src/ui/` — `Board.tsx` (Holodeck-style table: felt, Ranger mats with piles, fanned hand with green glow on playable cards, click or drag to play, tap a card for its action bubble, right-click / "Look closer" to inspect; prompts float in `.tray`), `motion.ts` (cards fly between piles and zones, keyed by `data-uid` / `data-anchor`), `Screens.tsx` (home, new
   campaign, builder, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
@@ -91,14 +100,19 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Conductor, Influential, Gratitude of the Valley, Superior Trail, Brightfruit Tree's response.
 2. Done: tracker weather per day (`WEATHER_SCHEDULE`, `weatherMode` difficulty), entries above days
    (`entriesForDay`, `dayEntries`), days 31–45. Rules audit vs the rulebook: `src/engine/rules.test.ts`.
-3. Online play with a friend (PeerJS, like Afterlife).
-4. Expansion order agreed with Kris: SoV (done, see above) → Spire in Bloom + Shadow of the Storm (in: campaign
+3. Core, SiB and SoS path cards with an entry number in the title bar should open that entry when they enter play (rulebook, Campaign Guide
+   Icon); only Legacy's do so far (`guide_entry` in the earthborne.build data).
+4. Online play with a friend (PeerJS, like Afterlife).
+5. Expansion order agreed with Kris: SoV (done, see above) → Spire in Bloom + Shadow of the Storm (in: campaign
    `expansions`, `g.packs`, `setAll()` merges sets across packs, `buildPathDeck` reads the location's `pda`
    (path deck assembly from earthborne.build data: extra cards, side decks `g.decks` — Spire, Otherworld,
    detritus — "Use the X terrain", "no Valley cards"), links both ways, Thoroughfare / Nimbus terrains;
    still by hand: effigies, Silverfin Docks river travel, Parental Bond, many SiB/SoS one-off effects) →
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
-   Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors. Card text for all of them now comes from the
+   Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
+   (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions, Desert of Endless Night's facedown cards,
+   Arboretum of Memory's swap, Cryptic Wayfinder / Station Platform's waiting card, "if this clears it" on the spirits, many reward cards; the printed
+   tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
    sets, missions, weather, Otherworld deck, effigies, Arcology…). Into the Maw: only its 5 Ranger cards exist.

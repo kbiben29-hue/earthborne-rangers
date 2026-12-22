@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMotion } from './motion'
 import { coachFor, eventNote, INTRO, type CoachStep } from './coach'
-import { GUIDE_PACK, GuideWindow } from './guide'
+import { GuideWindow, guidePack } from './guide'
 import { LESSON, lessonAt } from './lesson'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
-import { ASPECTS, card, CARDS, CHALLENGE, MISSIONS_CORE, SETS, TERRAINS, type Aspect } from '../data/data'
+import { ASPECTS, card, CARDS, CHALLENGE, MISSIONS_CORE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
 import {
 	baseTests,
 	timingOf,
@@ -13,7 +13,7 @@ import {
 	availableTests,
 	between,
 	canTakeTurn,
-	canTravel,
+	canTravel, travelWays,
 	commonTargetOk,
 	costOf,
 	equipUsed,
@@ -882,7 +882,7 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 				</div>
 			)
 		case 'guide':
-			return <Guide entry={head.entry} why={head.why} pack={head.pack} dispatch={dispatch} hooks={hooks} />
+			return <Guide entry={head.entry} why={head.why} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
 		case 'scout':
 			return <Scout key={head.cards.join()} g={g} head={head} dispatch={dispatch} />
 		case 'equip':
@@ -1291,7 +1291,7 @@ export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
 	)
 }
 
-function Guide({ entry, why, pack, dispatch, hooks }: { entry: string; why: string; pack?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
+function Guide({ entry, why, pack, story, dispatch, hooks }: { entry: string; why: string; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
 	const [note, setNote] = useState('')
 	const [open, setOpen] = useState(false)
 	return (
@@ -1304,7 +1304,7 @@ function Guide({ entry, why, pack, dispatch, hooks }: { entry: string; why: stri
 			<button className="primary" onClick={() => setOpen(true)}>
 				📖 Open entry {entry}
 			</button>
-			{open && <GuideWindow entry={entry} pack={GUIDE_PACK[pack ?? 'Core'] ?? 'ebr'} onClose={() => setOpen(false)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
+			{open && <GuideWindow entry={entry} pack={guidePack(pack, story)} onClose={() => setOpen(false)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
 			<div className="row-input">
 				<input placeholder="Notable event to record (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
 				<button
@@ -1366,23 +1366,27 @@ function Scout({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: '
 function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
 	const why = canTravel(g)
 	const here = card(g.inst[g.location].id)
+	// places a card adds can be many (Elevated Passage): the map's own paths first
+	const ways = travelWays(g)
 	return (
 		<div className="panel prompt">
 			<h3>Travel?</h3>
 			{why ? <p className="warn">{why}</p> : <p>You've made enough progress at {here.name} to travel. Choose a nearby location, or stay.</p>}
 			{!why && (
 				<ul className="links">
-					{(here.links ?? []).map((l) => (
-						<li key={l.to}>
+					{ways.map((l) => (
+						<li key={l.to + l.path + (l.via ?? '')}>
 							<span>
 								<b>{card(l.to).name}</b> <small>by {TERRAINS[l.path] ?? l.path}</small>
 								{card(l.to).pivotal && <small className="pivotal"> ✦ pivotal</small>}
+								{l.via && <small> · {l.via}</small>}
+								{l.why && l.path !== 'river' && <small className="locked"> 🔒 {l.why}</small>}
 							</span>
 							<span className="btns">
-								<button className="go-btn" disabled={l.path === 'river'} title={l.path === 'river' ? 'You cannot travel along river paths until a card lets you.' : ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false })}>
+								<button className="go-btn" disabled={!!l.why} title={l.why ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false })}>
 									Travel
 								</button>
-								<button disabled={l.path === 'river'} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true })}>
+								<button disabled={!!l.why} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true })}>
 									Travel &amp; camp
 								</button>
 							</span>
@@ -1394,19 +1398,28 @@ function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
 				Stay here
 			</button>
 			<details>
-				<summary>Map of the Valley</summary>
+				<summary>{stratumOf(here.id) ? 'Map of the arcology' : 'Map of the Valley'}</summary>
 				<MapView g={g} />
 			</details>
 		</div>
 	)
 }
 
-export function MapView({ g }: { g?: Game }) {
+export function MapView({ g, loa }: { g?: Game; loa?: boolean }) {
+	const under = !!g && stratumOf(g.inst[g.location].id) > 0
+	const arcology = (
+		<>
+			<img src={imgUrl('03380A.jpg')} alt="Arcology map, strata 1 and 2" loading="lazy" />
+			<img src={imgUrl('03379A.jpg')} alt="Arcology map, stratum 3" loading="lazy" />
+		</>
+	)
 	return (
 		<div className="map">
 			{g && <p>You are at {nameOf(g, g.location)}.</p>}
+			{under && arcology}
 			<img src={imgUrl('01432A.jpg')} alt="Valley map, north" loading="lazy" />
 			<img src={imgUrl('01433A.jpg')} alt="Valley map, south" loading="lazy" />
+			{!under && (loa ?? g?.packs?.includes('LoA')) && arcology}
 		</div>
 	)
 }

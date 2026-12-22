@@ -35,6 +35,29 @@ function rcText(c) {
 	if (c.type_id === 'location' && c.guide_entry != null && !/\[guide\]/.test(lines.join(' '))) lines.push(`[guide] ${c.guide_entry}`)
 	return lines.join('\n').trim()
 }
+// Legacy of the Ancestors: DragnCards' text lost its icons ("Add 1 to it"), so both sides always use the
+// earthborne.build text, matched by DragnCards' own id map (names repeat: two Fractal Frogs, two Crimson Guardians).
+const rcLoa = {}
+for (const [eb, id] of Object.entries(def._idMap?.earthborne_build ?? {})) if (rdb[eb]?.pack_id === 'loa') (rcLoa[id] ??= []).push(rdb[eb])
+/** [front, back] of a Legacy card in the earthborne.build data. */
+function loaSides(id, nameA) {
+	const l = (rcLoa[id] ?? []).slice().sort((x, y) => (norm(y.name) === norm(nameA)) - (norm(x.name) === norm(nameA)) || x.id.localeCompare(y.id))
+	return [l[0] ?? null, l[1] ?? null]
+}
+/** Overwrites a DragnCards side with the earthborne.build one. */
+function useRc(side, c) {
+	side.text = rcText(c)
+	if (c.category_id === 'path' && c.guide_entry != null) side.text += `\n[guide] ${c.guide_entry}`
+	if (c.presence != null) side.presence = c.presence
+	if (c.progress) side.progress_threshold = c.progress === '/' ? '-' : rcThreshold(c.progress)
+	if (c.harm) side.harm_threshold = c.harm === '/' ? '-' : rcThreshold(c.harm)
+	if (c.area_id) side.reveal = c.area_id === 'within_reach' ? 'within_reach' : 'along_the_way'
+	if (c.traits) side.traits = c.traits
+	if (c.token_id && c.token_count != null) {
+		const m = String(c.token_count).match(/^(\d*)\s*(\[per_ranger\])?/)
+		side.loaTokens = { n: m[1] ? Number(m[1]) : m[2] ? 1 : 0, name: c.token_id, per: !!m[2] }
+	}
+}
 const rcThreshold = (v) => (v == null ? null : String(v).replace(/\[per_ranger\]/g, '[perranger]'))
 let filled = 0
 let filledSym = 0
@@ -66,7 +89,7 @@ function clean(t) {
 		.replace(/\r/g, '')
 		.trim()
 }
-const KEYWORDS = ['Ambush', 'Obstacle', 'Friendly', 'Persistent', 'Unique', 'Fatiguing', 'Disconnected', 'Setup', 'Conduit', 'Manifestation', 'Deployed', 'Dormant', 'Expert']
+const KEYWORDS = ['Ambush', 'Obstacle', 'Friendly', 'Persistent', 'Unique', 'Fatiguing', 'Disconnected', 'Setup', 'Conduit', 'Manifestation', 'Deployed', 'Dormant', 'Expert', 'Illumination', 'Mycelial', 'Untraversable']
 function keywords(text) {
 	const first = (text.split('\n')[0] || '').replace(/<[^>]+>/g, '')
 	const out = []
@@ -104,6 +127,18 @@ for (const [id, c] of Object.entries(db)) {
 	}
 	if (a.traits) o.traits = a.traits
 	const nameA = a.name.split(' / ')[0]
+	const [loaA, loaB] = a.pack_code === 'LoA' && a.cardBack !== 'player' ? loaSides(id, nameA) : [null, null]
+	if (loaA) {
+		// the location's entry number is printed on the DragnCards back (one is wrong in the other data)
+		const entry = String(b?.text ?? '').match(/\[guide\]\s*(\d+)/)?.[1]
+		useRc(a, loaA)
+		if (type === 'Location') {
+			if (entry) a.text = a.text.replace(/\[guide\] [\d.]+$/, `[guide] ${entry}`)
+			if (b) b.text = a.text
+		}
+		if (a.traits) o.traits = a.traits
+	}
+	if (loaB && b) useRc(b, loaB)
 	const rcA = !clean(a.text) ? rcFind(a.pack_code, nameA === 'Trail of Ooze' ? 'Trial of Ooze' : nameA, type) : null
 	if (rcA) {
 		filled++
@@ -158,6 +193,7 @@ for (const [id, c] of Object.entries(db)) {
 		const m = a.generic_token.match(/^(\d+)\s+(.+)$/)
 		if (m) o.tokens = { n: Number(m[1]), name: m[2], per: a.scaleGenericTokenPerPlayer === 'TRUE' }
 	}
+	if (a.loaTokens) o.tokens = a.loaTokens
 	const ap = {}
 	const fromRdb = a.cardBack === 'player' && rdb[id]?.name === a.name
 	for (const k of ['conflict', 'reason', 'exploration', 'connection']) {

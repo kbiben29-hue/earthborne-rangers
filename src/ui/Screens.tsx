@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { GuideWindow } from './guide'
+import { GuideWindow, guidePack } from './guide'
 import { Spotlight, type SpotStep } from './spotlight'
 import { ASPECTS, card, coreLocations, MISSIONS_CORE, PATH_PACKS, TERRAINS, type Aspect } from '../data/data'
 import {
@@ -13,6 +13,10 @@ import {
 	aspirationsOf,
 	isExpert,
 	personalReward,
+	hasArcology,
+	isUnder,
+	underForDay,
+	UNDER_WEATHER,
 	meetsAspect,
 	PREBUILT_NAMES,
 	prebuiltRanger,
@@ -103,11 +107,18 @@ function prevStep(steps: { next?: boolean; done?: boolean; target: string | null
 	return -1
 }
 
-export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name: string, rangers: CampaignRanger[], expansions: string[], guided: boolean) => void; cancel: () => void; guideFirst?: boolean }) {
+export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name: string, rangers: CampaignRanger[], expansions: string[], guided: boolean, story?: string) => void; cancel: () => void; guideFirst?: boolean }) {
 	const [name, setName] = useState('Lure of the Valley')
 	const [guided, setGuided] = useState(guideFirst)
 	const [gk, setGk] = useState(0)
 	const [exp, setExp] = useState<string[]>([])
+	const [story, setStory] = useState<string | undefined>()
+	const pickStory = (s?: string) => {
+		setStory(s)
+		// keep a name the player typed
+		if (name === 'Lure of the Valley' || name === 'Legacy of the Ancestors') setName(s ? 'Legacy of the Ancestors' : 'Lure of the Valley')
+		if (s) setExp([...new Set([...exp, s])])
+	}
 	const [rangers, setRangers] = useState<CampaignRanger[]>([])
 	const [building, setBuilding] = useState(false)
 	const [pre, setPre] = useState('UndauntedSeeker')
@@ -155,15 +166,25 @@ export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name:
 				Campaign name
 				<input value={name} onChange={(e) => setName(e.target.value)} />
 			</label>
+			<div className="panel" data-guide="story">
+				<h4>Which story?</h4>
+				<label className="check">
+					<input type="radio" name="story" checked={!story} onChange={() => pickStory()} /> Lure of the Valley (the core box)
+				</label>
+				<label className="check">
+					<input type="radio" name="story" checked={story === 'LoA'} onChange={() => pickStory('LoA')} /> Legacy of the Ancestors (down into the arcology)
+				</label>
+				<p className="sub">Legacy of the Ancestors follows on from Lure of the Valley. You can start it with new Rangers too.</p>
+			</div>
 			<div className="panel" data-guide="expansions">
 				<h4>Expansions</h4>
 				{PATH_PACKS.map((p) => (
 					<label className="check" key={p.code}>
-						<input type="checkbox" checked={exp.includes(p.code)} onChange={(e) => setExp(e.target.checked ? [...exp, p.code] : exp.filter((x) => x !== p.code))} /> {p.name}
+						<input type="checkbox" checked={exp.includes(p.code)} disabled={p.code === story} onChange={(e) => setExp(e.target.checked ? [...exp, p.code] : exp.filter((x) => x !== p.code))} /> {p.name}
 					</label>
 				))}
 				<p className="sub">
-					Spire in Bloom and Shadow of the Storm add their locations, path cards, missions and weather to Lure of the Valley. Moments on the Path and Moments in the Valley shuffle one path moment per Ranger into the path deck at every location. You can change this later on the campaign page.
+					Spire in Bloom and Shadow of the Storm add their locations, path cards, missions and weather to the Valley. Legacy of the Ancestors opens the arcology under it: go down through the Arcology Threshold in Spire or an Arcology Sinkhole. Moments on the Path and Moments in the Valley shuffle one path moment per Ranger into the path deck at every location. You can change this later on the campaign page.
 				</p>
 			</div>
 			<h3 data-guide="rangers">Rangers ({rangers.length}/4)</h3>
@@ -201,7 +222,7 @@ export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name:
 				</div>
 			)}
 			<div className="btns" data-guide="start">
-				<button className="primary" disabled={!rangers.length} onClick={() => done(name.trim() || 'Campaign', rangers, exp, guided)}>
+				<button className="primary" disabled={!rangers.length} onClick={() => done(name.trim() || 'Campaign', rangers, exp, guided, story)}>
 					Start the campaign
 				</button>
 				<button onClick={cancel}>Back</button>
@@ -406,6 +427,7 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 	const set = (p: Partial<Campaign>) => update({ ...c, ...p })
 	const locs = coreLocations(['Core', ...(c.expansions ?? [])])
 	const inProgress = c.game && !c.game.ended
+	const underNow = c.under ?? underForDay(c.day)
 	// setup guide for day 1
 	const [gk, setGk] = useState(0)
 	const [opened, setOpened] = useState(false)
@@ -424,7 +446,7 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 		},
 		{
 			title: 'Add your mission',
-			body: 'Entry 1 gives you a mission card. Missions are your goals; they sit next to the location while you play. Pick that mission from the “Add a mission…” list below and tap Add (in the core campaign it is Biscuit Delivery).',
+			body: `Entry 1 gives you a mission card. Missions are your goals; they sit next to the location while you play. Pick that mission from the “Add a mission…” list below and tap Add (${c.story === 'LoA' ? 'here it is The Descent' : 'in the core campaign it is Biscuit Delivery'}).`,
 			target: '[data-guide="missions"]',
 			todo: 'Add the mission from entry 1 (or tap Next if it gave none)',
 			next: true,
@@ -448,7 +470,7 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 	}, [guiding, gk])
 	return (
 		<div className="screen campaign">
-			{guide && <GuideWindow entry={guide} onClose={() => setGuide(null)} rewards={c.rewards} onUnlock={(id) => set({ rewards: [...new Set([...c.rewards, id])] })} />}
+			{guide && <GuideWindow entry={guide} pack={guidePack(undefined, c.story)} onClose={() => setGuide(null)} rewards={c.rewards} onUnlock={(id) => set({ rewards: [...new Set([...c.rewards, id])] })} />}
 			{guiding && gk < steps.length && !guide && <Spotlight step={gs} index={gk} total={steps.length} label="Setup guide" onNext={() => setGk(gk + 1)} onBack={prevStep(steps, gk) >= 0 ? () => setGk(prevStep(steps, gk)) : undefined} onSkip={() => set({ guided: false })} />}
 			<div className="row-between">
 				<button onClick={back}>← Campaigns</button>
@@ -543,6 +565,18 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 							))}
 						</select>
 					</label>
+					{hasArcology(c) && (
+						<label className="field">
+							Weather under the Valley <small>(the tracker says: {UNDER_WEATHER.find((w) => w.id === underForDay(c.day).id && w.side === underForDay(c.day).side)?.label} for day {c.day}{isUnder(c) ? '; you start the day down there' : ''})</small>
+							<select value={underNow.id + underNow.side} onChange={(e) => set({ under: UNDER_WEATHER.filter((w) => w.id + w.side === e.target.value).map((w) => ({ id: w.id, side: w.side }))[0] })}>
+								{UNDER_WEATHER.map((w) => (
+									<option key={w.id + w.side} value={w.id + w.side}>
+										{w.label}
+									</option>
+								))}
+							</select>
+						</label>
+					)}
 					<label className="field">
 						Weather each day (difficulty)
 						<select value={c.weatherMode ?? 'tracker'} onChange={(e) => set({ weatherMode: e.target.value, weather: dailyWeather({ weatherMode: e.target.value }, c.day), weatherManual: false })}>
@@ -781,7 +815,7 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 				</ol>
 				<details>
 					<summary>Map of the Valley</summary>
-					<MapView />
+					<MapView loa={hasArcology(c)} />
 				</details>
 			</details>
 		</div>

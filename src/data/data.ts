@@ -100,11 +100,18 @@ export const TERRAINS: Record<string, string> = {
 	// Spire in Bloom / Shadow of the Storm
 	thoroughfare: 'Thoroughfare',
 	nimbus: 'Nimbus',
+	// Legacy of the Ancestors (under the Valley)
+	ancient_ruins: 'Ancient Ruins',
+	cave_system: 'Cave System',
+	deep_roots: 'Deep Roots',
+	flooded_ruins: 'Flooded Ruins',
+	fungal_forest: 'Fungal Forest',
 }
 /** Expansions that add path cards, locations, missions and weather to the Valley (DragnCards pack codes). */
 export const PATH_PACKS: { code: string; name: string }[] = [
 	{ code: 'SiB', name: 'Spire in Bloom' },
 	{ code: 'SoS', name: 'Shadow of the Storm' },
+	{ code: 'LoA', name: 'Legacy of the Ancestors' },
 	{ code: 'MoP', name: 'Moments on the Path' },
 	{ code: 'MoV', name: 'Moments in the Valley' },
 ]
@@ -116,6 +123,36 @@ export function setCards(pack: string, set: string): string[] {
 }
 
 export const coreLocations = (packs: string[] = ['Core']) => Object.values(CARDS).filter((c) => c.type === 'Location' && packs.includes(c.pack))
+// ---------------------------------------------------------------- Legacy of the Ancestors: the arcology
+/** The three strata of the arcology maps (location ids, top to bottom). */
+export const STRATA: string[][] = [
+	['03251', '03259', '03260', '03261', '03263', '03264'],
+	['03252', '03253', '03254', '03255', '03262', '03266'],
+	['03256', '03257', '03258', '03265', '03267', '03268', '03269', '03270'],
+]
+/** 1–3 under the Valley, 0 on the surface. */
+export const stratumOf = (id: string) => STRATA.findIndex((s) => s.includes(id)) + 1
+export const CHIMNEY = '03251'
+export const SPIRE = '01385'
+export type Passage = 'flooded' | 'locked' | 'overgrown'
+/** The passage card that opens each kind of lock, and the gear needed to add progress to it. */
+export const PASSAGES: Record<Passage, { card: string; name: string; gear: string }> = {
+	flooded: { card: '03342', name: 'Flooded Passage', gear: 'Rebreather' },
+	overgrown: { card: '03343', name: 'Overgrown Passage', gear: 'Repellent Spores' },
+	locked: { card: '03344', name: 'Locked Passage', gear: 'Lunn’s Door Opener' },
+}
+/** Lock icons on the maps: the path can't be taken when leaving the first location ("from>to"). */
+const LOCKS: Record<string, Passage> = {
+	'03259>03252': 'flooded',
+	'03264>03254': 'flooded',
+	'03263>03253': 'locked',
+	'03254>03267': 'locked',
+	'03262>03265': 'overgrown',
+	'03269>03258': 'locked',
+	'03270>03258': 'overgrown',
+}
+export const lockOn = (from: string, to: string): Passage | null => LOCKS[`${from}>${to}`] ?? null
+
 export const WEATHER_CORE = ['01373', '01374', '01375', '01376']
 export const MISSIONS_CORE = (packs: string[] = ['Core']) => Object.values(CARDS).filter((c) => c.type === 'Mission' && packs.includes(c.pack))
 export const weathersOf = (packs: string[] = ['Core']) => Object.values(CARDS).filter((c) => c.type === 'Weather' && packs.includes(c.pack))

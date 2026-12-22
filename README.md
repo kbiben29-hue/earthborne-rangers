@@ -34,6 +34,9 @@ campaign guide, the game tells you which entry to read.
     then success, failure and every matching **challenge effect** on active cards, in the rulebook's order;
   - **clearing** cards by progress, harm or Ranger tokens, with their Clear effects;
   - **travel** on the Valley map (river paths need a card), camping, staying;
+  - **Legacy of the Ancestors**: go down into the arcology through the Arcology Threshold or a sinkhole, three strata of
+    locations with their own terrains, weather and locked passages; lit areas glow, power tokens run the machines. Play it as
+    its own campaign or add it to Lure of the Valley;
   - **refresh**: injuries, drawing, energy, readying, Refresh effects on weather and missions;
   - fatigue, soothing, injuries and every way a day can end.
 - **Card effects run themselves**: challenge effects, test results, clears, weather, refresh and arrival

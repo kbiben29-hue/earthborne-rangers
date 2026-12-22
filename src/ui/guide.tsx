@@ -31,6 +31,9 @@ const loadDoc = () =>
 export type GuidePack = 'ebr' | 'loa' | 'sib' | 'sos'
 export const GUIDE_PACK: Record<string, GuidePack> = { Core: 'ebr', LoA: 'loa', SiB: 'sib', SoS: 'sos' }
 
+/** The guide to open: in the Legacy of the Ancestors campaign its own version of a core entry comes first. */
+export const guidePack = (pack?: string, story?: string): GuidePack => (story === 'LoA' && (!pack || pack === 'Core') ? 'loa' : (GUIDE_PACK[pack ?? 'Core'] ?? 'ebr'))
+
 async function anchorFor(entry: string, pack: GuidePack): Promise<string | null> {
 	const idx = await loadIndex()
 	const ids = idx[entry] ?? idx[entry.replace(/[A-Za-z]+$/, '')]
