@@ -4,7 +4,8 @@
 **Mac app:** [Earthborne-Rangers-Mac.dmg](https://github.com/kbiben29-hue/earthborne-rangers/releases/latest/download/Earthborne-Rangers-Mac.dmg) ·
 **Windows app:** [Earthborne-Rangers-Windows-Setup.exe](https://github.com/kbiben29-hue/earthborne-rangers/releases/latest/download/Earthborne-Rangers-Windows-Setup.exe)
 
-Every push to `main` rebuilds all three (`.github/workflows/release.yml`); the links always point at the newest build.
+Every push to `main` updates the play site (`.github/workflows/release.yml`). The Mac and Windows apps are paused, so they can be
+older than the site; to build them, run **Actions → Release → Run workflow** with "Build the Mac and Windows apps" ticked.
 
 Earthborne Rangers lets you play **Earthborne Rangers** (Earthborne Games) in a web browser: the whole
 *Lure of the Valley* campaign, day by day, for 1 to 4 Rangers on one device. It's a fan project with no

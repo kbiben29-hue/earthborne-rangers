@@ -84,6 +84,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Hard rules
 
+- **Mac and Windows apps are paused** (Kris, Dec 2026): pushes only publish the site. Don't run the app build until Kris asks.
 - **Engine determinism**: no `Math.random`, `Date.now` or `new Date` in `src/engine/**`; use `g.rng`.
 - **The engine is DOM-free**: no imports from `src/ui`.
 - **Rules source**: the Earthborne Rangers rulebook. Card text overrides rules.
