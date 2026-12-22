@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
+import { TODAY_ONLY } from './engine/missions'
 import type { Game, Intent } from './engine/types'
 import { Board } from './ui/Board'
 import { tutorialSetup } from './ui/lesson'
@@ -84,7 +85,7 @@ export default function App() {
 			terrain: c.terrain,
 			weather: c.weather,
 			weatherSide: c.weatherSide,
-			missions: c.missions.map((m) => ({ id: m.id, side: m.side })),
+			missions: c.missions.map((m) => ({ id: m.id, side: m.side, subject: m.subject, day: m.day, boxes: m.boxes })),
 			rewards: c.rewards,
 			lead: c.lead,
 			packs: c.expansions ?? [],
@@ -143,10 +144,10 @@ export default function App() {
 					rewards: current.rewards,
 					addEvent: (t) => update({ ...current, events: [...current.events, t] }),
 					unlockReward: (id) => update({ ...current, rewards: [...new Set([...current.rewards, id])] }),
-					addMission: (id) => {
-						const { g } = tryApply(current.game!, { t: 'manual', op: { op: 'mission', id } })
+					addMission: (pick) => {
+						const { g } = tryApply(current.game!, { t: 'manual', op: { op: 'mission', ...pick } })
 						setHistory((h) => [...h.slice(-60), current.game!])
-						update({ ...current, game: g, missions: [...current.missions, { id, side: 'A', day: current.day, note: '', boxes: 0 }] })
+						update({ ...current, game: g, missions: TODAY_ONLY.includes(pick.id) ? current.missions : [...current.missions, { ...pick, day: current.day, note: '', boxes: 0 }] })
 					},
 				}}
 			/>

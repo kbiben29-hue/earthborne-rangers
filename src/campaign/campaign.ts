@@ -1,5 +1,6 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
 import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
+import { missionTitle, TODAY_ONLY } from '../engine/missions'
 import type { Game } from '../engine/types'
 
 export interface CampaignRanger {
@@ -29,7 +30,10 @@ export interface CampaignMission {
 	side: 'A' | 'B'
 	day: number
 	note: string
+	/** Bubbles checked off on the tracker. */
 	boxes: number
+	/** The location or path card it's about (Journey, Lure, Search…). */
+	subject?: string
 }
 export interface Campaign {
 	v: 1
@@ -224,11 +228,24 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	n.weatherSide = 'A'
 	n.weatherManual = false
 	delete n.under
-	// Mission cards flipped during play keep their side.
+	// Missions completed during the day are crossed off
+	for (const d of g.completed ?? []) {
+		const k = n.missions.findIndex((x) => x.id === d.id && (x.subject ?? '') === (d.subject ?? ''))
+		if (k < 0) continue
+		n.missions.splice(k, 1)
+		n.events.push(`Completed: ${missionTitle(d.id, d.side, d.subject)} (day ${n.day - 1})`)
+	}
+	// Mission cards flipped during play keep their side (a new mission from today), and their bubbles.
 	for (const u of g.missions) {
 		const i = g.inst[u]
-		const m = n.missions.find((x) => x.id === i?.id)
-		if (m && i) m.side = i.side
+		if (!i || TODAY_ONLY.includes(i.id)) continue
+		const m = n.missions.find((x) => x.id === i.id && (x.subject ?? '') === (i.subject ?? ''))
+		if (!m) continue
+		m.boxes = i.boxes ?? m.boxes
+		// Lure's confrontation has to be finished today: tomorrow she has to be tracked down again
+		if (i.id === '01428' || m.side === i.side) continue
+		m.side = i.side
+		m.day = i.since ?? m.day
 	}
 	// Aspirations: records made during the day, and tokens left on objective gear at the end of it
 	n.aspirations = aspirationsOf(n)

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { GuideWindow, guidePack } from './guide'
 import { Spotlight, type SpotStep } from './spotlight'
-import { ASPECTS, card, coreLocations, MISSIONS_CORE, PATH_PACKS, TERRAINS, type Aspect } from '../data/data'
+import { ASPECTS, card, coreLocations, PATH_PACKS, TERRAINS, type Aspect } from '../data/data'
 import {
 	aspectCards,
 	BACKGROUNDS,
@@ -33,6 +33,7 @@ import {
 	type Campaign,
 	type CampaignRanger,
 } from '../campaign/campaign'
+import { missionChoices, missionPick, missionTitle, TODAY_ONLY } from '../engine/missions'
 import { cardImg, HandCard, RulesText } from './Card'
 import { MapView } from './Board'
 
@@ -70,7 +71,7 @@ export function Home({ campaigns, open, create, remove, tutorial }: { campaigns:
 							<b>{c.name}</b>
 							<small>
 								Day {c.day} · {card(c.location).name} · {c.rangers.map((r) => r.name).join(', ')}
-								{c.game && !c.game.ended ? ' · day in progress' : ''}
+								{c.game && !c.game.ended ? ' · day in progress' : c.game ? ' · day to record' : ''}
 							</small>
 						</div>
 						<span className="btns">
@@ -426,7 +427,8 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 	const [swap, setSwap] = useState<number | null>(null)
 	const set = (p: Partial<Campaign>) => update({ ...c, ...p })
 	const locs = coreLocations(['Core', ...(c.expansions ?? [])])
-	const inProgress = c.game && !c.game.ended
+	// (a day that ended stays here until it's recorded, or its results would be lost)
+	const inProgress = !!c.game
 	const underNow = c.under ?? underForDay(c.day)
 	// setup guide for day 1
 	const [gk, setGk] = useState(0)
@@ -501,9 +503,9 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 
 			{inProgress ? (
 				<div className="panel">
-					<h3>Day {c.day} is in progress</h3>
+					<h3>{c.game?.ended ? `Day ${c.day} is over: record it before you go on` : `Day ${c.day} is in progress`}</h3>
 					<button className="primary big" onClick={resume}>
-						Back to the day
+						{c.game?.ended ? 'Finish the day' : 'Back to the day'}
 					</button>
 				</div>
 			) : (
@@ -626,16 +628,16 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 						<li key={m.id + k}>
 							<img src={cardImg(m.id, m.side)} alt="" data-look={m.id} />
 							<div>
-								<b>{card(m.id).name}</b> <small>since day {m.day}</small>
+								<b>{missionTitle(m.id, m.side, m.subject)}</b> <small>since day {m.day}</small>
 								<div className="tools">
-									Progress <button onClick={() => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, boxes: Math.max(0, x.boxes - 1) } : x)) })}>−</button>
+									Bubbles <button onClick={() => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, boxes: Math.max(0, x.boxes - 1) } : x)) })}>−</button>
 									<b>{m.boxes}</b>
 									<button onClick={() => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, boxes: x.boxes + 1 } : x)) })}>+</button>
 								</div>
-								<input placeholder="Subject / notes" value={m.note} onChange={(e) => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, note: e.target.value } : x)) })} />
+								<input placeholder="Notes" value={m.note} onChange={(e) => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, note: e.target.value } : x)) })} />
 								<div className="btns">
 									<button onClick={() => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, side: x.side === 'A' ? 'B' : 'A' } : x)) })}>Flip</button>
-									<button onClick={() => set({ missions: c.missions.filter((_, j) => j !== k), events: [...c.events, `Completed: ${card(m.id).name} (day ${c.day})`] })}>Complete</button>
+									<button onClick={() => set({ missions: c.missions.filter((_, j) => j !== k), events: [...c.events, `Completed: ${missionTitle(m.id, m.side, m.subject)} (day ${c.day})`] })}>Complete</button>
 								</div>
 							</div>
 						</li>
@@ -644,16 +646,16 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 				<div className="row-input">
 					<select value={mission} onChange={(e) => setMission(e.target.value)}>
 						<option value="">Add a mission…</option>
-						{MISSIONS_CORE(['Core', ...(c.expansions ?? [])]).map((m) => (
-							<option key={m.id} value={m.id}>
-								{m.name}
+						{missionChoices(['Core', ...(c.expansions ?? [])]).filter((m) => !TODAY_ONLY.includes(m.pick.id)).map((m) => (
+							<option key={m.key} value={m.key}>
+								{m.label}
 							</option>
 						))}
 					</select>
 					<button
 						disabled={!mission}
 						onClick={() => {
-							set({ missions: [...c.missions, { id: mission, side: 'A', day: c.day, note: '', boxes: 0 }] })
+							set({ missions: [...c.missions, { ...missionPick(mission), day: c.day, note: '', boxes: 0 }] })
 							setMission('')
 						}}
 					>

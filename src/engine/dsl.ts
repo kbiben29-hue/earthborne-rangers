@@ -38,6 +38,8 @@ export interface Filter {
 	sameArea?: boolean
 	/** Presence at most n ("beings with 2 or fewer presence"). */
 	maxPresence?: number
+	/** Doesn't have this trait ("a non-human being"). */
+	not?: string
 }
 export type Ref =
 	| { r: 'self' }
@@ -79,6 +81,8 @@ export type Amount =
 	| { upTo: number }
 	/** Total presence of the matching cards. */
 	| { sumPresence: Filter }
+	/** This many, less the number just chosen. */
+	| { less: number }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
 
 export type Step =
@@ -235,6 +239,12 @@ export type Step =
 	/** Biscuit Basket: equip it / move a biscuit to a human or your role. */
 	| { k: 'equipMission' }
 	| { k: 'biscuit'; to: 'human' | 'role' }
+	/** What core missions do (missions.ts); carried out by missionStep() in engine.ts. */
+	| { k: 'mission'; act: MissionAct }
+
+export type MissionAct =
+	| 'mucus' | 'quisi' | 'keepAttached' | 'scoutReclaimers' | 'lureReclaimers' | 'moveMark' | 'addMark' | 'dropMark' | 'nip' | 'commune' | 'strain'
+	| 'track' | 'deluge' | 'sweep' | 'collapse' | 'poach' | 'provoke' | 'prowl' | 'bring' | 'bringAttach' | 'carry' | 'help' | 'storm'
 
 /** A step with an optional condition ("If X, Y" in the middle of an effect). */
 export type StepWhen = Step & { when?: Cond }
@@ -242,7 +252,7 @@ export type StepWhen = Step & { when?: Cond }
 export type Cond =
 	| { c: 'exists'; f: Filter; negate?: boolean; atLeast?: number; bind: boolean }
 	| { c: 'selfZone'; zone: 'reach' | 'along'; negate?: boolean }
-	| { c: 'selfTok'; what: 'harm' | 'progress' | 'tokens'; min?: number; max?: number; odd?: boolean }
+	| { c: 'selfTok'; what: 'harm' | 'progress' | 'tokens'; min?: number; max?: number; odd?: boolean; /** min is per Ranger */ per?: boolean }
 	| { c: 'youFatigue'; min: number }
 	| { c: 'injured' }
 	| { c: 'tokenOnSelf'; negate?: boolean }

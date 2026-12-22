@@ -249,7 +249,6 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	// Flood (its tokens stand for the flood tokens on the attached card), Flood Damage
 	'01335A:enters': eff('Attach it to the feature or being with the highest presence, and move that card along the way.', { k: 'flood' }),
 	'01335A:sun': eff('Add a flood token.', { k: 'addTok', what: 'tokens', amt: one, to: self }),
-	'01335A:crest': () => ({ text: 'If there are more flood tokens than the attached card\u2019s presence, discard that card. Each Ranger suffers 3 fatigue.', cond: { c: 'overHost' }, pre: [], steps: [{ k: 'fatigue', amt: { n: 3 }, who: 'each' }, { k: 'discard', to: { r: 'host' } }], auto: true }),
 	'01336A:test0': eff('Discard 1 damage.', { k: 'remTok', what: 'tokens', amt: { upTo: 1 }, to: self }),
 	// Hy Pimpot: Harvest (the soup needs 3 flora)
 	'01345A:test0': eff('Attach a flora facedown to Hy. With 3 flora, he makes his stew.', { k: 'attach', what: { r: 'choose', f: w('flora') }, to: self, faceDown: true }, { k: 'guide', entry: '47.4', when: { c: 'facedown', min: 3 } }),

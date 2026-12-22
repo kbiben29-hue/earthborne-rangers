@@ -4,6 +4,7 @@
 // enters, arrival0…  A few effects that need special steps are built in code below.
 import { stratumOf } from '../data/data'
 import { LOA_BUILT, LOA_REWRITE } from './arcology'
+import { MISSION_BUILT } from './missions'
 import { CORE_BUILT } from './rangercards'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
 import type { Parsed, Sym } from './text'
@@ -76,7 +77,6 @@ export const REWRITE: Record<string, string> = {
 	// Dancer's Round
 	'01331A:clear': 'Remove all [progress] from each human.',
 	// Reclaimer Seeker / Polyp / Grub
-	'01332A:mountain': 'Add 1 mucus to the location. If there are 3 or more mucus on the location, search the General set for a Reclaimer Polyp and put it into play.',
 	'01333A:clear': 'Search the General set for 2 Reclaimer Grub and put them into play.',
 	'01334A:sun': 'Add 1 growth to this card. If there are 3 or more growth on this card, discard this. If there are 3 or more growth on this card, search the General set for a Reclaimer Seeker and put it into play.',
 	// Ball Lightning
@@ -91,9 +91,9 @@ export const REWRITE: Record<string, string> = {
 	'01342A:crest': "If there are 2 or more active predators, exhaust an active predator. [conditional] Add [harm] to this being equal to that predator's presence.",
 	// Weather
 	'01373A:mountain': 'If this test added [progress], add 1[progress] to the card that received it.',
-	'01374B:refresh': 'Add 2 rain to this card. If there are 4 or more rain on this card, move all prey along the way. If there are 4 or more rain on this card, each ranger exhausts their role. If there are 4 or more rain on this card, flip this card.',
-	'01375A:sun': 'Add 2 wind to this card.',
 	'01375A:arrival0': 'Search the General set for a Cerberusian Cyclone and shuffle it into the path deck.',
+	// Electric Fog: offered on the test screen (testExtras)
+	'01376A:ab0': '',
 	// Ancestor's Grove
 	'01384A:sun': '',
 	// Locations
@@ -198,7 +198,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	// an arcology location's back is the same card again (arrival reads that side)
 	const loa = stratumOf(id) ? `${id}A` : key
 	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`]
-	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
+	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {

@@ -73,6 +73,13 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 - `src/engine/entries.ts` — which campaign guide entry to read: `entryFor()` (a mission's "use [guide] n instead of the normal entries",
   table `REPLACE`; used on entering play, arrival and clears whose entry is the card's own) and `arrivalEntry()` (a mission's "Arrive at X:
   [guide] n", on travel). A card's own entry is its `[guide] n` line, added by `build-game-data.mjs` from `guide_entry`.
+- `src/engine/missions.ts` — core missions and weather: `MISSION_BUILT` (effects as steps, same keys as `REWRITE`; `{k:'mission', act}` steps are
+  carried out by `missionStep()` in engine.ts), `GOALS` (green boxes: "Have n on this mission"), `END_OF_DAY`, `ATTACH_AT`, `SUBJECTS`, `invasion()`,
+  `missionChoices()` (the "Add a mission" list: both sides, one line per subject). Engine hooks: `missionsOnEnter / OnClear / OnLeave / OnArrive`,
+  `subjectClears`, `missionGoals` (checked with the clears), `missionFlipped` / `missionGained`. A mission is never discarded: `removeInst` puts it back
+  in the surroundings. Mission `Inst` fields: `subject`, `since` (day received), `boxes` (bubbles; saved by `finishDay`), `told`, `prey`, `saved`; path
+  cards have `vines` / `trails`, the location `mucus`. `heldAside()` = path cards out of their set. Entries due as the day ends: `g.ended.entries`.
+  The card pictures win over game.json's text (Lure, Rescue, Thunderhead and Gathering Storm were worded differently in the data).
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
 - `src/ui/` — `Board.tsx` (Holodeck-style table: felt, Ranger mats with piles, fanned hand with green glow on playable cards, click or drag to play, tap a card for its action bubble, right-click / "Look closer" to inspect; prompts float in `.tray`), `motion.ts` (cards fly between piles and zones, keyed by `data-uid` / `data-anchor`), `Screens.tsx` (home, new
   campaign, builder, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
@@ -105,8 +112,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 ## Next steps
 
 1. Core box Ranger cards, rewards, path cards and locations: done (`rangercards.ts`, tests in `rangercards.test.ts` / `pathcards.test.ts`),
-   except The Philosopher's Garden (facedown path cards along the way as obstacles with an Identify test). Core weather (Howling Winds'
-   refresh and fatigue-for-wind, Electric Fog's Avoid, Clinging Mist's +1 difficulty) and most missions' own effects are still by hand.
+   except The Philosopher's Garden (facedown path cards along the way as obstacles with an Identify test): do this next, it's the last core card
+   by hand. Core weather and missions: done (`missions.ts`, tests in `missions.test.ts`); The Valley's Secrets (1.33: all its tracker entries
+   written) is still up to the player, and so is what a guide entry itself tells you to do, unless its prompt says the game does it.
    Stewards of the Valley by hand: The Best Teacher, Alloy Recycler, Essays' "it does not move", Zoological
    Recorder / Compendium, A Deeper Connection's harm prevention, A Circuitous Route, Show No Fear, All is
    Clay, Spirit of the Verdessa, Atrox / Irix / Lutrinal Spirits, Carbonforged Drum, The Better Part of

@@ -67,6 +67,36 @@ export function CardTile({
 						{inst.biscuits > 1 ? inst.biscuits : ''}🍪
 					</span>
 				)}
+				{!!inst.vines && (
+					<span className="badge tok" title="Vine tokens (Trail of Vines)">
+						{inst.vines} vine
+					</span>
+				)}
+				{!!inst.trails && (
+					<span className="badge tok" title="Trail tokens (Search)">
+						{inst.trails} trail
+					</span>
+				)}
+				{!!inst.mucus && (
+					<span className="badge tok" title="Mucus (3 bring a Reclaimer Polyp)">
+						{inst.mucus} mucus
+					</span>
+				)}
+				{!!inst.prey?.length && (
+					<span className="badge tok" title={`Set aside: ${inst.prey.map((id) => card(id).name).join(', ')}`}>
+						🦌{inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5
+					</span>
+				)}
+				{!!inst.saved?.length && (
+					<span className="badge tok" title={`Saved: ${inst.saved.map((id) => card(id).name).join(', ')}`}>
+						{inst.saved.length}/3 saved
+					</span>
+				)}
+				{inst.kind === 'mission' && !!inst.boxes && (
+					<span className="badge tok" title="Bubbles checked off on the campaign tracker">
+						{'◆'.repeat(inst.boxes)}
+					</span>
+				)}
 				{lamp && (
 					<span className="badge lamp" title="Illumination: it lights up its whole area">
 						💡

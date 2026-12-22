@@ -5,7 +5,7 @@ import { GuideWindow, guidePack } from './guide'
 import { LESSON, lessonAt } from './lesson'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
-import { ASPECTS, card, CARDS, CHALLENGE, MISSIONS_CORE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
+import { ASPECTS, card, CARDS, CHALLENGE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
 import {
 	baseTests,
 	timingOf,
@@ -16,6 +16,7 @@ import {
 	canTravel, travelWays,
 	commonTargetOk,
 	costOf,
+	equipLimit,
 	equipUsed,
 	isResponse,
 	has,
@@ -29,6 +30,7 @@ import {
 	zoneCards,
 } from '../engine/engine'
 
+import { missionChoices, missionPick, type MissionPick } from '../engine/missions'
 import type { Game, Intent, ManualOp, Prompt } from '../engine/types'
 import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, RulesText, shownName } from './Card'
 
@@ -39,7 +41,7 @@ type Pick = { why: string; ok: (uid: number) => boolean; done: (uid: number) => 
 export interface CampaignHooks {
 	addEvent: (text: string) => void
 	unlockReward: (id: string) => void
-	addMission: (id: string) => void
+	addMission: (pick: MissionPick) => void
 	rewards: string[]
 }
 
@@ -404,8 +406,8 @@ export function Board({
 	}
 
 	const weather = g.weather.filter((u) => g.inst[u])
-	// (a mission that became a gear is with the Ranger who equipped it: Biscuit Basket)
-	const missions = g.missions.filter((u) => g.inst[u] && g.inst[u].zone !== 'player')
+	// (attached missions are drawn with their card; a mission that became a gear is with the Ranger who equipped it: Biscuit Basket)
+	const missions = g.missions.filter((u) => g.inst[u] && g.inst[u].zone !== 'player' && g.inst[u].attachedTo == null)
 	// path moments: the one being resolved, and any that stay in the surroundings
 	const moments = zoneCards(g, 'surroundings')
 		.filter((i) => i.kind === 'path')
@@ -893,7 +895,7 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 				<div className="panel prompt">
 					<h3>Too much gear</h3>
 					<p>
-						{g.rangers[head.ranger].name} has more than 5 equip squares in their player area ({equipUsed(g, head.ranger)}). Tap gear and choose <b>Discard</b> until 5 or fewer remain.
+						{g.rangers[head.ranger].name} has more than {equipLimit(g, head.ranger)} equip squares in their player area ({equipUsed(g, head.ranger)}). Tap gear and choose <b>Discard</b> until {equipLimit(g, head.ranger)} or fewer remain.
 					</p>
 				</div>
 			)
@@ -905,12 +907,30 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 					<h3>The day is over</h3>
 					<p>{head.reason}</p>
 					{g.lingering.length > 0 && <p>{g.lingering.map((r) => g.rangers[r].name).join(' and ')} add{g.lingering.length === 1 ? 's' : ''} a Lingering Injury to their deck.</p>}
+					{!!g.ended?.entries?.length && <DayEnd entries={g.ended.entries} story={g.story} hooks={hooks} />}
 					<button className="primary" onClick={onDayOver}>
 						{tutorial ? 'Finish the tutorial' : 'Record the day in the campaign'}
 					</button>
 				</div>
 			)
 	}
+}
+
+/** Campaign guide entries to read as the day ends (missions left undone, entries met on the way out). */
+function DayEnd({ entries, story, hooks }: { entries: { entry: string; why: string; pack?: string }[]; story?: string; hooks: CampaignHooks }) {
+	const [open, setOpen] = useState<number | null>(null)
+	const e = open == null ? null : entries[open]
+	return (
+		<>
+			<p>Before you record the day, read:</p>
+			{entries.map((x, k) => (
+				<p key={k}>
+					<button onClick={() => setOpen(k)}>📖 Open entry {x.entry}</button> <small>{x.why}</small>
+				</p>
+			))}
+			{e && <GuideWindow entry={e.entry} pack={guidePack(e.pack, story)} onClose={() => setOpen(null)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
+		</>
+	)
 }
 
 function Mulligan({ g, r, dispatch }: { g: Game; r: number; dispatch: Dispatch }) {
@@ -1602,6 +1622,7 @@ function Viewer({
 					{inst.kind === 'path' && <button onClick={() => op({ op: 'shuffleIn', uid: inst.uid })}>Shuffle into path deck</button>}
 					{inst.kind === 'ranger' && <button onClick={() => op({ op: 'toHand', uid: inst.uid })}>Return to hand</button>}
 					{inst.kind === 'mission' && <button onClick={() => op({ op: 'removeMission', uid: inst.uid })}>Mission complete</button>}
+					{inst.id === '01418' && <button onClick={() => op({ op: 'flip', uid: inst.uid })}>Change your mind: help {inst.side === 'A' ? 'Kordo' : 'Nal'} instead</button>}
 					<button onClick={() => keep({ op: 'rangerToken', ranger: me, to: R.token === inst.uid ? null : inst.uid })}>
 						{R.token === inst.uid ? `Remove ${R.name}'s Ranger token` : `Put ${R.name}'s Ranger token here`}
 					</button>
@@ -1697,16 +1718,16 @@ function Menu({
 				<div className="row-input">
 					<select value={mission} onChange={(e) => setMission(e.target.value)}>
 						<option value="">Add a mission…</option>
-						{MISSIONS_CORE(g.packs ?? ['Core']).map((m) => (
-							<option key={m.id} value={m.id}>
-								{m.name}
+						{missionChoices(g.packs ?? ['Core']).map((m) => (
+							<option key={m.key} value={m.key}>
+								{m.label}
 							</option>
 						))}
 					</select>
 					<button
 						disabled={!mission}
 						onClick={() => {
-							hooks.addMission(mission)
+							hooks.addMission(missionPick(mission))
 							setMission('')
 						}}
 					>

@@ -33,6 +33,20 @@ export interface Inst {
 	aside?: boolean
 	/** Facedown on the location until the Rangers travel, then it enters play (`to`: only if they go there). */
 	waiting?: { to?: string }
+	/** Vine tokens (Trail of Vines) and trail tokens (Search) on a path card; mucus on the location. */
+	vines?: number
+	trails?: number
+	mucus?: number
+	/** Missions: the location or path card it's about, the day it was received, bubbles checked on the tracker. */
+	subject?: string
+	since?: number
+	boxes?: number
+	/** Missions: its objective was met and the entry given. */
+	told?: boolean
+	/** Lure: prey set aside. */
+	prey?: string[]
+	/** The Fall of Spire: groups led to safety. */
+	saved?: string[]
 	/** Infusion Canteen: the aspect chosen when it was played. */
 	aspect?: Aspect
 }
@@ -185,7 +199,11 @@ export interface Game {
 	log: string[]
 	/** Set when a third injury happens: the day ends after this turn. */
 	endAfterTurn?: string
-	ended?: { reason: string; camp: boolean }
+	ended?: { reason: string; camp: boolean; /** Entries to read before recording the day. */ entries?: { entry: string; why: string; pack?: string }[] }
+	/** Entries met while leaving to make camp: read as the day ends. */
+	unread?: { entry: string; why: string; pack?: string }[]
+	/** Missions completed today. */
+	completed?: { id: string; side: 'A' | 'B'; subject?: string }[]
 	/** Cards the Rangers can add to their decks at camp (campaign rewards). */
 	rewards: string[]
 	/** Rangers that suffered a third injury today (each adds a Lingering Injury). */
@@ -275,7 +293,7 @@ export type ManualOp =
 	| { op: 'energy'; ranger: number; aspect: Aspect; delta: number }
 	| { op: 'discardHand'; ranger: number; index: number }
 	| { op: 'search'; from: 'pathDeck' | 'pathDiscard' | 'collection' | 'rangerDeck' | 'rangerDiscard'; id: string; ranger: number; place: 'play' | 'hand' | 'shuffle' | 'discard' | 'top' | 'along' | 'reach' }
-	| { op: 'mission'; id: string; side?: 'A' | 'B' }
+	| { op: 'mission'; id: string; side?: 'A' | 'B'; subject?: string }
 	| { op: 'removeMission'; uid: number }
 	| { op: 'weather'; id: string }
 	| { op: 'ready'; uid: number }
