@@ -23,6 +23,9 @@ export interface Side {
 	harm?: Threshold
 	presence?: number | string | null
 	area?: 'reach' | 'along'
+	/** A mission's other side that is a gear (Biscuit Basket). */
+	tokens?: { n: number; name: string; per: boolean }
+	equip?: number
 }
 export interface CardDef {
 	id: string

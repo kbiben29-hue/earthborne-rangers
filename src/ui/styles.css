@@ -2322,3 +2322,42 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 .links .locked {
 	display: block;
 }
+
+/* the challenge card just revealed, and the cards that can change it */
+.prompt img.revealed {
+	width: 84px;
+	border-radius: 6px;
+	display: block;
+	margin: 0 auto 8px;
+}
+.btns.options.with-cards {
+	display: flex;
+	flex-flow: row nowrap;
+	align-items: stretch;
+	overflow-x: auto;
+	gap: 8px;
+	padding-bottom: 6px;
+}
+.btns.options.with-cards button {
+	width: 112px;
+	flex: none;
+	padding: 6px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	line-height: 1.25;
+	white-space: normal;
+}
+.btns.options.with-cards button > img {
+	width: 88px;
+	border-radius: 6px;
+}
+/* locations offered as a choice are printed sideways */
+.hand.mini .hand-card.land {
+	width: 116px;
+}
+.hand-card.land img {
+	aspect-ratio: 1.4;
+}

@@ -40,6 +40,11 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   live in engine.ts: `testExtras()` (commit panel; extras have `group`, `among`, `cost`), `guardChallenge()` / `guardHarm()` (cancelling),
   `offerRelief()` (cloaks, Thoroughly Prepared), `momentSources()` / `payFor()` (Response moments from hand, with Perfect Recall or from a
   Reverb Locket), `g.calm` (presence 0 for some turns). `askOnce()` / `askNumber()` ask in the middle of a step.
+- Core path cards (end of `CORE_BUILT`): `g.reveal` = a test stopped at its challenge card (Throng of Life, Probability Compass): `commit()` puts the
+  state back as it was, asks, then runs again from the start with the answers (same draw), so nothing is paid before the choice. `presence(g, uid, who)`:
+  `who` matters for the Dolewood Canoe. `Inst.waiting` = a facedown card on the location that enters play after travel (Evergreen Hall, Mount Nim);
+  `g.bonus` = Dace's extra test; `g.marsh` = Heart of the Swamp set aside; `Inst.biscuits`; `g.gone` entries with `gain` = cards traded in for good
+  (elders, Carbon Forge, markets), applied by `finishDay`. `emptied()` reads a card's "when there is no X on this" entry. A second Clear line is `clear1`.
 - dsl.ts `overreach()`: a card phrase that swallowed the rest of the sentence is refused, so the text is split differently or shown to do by hand;
   never let a garbage filter through (it silently does nothing).
 - `src/engine/triggers.ts` — Ranger-card abilities that happen at a moment: `readTiming("After you succeed at a
@@ -99,9 +104,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Next steps
 
-1. Core box Ranger cards and rewards: done (`rangercards.ts`), except Hidden Trail, Throng of Life and Probability Compass (chosen
-   after the challenge card is revealed) and the Dolewood Canoe's presence changes. Path cards still by hand: Whispering Fields,
-   Mount Nim, Elders' deck swaps, Dace, Evergreen Hall / Hearty Brew, Hy Pimpot's stew, Heart of the Swamp, Biscuit Basket.
+1. Core box Ranger cards, rewards, path cards and locations: done (`rangercards.ts`, tests in `rangercards.test.ts` / `pathcards.test.ts`),
+   except The Philosopher's Garden (facedown path cards along the way as obstacles with an Identify test). Core weather (Howling Winds'
+   refresh and fatigue-for-wind, Electric Fog's Avoid, Clinging Mist's +1 difficulty) and most missions' own effects are still by hand.
    Stewards of the Valley by hand: The Best Teacher, Alloy Recycler, Essays' "it does not move", Zoological
    Recorder / Compendium, A Deeper Connection's harm prevention, A Circuitous Route, Show No Fear, All is
    Clay, Spirit of the Verdessa, Atrox / Irix / Lutrinal Spirits, Carbonforged Drum, The Better Part of

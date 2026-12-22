@@ -29,6 +29,7 @@ export function CardTile({
 	const tokens = g.rangers.map((r, k) => (r.token === inst.uid ? k : -1)).filter((k) => k >= 0)
 	const c = card(inst.id)
 	const landscape = c.type === 'Location'
+	const kind = (inst.side === 'B' && c.B?.tokens) || c.tokens
 	// Legacy of the Ancestors: what gives light, and what stands in it
 	const lit = !inst.faceDown && (inst.zone === 'reach' || inst.zone === 'along' || inst.kind === 'location') && illuminated(g, inst.uid)
 	const lamp = lit && shines(g, inst.uid)
@@ -36,11 +37,11 @@ export function CardTile({
 		<button
 			className={`tile ${small ? 'small' : ''} ${inst.exhausted ? 'exhausted' : ''} ${selected ? 'selected' : ''} ${pickable ? 'pickable' : ''} ${landscape ? 'land' : ''} ${lit ? 'lit' : ''}`}
 			onClick={onClick}
-			title={nameOf(g, inst.uid)}
+			title={shownName(g, inst)}
 			data-uid={inst.uid}
 		>
-			<img src={inst.faceDown ? imgUrl(c.back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(inst.id, inst.side)} alt={nameOf(g, inst.uid)} loading="lazy" draggable={false} />
-			<span className="tile-name">{nameOf(g, inst.uid)}</span>
+			<img src={inst.faceDown ? imgUrl(c.back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(inst.id, inst.side)} alt={shownName(g, inst)} loading="lazy" draggable={false} />
+			<span className="tile-name">{shownName(g, inst)}</span>
 			<span className="badges">
 				{(inst.progress > 0 || (typeof pt === 'number' && inst.kind === 'location')) && (
 					<span className="badge prog" title="Progress">
@@ -57,8 +58,13 @@ export function CardTile({
 					</span>
 				)}
 				{inst.tokens > 0 && (
-					<span className="badge tok" title={c.tokens?.name ?? 'Tokens'}>
-						{inst.tokens} {c.tokens?.name?.toLowerCase().slice(0, 6) ?? ''}
+					<span className="badge tok" title={kind?.name ?? 'Tokens'}>
+						{inst.tokens} {kind?.name === 'Biscuit' ? '🍪' : (kind?.name?.toLowerCase().slice(0, 7) ?? '')}
+					</span>
+				)}
+				{!!inst.biscuits && (
+					<span className="badge tok" title="Biscuits">
+						{inst.biscuits > 1 ? inst.biscuits : ''}🍪
 					</span>
 				)}
 				{lamp && (
@@ -76,11 +82,14 @@ export function CardTile({
 	)
 }
 
+/** A facedown card keeps its name to itself. */
+export const shownName = (g: Game, inst: Inst) => (inst.faceDown ? 'Facedown card' : nameOf(g, inst.uid))
+
 /** Card in hand (not in play). */
 export function HandCard({ id, onClick, selected, dim, note }: { id: string; onClick?: () => void; selected?: boolean; dim?: boolean; note?: string }) {
 	const c: CardDef = card(id)
 	return (
-		<button className={`hand-card ${selected ? 'selected' : ''} ${dim ? 'dim' : ''}`} onClick={onClick} title={c.name} data-look={id}>
+		<button className={`hand-card ${c.type === 'Location' ? 'land' : ''} ${selected ? 'selected' : ''} ${dim ? 'dim' : ''}`} onClick={onClick} title={c.name} data-look={id}>
 			<img src={cardImg(id)} alt={c.name} loading="lazy" draggable={false} />
 			{note && <span className="hand-note">{note}</span>}
 		</button>

@@ -153,7 +153,7 @@ export type Step =
 	/** Resolve each challenge effect on the weather. */
 	| { k: 'weatherChallenges' }
 	/** Remove every Ranger token from the cards in play. */
-	| { k: 'clearTokens' }
+	| { k: 'clearTokens'; f?: Filter }
 	/** n random cards from a set on top of the path deck. */
 	| { k: 'setToTop'; set: string; n: number }
 	/** Shuffle the path discard and put it on top of the path deck. */
@@ -205,6 +205,36 @@ export type Step =
 	| { k: 'resolveAll' }
 	/** This card goes back to the collection for good. */
 	| { k: 'leaveDeck' }
+	// ---- Core path cards and locations (rangercards.ts)
+	/** Heart of the Swamp: it's set aside when it clears, and opens a way when you next travel. */
+	| { k: 'setAside' }
+	/** Attach a card of a set (or of a nearby pivotal location's set) facedown to the location; it enters play after you travel. */
+	| { k: 'waitCard'; from: 'nearby' | string }
+	| { k: 'putCard'; id: string }
+	/** Draw n path cards, put 1 into play (one with ambush if there is one) and discard the rest. */
+	| { k: 'drawChoose'; n: number }
+	/** Trade a card of your deck for a starting card you meet the requirement of, for good. */
+	| { k: 'swapCard'; type: 'Moment' | 'Gear'; from: 'hand' | 'hand+discard'; to: 'hand' | 'play' }
+	/** Take another test after this one, dodging every path card (1 injury if it fails). */
+	| { k: 'again' }
+	/** The Whispering Fields: put 1 of n random facedown cards into play, without ambush / a random one, whose ambush injures. */
+	| { k: 'sense' }
+	| { k: 'rustle' }
+	/** Draw a path card; if it has this name, it fatigues you. */
+	| { k: 'drawIf'; name: string }
+	/** Shuffle n cards of your choice from your discard into your deck. */
+	| { k: 'recycle'; n: number }
+	/** Dancer's Round: change partners. */
+	| { k: 'dance' }
+	/** Flood: attach to the feature or being with the highest presence that isn't flooded yet. */
+	| { k: 'flood' }
+	/** The Green Guardian: exhaust / discard the feature with the lowest presence, or pay to affect another. */
+	| { k: 'guardian'; act: 'exhaust' | 'discard' }
+	/** Stoneweaver Bridge: a path card stays exhausted this refresh. */
+	| { k: 'holdExhausted' }
+	/** Biscuit Basket: equip it / move a biscuit to a human or your role. */
+	| { k: 'equipMission' }
+	| { k: 'biscuit'; to: 'human' | 'role' }
 
 /** A step with an optional condition ("If X, Y" in the middle of an effect). */
 export type StepWhen = Step & { when?: Cond }
@@ -253,6 +283,12 @@ export type Cond =
 	| { c: 'energyLess'; aspect: Aspect }
 	/** More Ranger tokens on this card than power. */
 	| { c: 'crowded' }
+	/** At least that many facedown cards attached to this card. */
+	| { c: 'facedown'; min: number }
+	/** This card's presence is at least your aspect. */
+	| { c: 'presenceAspect'; aspect: Aspect }
+	/** More tokens on this card than the presence of the card it's attached to. */
+	| { c: 'overHost' }
 
 export interface Effect {
 	/** Text as printed (flavor removed), for the log and the card viewer. */

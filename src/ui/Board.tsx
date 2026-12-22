@@ -30,7 +30,7 @@ import {
 } from '../engine/engine'
 
 import type { Game, Intent, ManualOp, Prompt } from '../engine/types'
-import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, RulesText } from './Card'
+import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, RulesText, shownName } from './Card'
 
 type Dispatch = (it: Intent) => string | null
 type Sel = { kind: 'inst'; uid: number } | { kind: 'hand'; ranger: number; index: number } | { kind: 'card'; id: string } | null
@@ -237,7 +237,9 @@ export function Board({
 	const coachBtn = (k: string) => (hint.buttons?.includes(k) ? 'coach' : '')
 
 	const R = g.rangers[me]
-	const turnWhy = canTakeTurn(g, me)
+	// Dace: one more test right away
+	const again = g.bonus?.ranger === me
+	const turnWhy = canTakeTurn(g, me, again)
 	const myTurnOk = turnWhy == null || turnWhy === 'role'
 	const useRole = turnWhy === 'role'
 	const choosing = head?.kind === 'choose' ? head : null
@@ -402,7 +404,8 @@ export function Board({
 	}
 
 	const weather = g.weather.filter((u) => g.inst[u])
-	const missions = g.missions.filter((u) => g.inst[u])
+	// (a mission that became a gear is with the Ranger who equipped it: Biscuit Basket)
+	const missions = g.missions.filter((u) => g.inst[u] && g.inst[u].zone !== 'player')
 	// path moments: the one being resolved, and any that stay in the surroundings
 	const moments = zoneCards(g, 'surroundings')
 		.filter((i) => i.kind === 'path')
@@ -412,7 +415,7 @@ export function Board({
 		g.phase === 'turns' && !head
 			? g.rangers.every((r) => r.rested)
 				? ''
-				: `${R.name}'s turn${useRole ? ' (exhausts role)' : ''}`
+				: `${R.name}${again ? ' may take another test (dodging every path card)' : `'s turn${useRole ? ' (exhausts role)' : ''}`}`
 			: PHASE[g.phase]
 	const lastPath = g.pathDiscard[g.pathDiscard.length - 1]
 
@@ -1217,6 +1220,7 @@ function Ask({ head, dispatch }: { head: Extract<Prompt, { kind: 'ask' }>; dispa
 	return (
 		<div className="panel prompt">
 			<h3>{head.title}</h3>
+			{head.reveal != null && !head.cards && <img className="revealed" src={imgUrl(`${CHALLENGE[head.reveal].id}.jpg`)} alt="The challenge card you revealed" />}
 			{head.yes ? (
 				<p>{head.text}</p>
 			) : (
@@ -1225,9 +1229,10 @@ function Ask({ head, dispatch }: { head: Extract<Prompt, { kind: 'ask' }>; dispa
 				</p>
 			)}
 			{head.options && head.options.length > 0 ? (
-				<div className="btns options">
+				<div className={`btns options ${head.cards ? 'with-cards' : ''}`}>
 					{head.options.map((o, k) => (
-						<button key={k} className={k === 0 ? 'primary' : ''} onClick={() => dispatch({ t: 'answer', yes: k === 0, pick: k })}>
+						<button key={k} className={k === 0 && !head.cards ? 'primary' : ''} onClick={() => dispatch({ t: 'answer', yes: k === 0, pick: k })}>
+							{head.cards && <img src={head.cards[k] ? cardImg(head.cards[k]!) : imgUrl(`${CHALLENGE[head.reveal ?? 0].id}.jpg`)} alt="" />}
 							<IconText text={o} />
 						</button>
 					))}
@@ -1385,10 +1390,10 @@ function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
 								{l.why && l.path !== 'river' && <small className="locked"> 🔒 {l.why}</small>}
 							</span>
 							<span className="btns">
-								<button className="go-btn" disabled={!!l.why} title={l.why ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false })}>
+								<button className="go-btn" disabled={!!l.why} title={l.why ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false, path: l.path })}>
 									Travel
 								</button>
-								<button disabled={!!l.why} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true })}>
+								<button disabled={!!l.why} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true, path: l.path })}>
 									Travel &amp; camp
 								</button>
 							</span>
@@ -1522,14 +1527,13 @@ function Viewer({
 	return (
 		<div className="panel viewer">
 			<button className="close" onClick={close}>×</button>
-			<img className={`big ${c.type === 'Location' ? 'land' : ''}`} src={cardImg(inst.id, inst.side)} alt={nameOf(g, inst.uid)} />
-			<h3>{nameOf(g, inst.uid)}</h3>
+			<img className={`big ${c.type === 'Location' ? 'land' : ''}`} src={inst.faceDown ? imgUrl(c.back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(inst.id, inst.side)} alt={shownName(g, inst)} />
+			<h3>{shownName(g, inst)}</h3>
 			<p className="sub">
-				{typeOf(g, inst.uid)}
-				{c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence {presence(g, inst.uid)}
+				{inst.faceDown ? 'You can’t see what it is' : `${typeOf(g, inst.uid)}${c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence ${presence(g, inst.uid, me)}`}
 				{inst.exhausted ? ' · exhausted' : ''}
 			</p>
-			<RulesText text={text} />
+			{!inst.faceDown && <RulesText text={text} />}
 			{fat > 0 && g.phase === 'turns' && <p className="warn">Interacting with this fatigues {R.name} by {fat} (cards in the way).</p>}
 			{(tests.length > 0 || commons.length > 0) && g.phase === 'turns' && (
 				<div className="btns">

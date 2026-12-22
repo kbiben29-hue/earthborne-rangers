@@ -207,9 +207,13 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		const cr = n.rangers[r]
 		if (cr && !cr.deck.includes(LINGERING_INJURY)) cr.deck.push(LINGERING_INJURY)
 	}
-	// Lingering Injury removed during the day ("return this card to your collection")
-	for (const { ranger, id } of g.gone ?? []) {
+	// Lingering Injury removed during the day ("return this card to your collection"), cards traded with the elders and at the markets
+	for (const { ranger, id, gain } of g.gone ?? []) {
 		const d = n.rangers[ranger]?.deck
+		if (gain) {
+			d?.push(id)
+			continue
+		}
 		const k = d?.indexOf(id) ?? -1
 		if (k >= 0) d.splice(k, 1)
 	}

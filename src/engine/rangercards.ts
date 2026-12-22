@@ -2,7 +2,7 @@
 // does, as steps the engine runs. Keys: card id + "A:" + part (play, ab0, test0, test0fail), like
 // REWRITE in scripts.ts. Cards that act during a test, a challenge effect or fatigue are in engine.ts:
 // testExtras() (committing), guardChallenge() / guardHarm() (cancelling), offerRelief() (fatigue).
-import type { Effect, Filter, Step, StepWhen } from './dsl'
+import type { Cond, Effect, Filter, Step, StepWhen } from './dsl'
 
 const eff = (text: string, ...steps: StepWhen[]): (() => Effect) => () => ({ text, pre: [], steps: structuredClone(steps), auto: true })
 const w = (...words: string[]): Filter => ({ words })
@@ -10,6 +10,8 @@ const same = { same: true as const }
 const that = { r: 'that' as const }
 const self = { r: 'self' as const }
 const one = { n: 1 }
+const worm: Cond = { c: 'exists', f: { words: ['hydraworm'], notSelf: true, sameArea: true }, bind: false }
+const trade = (type: 'Moment' | 'Gear') => eff(`Trade a ${type.toLowerCase()} from your hand for a starting ${type.toLowerCase()} you meet the requirement of.`, { k: 'swapCard', type, from: 'hand', to: 'hand' })
 /** "Exhaust (use X …)": how many tokens to use. */
 const useX: Step = { k: 'spendX' }
 
@@ -206,7 +208,81 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	'01230A:play': eff('Each Ranger soothes all fatigue.', { k: 'soothe', amt: { n: 999 }, who: 'each' }),
 	// Ranger Badge
 	'01231A:ab0': eff('Ready your role.', { k: 'ready', to: { r: 'role' } }),
-	// ---- Path cards
+	// ---- Path cards and locations
+	// Hidden Trail: attached to the location once cleared (its way is in travelWays)
+	'01047A:clear': eff('Attach this trail to the location.', { k: 'remTok', what: 'progress', amt: { all: true }, to: self }, { k: 'attach', what: self, to: { r: 'location' } }),
+	// Scuttler Tunnel
+	'01202A:clear': eff('Each Ranger on it suffers 1 injury.', { k: 'injury', amt: one, who: 'onSelf' }),
+	// Lutrinal Holt, Kleptic Raccoon
+	'01275A:clear': eff('Shuffle a Romping Lutrinal into the path deck for each lure.', { k: 'searchSet', set: 'Lakeshore', f: w('romping lutrinal'), then: 'shuffle', perToken: true }),
+	'01282A:clear': eff('Return a gear from your discard to your hand.', { k: 'discardTo', f: w('gear'), to: 'hand', pick: true }),
+	// Cloudhive Swarm
+	'01284A:crest': () => ({ text: 'If its bees are at least your FIT, exhaust this swarm. ⏩ Suffer 1 injury.', cond: { c: 'presenceAspect', aspect: 'FIT' }, pre: [{ k: 'exhaust', to: self }], steps: [{ k: 'injury', amt: one, who: 'you' }], auto: true }),
+	// Hydraworm, The Roiling: with another Hydraworm in the same area, it moves
+	'01302A:mountain': () => ({ text: 'If there is another Hydraworm in the same area, move this being.', cond: worm, pre: [], steps: [{ k: 'move', to: self }], auto: true }),
+	'01369A:mountain': () => ({ text: 'If there is a Hydraworm in the same area, move this being.', cond: worm, pre: [], steps: [{ k: 'move', to: self }], auto: true }),
+	// Overgrown Ruins / Reactor
+	'01306A:clear1': eff('Draw a path card. If it is a Hydraworm, it fatigues you.', { k: 'drawIf', name: 'Hydraworm' }),
+	'01307A:clear': eff('Draw a path card. If it is a Hydraworm, it fatigues you.', { k: 'drawIf', name: 'Hydraworm' }),
+	// Heart of the Swamp
+	'01308A:clear': eff('Set this card aside. When you next travel, you may travel to the Marsh of Rebirth.', { k: 'setAside' }),
+	// Bloodbeckoned Velox
+	'01309A:mountain': () => ({ text: 'If there is no active prey and The Whispering Fields is in play, attach this being facedown to it.', cond: { c: 'and', all: [{ c: 'exists', f: { words: ['prey'], active: true }, negate: true, bind: false }, { c: 'exists', f: w('the whispering fields'), bind: true }] }, pre: [], steps: [{ k: 'attach', what: self, to: that, faceDown: true }], auto: true }),
+	// The Whispering Fields
+	'01314A:test0': eff('Look at random facedown cards equal to your effort and put 1 into play, ignoring its ambush.', { k: 'sense' }),
+	'01314A:sun': eff('Put a random attached facedown card into play. If it has ambush, suffer 1 injury instead of the fatigue.', { k: 'rustle' }),
+	// Ranger Cache
+	'01319A:test0': eff(
+		'Move your Ranger token to this feature. Then you may search your deck for a gear and equip it.',
+		{ k: 'rangerToken', to: self },
+		{ k: 'either', a: [{ k: 'searchDeck', f: w('gear') }, { k: 'playFound', discount: 99 }], b: [], la: 'Search your deck for a gear and equip it', lb: 'No thanks' },
+	),
+	'01319A:test0fail': eff(
+		'Move your Ranger token to this feature. You may add 1 token to one of your equipped gear.',
+		{ k: 'rangerToken', to: self },
+		{ k: 'either', a: [{ k: 'addTok', what: 'tokens', amt: one, to: { r: 'choose', f: { words: ['gear'], mine: true } } }], b: [], la: 'Add 1 token to one of your gear', lb: 'No thanks', when: { c: 'exists', f: { words: ['gear'], mine: true }, bind: false } },
+	),
+	'01319A:clear': eff('Each Ranger shuffles 2 cards from their discard into their deck.', { k: 'eachRanger', steps: [{ k: 'recycle', n: 2 }] }),
+	// Dancer's Round
+	'01331A:sun': eff('Each Ranger on a human changes partners.', { k: 'eachRanger', steps: [{ k: 'dance' }] }),
+	'01331A:clear': eff('Remove all Ranger tokens and progress from humans.', { k: 'clearTokens', f: w('human') }, { k: 'remTok', what: 'progress', amt: { all: true }, to: { r: 'each', f: w('human') } }),
+	// Flood (its tokens stand for the flood tokens on the attached card), Flood Damage
+	'01335A:enters': eff('Attach it to the feature or being with the highest presence, and move that card along the way.', { k: 'flood' }),
+	'01335A:sun': eff('Add a flood token.', { k: 'addTok', what: 'tokens', amt: one, to: self }),
+	'01335A:crest': () => ({ text: 'If there are more flood tokens than the attached card\u2019s presence, discard that card. Each Ranger suffers 3 fatigue.', cond: { c: 'overHost' }, pre: [], steps: [{ k: 'fatigue', amt: { n: 3 }, who: 'each' }, { k: 'discard', to: { r: 'host' } }], auto: true }),
+	'01336A:test0': eff('Discard 1 damage.', { k: 'remTok', what: 'tokens', amt: { upTo: 1 }, to: self }),
+	// Hy Pimpot: Harvest (the soup needs 3 flora)
+	'01345A:test0': eff('Attach a flora facedown to Hy. With 3 flora, he makes his stew.', { k: 'attach', what: { r: 'choose', f: w('flora') }, to: self, faceDown: true }, { k: 'guide', entry: '47.4', when: { c: 'facedown', min: 3 } }),
+	// The elders, The Carbon Forge, Grower's Assemblage, Kobo's Market: trade a card for good
+	'01349A:test0': trade('Moment'),
+	'01353A:test0': trade('Moment'),
+	'01362A:test0': trade('Moment'),
+	'01364A:test0': trade('Moment'),
+	'01372A:test0': trade('Moment'),
+	'01358A:test0': eff('Trade a gear from your hand or discard for a starting gear and put it into play.', { k: 'swapCard', type: 'Gear', from: 'hand+discard', to: 'play' }),
+	'01367A:test0': trade('Gear'),
+	'01386A:test0': trade('Gear'),
+	// The Green Guardian
+	'01351A:sun': eff('Exhaust the active feature with the lowest presence.', { k: 'guardian', act: 'exhaust' }),
+	'01351A:crest': eff('Discard the exhausted feature with the lowest presence. Each Ranger on it suffers 1 injury.', { k: 'guardian', act: 'discard' }),
+	// Evergreen Hall / The Hearty Brew
+	'01356A:test0': eff('Attach any 1 card from the Valley set facedown to the location. It enters play after you travel.', { k: 'waitCard', from: 'The Valley' }),
+	'01359A:test0': eff('Attach any 1 card from the Valley set facedown to the location. It enters play after you travel.', { k: 'waitCard', from: 'The Valley' }),
+	// Dace
+	'01361A:test0': eff('Take another test after this one, dodging all path cards.', { k: 'again' }),
+	'01361A:test0fail': eff('Suffer 1 injury.', { k: 'injury', amt: one }),
+	// The Waterspinner
+	'01370A:test0': eff('Move its charges onto an equipped tech, as tokens.', { k: 'remTok', what: 'tokens', amt: { all: true }, to: self }, { k: 'addTok', what: 'tokens', amt: same, to: { r: 'choose', f: w('tech') }, when: { c: 'lastAmt', min: 1 } }),
+	// Mount Nim
+	'01382A:test0': eff('Attach a card from a nearby pivotal location\u2019s set facedown to this location. It enters play if you travel there.', { k: 'waitCard', from: 'nearby' }),
+	'01382B:arrival0': eff('Draw 2 path cards, put 1 into play and discard the other.', { k: 'drawChoose', n: 2 }),
+	'01382B:arrival1': eff('Draw 2 path cards, put 1 into play and discard the other.', { k: 'drawChoose', n: 2 }),
+	// Stoneweaver Bridge, Headwaters Station
+	'01387A:refresh': eff('You may choose a path card to remain exhausted.', { k: 'holdExhausted' }),
+	'01396A:test0': eff('Heal all of your injuries and soothe all of your fatigue.', { k: 'heal', amt: { n: 9 } }, { k: 'soothe', amt: { n: 999 } }, { k: 'guide', entry: '23.1', when: { c: 'effortAtLeast', n: 8 } }),
+	// Biscuit Basket
+	'01417B:test0': eff('Give a biscuit to a human without one, and add 4 progress to them.', { k: 'biscuit', to: 'human' }),
+	'01417B:test1': eff('Soothe 3 fatigue and move 1 biscuit to your role.', { k: 'soothe', amt: { n: 3 } }, { k: 'biscuit', to: 'role' }),
 	// The Hornbranch / Tollin Lang
 	'01357A:test0': eff('Add 1 progress to this card and exhaust beings equal to your effort.', { k: 'addTok', what: 'progress', amt: one, to: self }, { k: 'chooseSome', f: { words: ['being'], ready: true }, amt: { effort: true } }, { k: 'exhaust', to: that }),
 	'01363A:test0': eff('Exhaust a being for every 2 effort.', { k: 'chooseSome', f: { words: ['being'], ready: true }, amt: { effort: true, per: 2 } }, { k: 'exhaust', to: that }),
@@ -215,7 +291,7 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 }
 
 /** Response moments that are offered on the test screen (or as something happens): not playable at any other time. */
-export const AT_ITS_MOMENT = new Set(['01019', '01029', '01039', '01048', '01049', '01064', '01070', '01074', '01084', '01221'])
+export const AT_ITS_MOMENT = new Set(['01019', '01029', '01039', '01048', '01049', '01064', '01070', '01074', '01084', '01087', '01221'])
 /** What an attachment may go on, from its first lines ("Attach to a Ranger's equipped tech"). */
 export function attachesTo(text: string): Filter {
 	const m = text.match(/Attach to (?:an?|any|one of your|your)(?: Ranger[’']s)?(?: equipped)? (location or feature|path card|[\w]+)/i)

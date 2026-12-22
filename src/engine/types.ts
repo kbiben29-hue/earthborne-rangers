@@ -27,6 +27,12 @@ export interface Inst {
 	kept?: boolean
 	/** Clearing: its Clear effects are resolving; it's discarded after them if it still has enough tokens. */
 	clearing?: 'progress' | 'harm' | 'ranger'
+	/** Biscuits given to this human, or sneaked onto this role. */
+	biscuits?: number
+	/** Heart of the Swamp: when it's done clearing it's set aside, not discarded. */
+	aside?: boolean
+	/** Facedown on the location until the Rangers travel, then it enters play (`to`: only if they go there). */
+	waiting?: { to?: string }
 	/** Infusion Canteen: the aspect chosen when it was played. */
 	aspect?: Aspect
 }
@@ -118,13 +124,15 @@ export type Prompt =
 			mt?: number
 			/** The test printed on a moment played from hand (Sky Whip). */
 			card?: string
+			/** Dace: every path card is dodged, and failing it injures you. */
+			again?: boolean
 			/** Group test: every Ranger may commit energy and icons. */
 			group?: boolean
 	  }
 	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number }
 	/** Pick a card in a Ranger's hand (or discard pile), or from a list of cards. */
 	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard' | 'list'; cards?: string[]; options: number[]; optional: boolean }
-	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[] }
+	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[]; /** The challenge card just revealed (Throng of Life, Probability Compass): its picture is shown. */ reveal?: number; /** Card shown on each option. */ cards?: (string | null)[] }
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
 	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string }
@@ -197,8 +205,18 @@ export interface Game {
 	chal?: { asked: number[]; done: number[] }
 	/** Progress that was on the card cleared last (A Dear Friend). */
 	cleared?: number
-	/** Cards that left a Ranger's deck for good today. */
-	gone?: { ranger: number; id: string }[]
+	/** Cards that left a Ranger's deck for good today, or joined it (`gain`), in order. */
+	gone?: { ranger: number; id: string; gain?: boolean }[]
+	/** A test is waiting on what to do with its revealed challenge card: what was committed, and the answers so far. */
+	reveal?: { it: Extract<Intent, { t: 'commit' }>; picks: number[] }
+	/** Dace: this Ranger may take another test right away. */
+	bonus?: { ranger: number }
+	/** Heart of the Swamp was set aside: the next travel may go to the Marsh of Rebirth. */
+	marsh?: boolean
+	/** Cards that enter play once this travel is done. */
+	waiting?: string[]
+	/** Stays exhausted through this refresh. */
+	hold?: number
 	/** Extra path cards the lead Ranger draws next round. */
 	extraPath?: number
 	/** The path moment being resolved (Moments on the Path). */
@@ -236,7 +254,7 @@ export type Intent =
 	| { t: 'play'; ranger: number; hand: number; target?: number | null; x?: number; useRole?: boolean }
 	| { t: 'ability'; ranger: number; uid: number; line: number; useRole?: boolean }
 	| { t: 'rest'; ranger: number }
-	| { t: 'travel'; to: string; camp: boolean }
+	| { t: 'travel'; to: string; camp: boolean; /** which path, when several lead there */ path?: string }
 	| { t: 'stay' }
 	| { t: 'endDay'; reason: string }
 	| { t: 'manual'; op: ManualOp }

@@ -54,8 +54,6 @@ export const REWRITE: Record<string, string> = {
 	'01304A:mountain': 'Exhaust your role or it fatigues you.',
 	'01304A:refresh': 'Discard each facedown card attached to this feature.',
 	// Overgrown Ruins / Reactor
-	'01306A:clear': 'Draw 1 path card.',
-	'01307A:clear': 'Draw 1 path card.',
 	'01307A:crest': 'If your [ranger] is on a water feature, suffer 1 injury.',
 	// Hungry Scrof
 	'01311A:crest': 'If there is an active food, exhaust this being. [conditional] Suffer 1 injury.',
@@ -222,6 +220,8 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	if (c !== undefined && p.clear[0]) p.clear[0].effect = effect(c)
 	const cb = make('clear')
 	if (cb && p.clear[0]) p.clear[0].effect = cb
+	// a card's other Clear effects: clear1…
+	for (let k = 1; k < p.clear.length; k++) p.clear[k].effect = make(`clear${k}`) ?? p.clear[k].effect
 	const r = get('refresh')
 	if (r !== undefined) p.refresh = effect(r)
 	p.refresh = make('refresh') ?? p.refresh

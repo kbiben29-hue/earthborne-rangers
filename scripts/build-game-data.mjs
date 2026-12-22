@@ -80,6 +80,8 @@ function threshold(v) {
 	if (m) return { n: Number(m[1]), per: !!m[2] }
 	return { text: s }
 }
+/** "2[per_ranger]" + "damage" → { n: 2, name: 'Damage', per: true } */
+const rcTokens = (c) => ({ n: parseInt(c.token_count) || 0, name: c.token_id[0].toUpperCase() + c.token_id.slice(1), per: /per_ranger/.test(String(c.token_count)) })
 // Clean DragnCards markup: fix the many "<\b>" style closers, normalise line breaks.
 function clean(t) {
 	if (!t) return ''
@@ -193,6 +195,17 @@ for (const [id, c] of Object.entries(db)) {
 	const pt = threshold(a.progress_threshold)
 	if (pt) o.prog = pt
 	if (a.progress_threshold === '-') o.noProg = true
+	// Core: thresholds of X that DragnCards leaves out (Cloudhive Swarm, Nycta Bats, Sunken Outpost)
+	if (a.pack_code === 'Core' && rcAny) {
+		if (!o.harm && rcAny.harm === 'X') {
+			o.harm = { x: true }
+			delete o.noHarm
+		}
+		if (!o.prog && rcAny.progress === 'X') {
+			o.prog = { x: true }
+			delete o.noProg
+		}
+	}
 	if (a.reveal) o.area = a.reveal === 'within_reach' ? 'reach' : 'along'
 	if (a.cost != null && a.cost !== '') o.cost = num(a.cost)
 	if (a.sphere_name && a.sphere_name !== 'Role') {
@@ -204,6 +217,8 @@ for (const [id, c] of Object.entries(db)) {
 		const m = a.generic_token.match(/^(\d+)\s+(.+)$/)
 		if (m) o.tokens = { n: Number(m[1]), name: m[2], per: a.scaleGenericTokenPerPlayer === 'TRUE' }
 	}
+	// Core: tokens printed on the card that DragnCards leaves out (Flood Damage, Northern Outpost, Sunken Outpost…)
+	if (!o.tokens && a.pack_code === 'Core' && rcAny?.token_id) o.tokens = rcTokens(rcAny)
 	if (a.loaTokens) o.tokens = a.loaTokens
 	const ap = {}
 	const fromRdb = a.cardBack === 'player' && rdb[id]?.name === a.name
@@ -240,6 +255,9 @@ for (const [id, c] of Object.entries(db)) {
 		const h2 = threshold(b.harm_threshold)
 		if (h2 && JSON.stringify(h2) !== JSON.stringify(ht)) o.B.harm = h2
 		if (b.presence != null && b.presence !== a.presence) o.B.presence = num(b.presence)
+		// a mission whose other side is a gear (Biscuit Basket)
+		const gearB = type === 'Mission' && a.pack_code === 'Core' ? rcBy[`${PACK.Core}:${norm(b.name)}`]?.find((c) => c.type_id === 'gear') : null
+		if (gearB) Object.assign(o.B, { tokens: rcTokens(gearB), equip: Number(gearB.equip) })
 		if (b.reveal) o.B.area = b.reveal === 'within_reach' ? 'reach' : 'along'
 	}
 	// path deck assembly instructions on locations (earthborne.build data)
