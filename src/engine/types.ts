@@ -1,5 +1,5 @@
 import type { Aspect } from '../data/data'
-import type { Effect, Step } from './dsl'
+import type { Effect, Step, Via } from './dsl'
 import type { Sym } from './text'
 
 /** Where a card in play sits. */
@@ -20,6 +20,8 @@ export interface Inst {
 	owner: number | null
 	attachedTo: number | null
 	faceDown?: boolean
+	/** Infusion Canteen: the aspect chosen when it was played. */
+	aspect?: Aspect
 	/** Ranger card: whose deck it goes back to. */
 	deckOf?: number
 	kind: 'path' | 'ranger' | 'location' | 'weather' | 'mission' | 'role'
@@ -70,12 +72,14 @@ export interface Job {
 	/** Answer to an "ask" condition. */
 	asked?: boolean
 	/** Fully internal job (end of test, new round…). */
-	sys?: 'finishTest' | 'newRound' | 'endTurn' | 'momentDone' | 'drawPath' | 'moments' | 'readyAll' | 'clearDone'
+	sys?: 'finishTest' | 'newRound' | 'endTurn' | 'momentDone' | 'drawPath' | 'moments' | 'readyAll' | 'clearDone' | 'restEnd' | 'restDone'
 	/** A challenge effect: skipped if its card was cleared or exhausted earlier in the test. */
 	chal?: boolean
 	/** Cards already offered to cancel this challenge effect (Calming Presence); the last one is being asked about. */
 	guards?: number[]
 	guardAsked?: boolean
+	/** The result of a Ranger's own test: harm it adds is added by that Ranger. */
+	mine?: boolean
 	/** finishTest of a path moment's test: no turn ends. */
 	noTurn?: boolean
 	/** Answer to a choice with more than two options. */
@@ -125,10 +129,27 @@ export type Prompt =
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
 	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string }
-	| { kind: 'scout'; ranger: number; deck: 'path' | 'ranger' | `side:${string}`; cards: string[]; drawAfter?: number }
+	| { kind: 'scout'; ranger: number; deck: 'path' | 'ranger' | 'challenge' | `side:${string}`; cards: string[]; drawAfter?: number }
+	/** A challenge card is revealed and something can change it (Probability Compass, Throng of Life). The test isn't carried out until this is answered. */
+	| { kind: 'reveal'; ranger: number; challenge: number; title: string; text: string; commit: CommitIntent; options: RevealOption[] }
 	| { kind: 'equip'; ranger: number }
 	| { kind: 'travel' }
 	| { kind: 'dayOver'; reason: string }
+
+/** A change to a revealed challenge card. */
+export type RevealPick =
+	/** Probability Compass (`uid`, or a Functional Replica copying one): use another aspect's modifier for 1 energy of it. */
+	| { k: 'compass'; uid: number; aspect: Aspect }
+	/** Throng of Life: choose the modifier, then an additional icon to resolve. */
+	| { k: 'throng'; ranger: number; id: string; via?: Via; aspect?: Aspect; icon?: Sym }
+export interface RevealOption {
+	label: string
+	/** Card shown for this option. */
+	card: string
+	picks: RevealPick[]
+	/** Nothing more to choose: carry out the test. */
+	done?: boolean
+}
 
 export interface Game {
 	v: 1
@@ -174,6 +195,8 @@ export interface Game {
 	dodge?: number[]
 	zeroPresence?: number[]
 	fatiguedThisTest?: number
+	/** Challenge effects resolved during the current test (Scepter of Harmony). */
+	chalResolved?: number
 	/** Card that last got progress during the current test. */
 	progressTo?: number | null
 	/** Extra path cards the lead Ranger draws next round. */
@@ -200,6 +223,7 @@ export interface Game {
 	exits?: { to: string[]; terrain: string; why: string; now?: boolean; ignoreObstacles?: boolean }[]
 }
 
+export type CommitIntent = Extract<Intent, { t: 'commit' }>
 export type Intent =
 	| { t: 'keep'; ranger: number; mulligan?: number[]; setup?: string }
 	| { t: 'test'; ranger: number; src: number | null; test: number | string; target?: number | null; useRole?: boolean }
@@ -217,10 +241,13 @@ export type Intent =
 			/** Keys of TestOptions.extras to use. */
 			extras?: string[]
 			versatile?: number[]
+			/** What was done with the revealed challenge card. */
+			reveal?: RevealPick[]
 			/** Group tests: what the other Rangers commit. */
 			others?: { ranger: number; energy: number; discards: number[] }[]
 	  }
 	| { t: 'cancelTest' }
+	| { t: 'reveal'; index: number }
 	| { t: 'choose'; uids: number[] }
 	| { t: 'pickHand'; index: number | null }
 	| { t: 'answer'; yes: boolean; pick?: number }
@@ -231,7 +258,7 @@ export type Intent =
 	| { t: 'play'; ranger: number; hand: number; target?: number | null; x?: number; useRole?: boolean }
 	| { t: 'ability'; ranger: number; uid: number; line: number; useRole?: boolean }
 	| { t: 'rest'; ranger: number }
-	| { t: 'travel'; to: string; camp: boolean }
+	| { t: 'travel'; to: string; camp: boolean; /** By Hidden Trail, two paths away: the second path. */ trail?: string }
 	| { t: 'stay' }
 	| { t: 'endDay'; reason: string }
 	| { t: 'manual'; op: ManualOp }

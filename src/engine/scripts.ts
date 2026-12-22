@@ -3,6 +3,7 @@
 // Keys: card id + side + part. Parts: sun, mountain, crest, test0, test0fail, clear, refresh,
 // enters, arrival0…  A few effects that need special steps are built in code below.
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
+import type { Aspect } from '../data/data'
 import type { Parsed, Sym } from './text'
 
 export const REWRITE: Record<string, string> = {
@@ -222,6 +223,7 @@ const BUILT_SYM: Record<string, () => Effect> = {
 	}),
 }
 
+const sootheByEnergy = (a: Aspect): Effect => ({ text: `Choose a Ranger. That Ranger soothes fatigue equal to the number of [${a}] in their energy pool.`, pre: [], steps: [{ k: 'soothe', amt: { energy: a }, who: 'choose' }], auto: true })
 /** Effects built from steps, where even a rewrite can't say it. */
 const BUILT: Record<string, () => Effect> = {
 	// Lambance Rig: "Choose a path card. That card gains illumination until the end of the turn."
@@ -279,6 +281,43 @@ const BUILT: Record<string, () => Effect> = {
 		],
 		auto: true,
 	}),
+	// Trail Mix, Philosopher's Honey, Quisi's Favorite Snack
+	'01004A:ab0': () => sootheByEnergy('FIT'),
+	'01227A:ab0': () => sootheByEnergy('FOC'),
+	'01228A:ab0': () => sootheByEnergy('SPI'),
+	// One Eye Open
+	'01019A:ab0': () => ({ text: 'Exhaust up to one being for each [AWA] in your energy pool.', pre: [], steps: [{ k: 'exhaustUpTo', aspect: 'AWA' }], auto: true }),
+	// Loose-Leaf Tea Kit
+	'01034A:ab1': () => ({ text: 'Choose a Ranger. That Ranger gains 1 energy of any type.', pre: [], steps: [{ k: 'energy', n: 1, gain: true, who: 'choose' }], auto: true }),
+	// Field Journal
+	'01046A:ab0': () => ({ text: 'Add entries equal to the number of [FOC] in your energy pool.', pre: [], steps: [{ k: 'addTok', what: 'tokens', amt: { energy: 'FOC' }, to: { r: 'self' } }], auto: true }),
+	// Infusion Canteen
+	'01059A:ab0': () => ({ text: 'Gain 1 energy matching the chosen aspect.', pre: [], steps: [{ k: 'energy', n: 1, gain: true, chosen: true }], auto: true }),
+	// Guardian
+	'01065A:ab0': () => ({ text: "Reduce a being's presence to 0 until the end of the turn.", pre: [], steps: [{ k: 'zeroPresence', to: { r: 'choose', f: { words: ['being'] } } }], auto: true }),
+	// Pokodo the Ferret
+	'01077A:ab0': () => ({
+		text: 'Discard 1[progress] from this being to add 1 token to an aid card and 2[progress] to another being.',
+		pre: [{ k: 'remTok', what: 'progress', amt: { n: 1 }, to: { r: 'self' } }],
+		steps: [
+			{ k: 'addTok', what: 'tokens', amt: { n: 1 }, to: { r: 'choose', f: { trait: 'aid', tokened: true } } },
+			{ k: 'addTok', what: 'progress', amt: { n: 2 }, to: { r: 'choose', f: { words: ['being'], notSelf: true } } },
+		],
+		auto: true,
+	}),
+	// A Dear Friend
+	'01078A:ab0': () => ({ text: 'Move the [progress] from it to any number of other beings, divided as you choose.', pre: [], steps: [{ k: 'spread' }], auto: true }),
+	// Prodigy of the Floating Tower
+	'01080A:ab0': () => ({ text: 'Choose a manifestation in your discard and add it to your hand.', pre: [], steps: [{ k: 'discardTo', f: { words: ['manifestation'] }, to: 'hand', pick: true }], auto: true }),
+	// The conduits: "Exhaust (use X tokens): …"
+	'01083A:ab1': () => ({ text: 'Scout X path cards.', pre: [{ k: 'useX' }], steps: [{ k: 'scoutPath', amt: { same: true } }], auto: true }),
+	'01086A:ab1': () => ({ text: 'Add X[progress] to a trail.', pre: [{ k: 'useX' }], steps: [{ k: 'addTok', what: 'progress', amt: { same: true }, to: { r: 'choose', f: { words: ['trail'], loc: true } } }], auto: true }),
+	'01089A:ab1': () => ({ text: 'Scout X Ranger cards.', pre: [{ k: 'useX' }], steps: [{ k: 'scoutRanger', amt: { same: true } }], auto: true }),
+	'01092A:ab1': () => ({ text: 'Add X[progress] to a being.', pre: [{ k: 'useX' }], steps: [{ k: 'addTok', what: 'progress', amt: { same: true }, to: { r: 'choose', f: { words: ['being'] } } }], auto: true }),
+	// Kinetic Glass Sculpture
+	'01206A:ab0': () => ({ text: 'Exhaust and move a being.', pre: [], steps: [{ k: 'exhaust', to: { r: 'choose', f: { words: ['being'] } } }, { k: 'move', to: { r: 'that' } }], auto: true }),
+	// Biosign Sensor
+	'01222A:ab0': () => ({ text: 'Scout path cards equal to the number of beings in play.', pre: [], steps: [{ k: 'scoutPath', amt: { count: { words: ['being'] }, mult: 1 } }], auto: true }),
 	// Functional Replica
 	'01013A:ab0': () => ({ text: "Choose a Ranger's equipped gear and resolve its effect.", pre: [], steps: [{ k: 'replicate' }], auto: true }),
 	// Moment of Desperation (a weapon: it can't affect a friendly being)
