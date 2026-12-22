@@ -53,6 +53,14 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   Scouting always goes through `scout()` (Phonoscopic Headset; path, Ranger, challenge and side decks). Resting is two jobs,
   `restEnd` (Fatiguing) and `restDone`, after every "when you rest" effect. `sufferFatigue(…, path)` says it comes from a path
   card; a turned-down prevention (`hurt.skip`) lets the next one be offered. `Job.mine` / `byRanger()`: a Ranger's own doing.
+- Aiming a gear's test: `aimAt()` lists the cards it can be used on (`gearAim()`: `TestDef.target` from `TEST_EXTRA` in
+  scripts.ts, or the first "choose a being / flora…" of its success). The UI asks for it before the test starts; it is an
+  interaction (fatigue, obstacles). Dodged obstacles don't block: `blocked()` lets a test start if there are enough ways to
+  dodge, `resolveTest()` refuses it if one is left; `dodgeOrder()` puts obstacles first. `Prompt.free` = dodged by the test itself.
+- "Move" with no destination asks where when there are 2+ Rangers (`dest` in the 'move' step). `askNumber()` asks a labelled
+  choice inside a step. `pickHand` prompts can take several cards in order (`max`, first = top) and show a deck (`from: 'deck'`,
+  or 'path' = path deck + discard). A Ranger's choose ref can be optional (`opt`). `job.forced`: a challenge effect resolved even
+  if exhausted. `g.testing`: "maximum of 1[progress] per test" only counts during a test. `g.treated`: Lingering Injuries healed.
 - Stewards of the Valley: Spirit keyword (common tests can't target spirits; only Spiritual attachments),
   spiritspeaking (`Ranger.spiritspeak`, `SPIRIT_TESTS` replace `COMMON_TESTS` until the role readies,
   `baseTests()`), aspirations (`record` step → `g.records`; `finishDay` adds marks + tokens on objective gear,
@@ -116,16 +124,14 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Afforded by Nature, Moment of Desperation). Functional Replica can't copy a gear's own test, "use X" effects or a
    Reverb Locket. Second batch done too (`ranger-cards-2.test.ts`): food, cloaks, conduits ("use X" and how each gains
    tokens), cards that add effort, Hidden Trail, Safeguard, Probability Compass, Throng of Life, and the core rewards.
-   **Next batch** — core cards that still show a manual step when played (found by playing random days): Hy Pimpot's Harvest
-   test, A Gentle Nudge, The Mother of Invention, The Kasende Technique, Umbra's Shadow, Clarity of the Headwaters, Hy
-   Pimpot's Secret Recipe, Connectedness of All Things, Nal's Understanding, Paths We've Roamed Before, A Deeper
-   Understanding, A Leaf in the Breeze, Walk With Me, Thoroughly Prepared, Tala's Perseverance, The Right Tool, Follow in
-   Footsteps, Silaro's Insight, Healing Touch, Ancestral Teachings, Cradled by the Earth, Share in the Valley's Secrets;
-   gear tests: Sil's Sketchbook, Wrist-mounted Darter, Orlin Thumper (failed), Meditation Pillow, Carbonforged Trowel,
-   Hydrolens Goggles, Ar Tel's Vaulting Rod; Lingering Injury's Treat.
-   Rules gaps noticed: dodging can't get you past an Obstacle (`startTest` checks before the commit panel), and challenge
-   cards drawn outside a test don't reshuffle the deck when they show the reshuffle icon.
-   Path cards: Whispering Fields, Mount Nim, Elders' deck swaps, Dace, Evergreen Hall / Hearty Brew, Spire deck, Biscuit Basket.
+   Third batch done (`ranger-cards-3.test.ts`): every core Ranger card, plus Hy Pimpot's Harvest, now runs by itself; the last
+   test in that file fails if one ever leaves a manual step again.
+   Rules gap noticed: challenge cards drawn outside a test don't reshuffle the deck when they show the reshuffle icon.
+   **Next batch** — core path cards and locations still by hand (found by playing random days, most frequent first): Stoneweaver
+   Bridge's refresh, The Philosopher's Garden (arrival and refresh: facedown cards), Mount Nim (arrival, Overlook), Overgrown
+   Ruins' clear, Evergreen Hall's Share, Ranger Cache's clear, Headwaters Station's Dive, Dace's Ride, The Waterspinner's
+   Recharge, The Whispering Fields' sun, the Elders' Listen (swap a moment with the collection).
+   Other path cards: Hearty Brew, Spire deck, Biscuit Basket.
    Stewards of the Valley by hand: The Best Teacher, Alloy Recycler, Essays' "it does not move", Zoological
    Recorder / Compendium, A Deeper Connection's harm prevention, A Circuitous Route, Show No Fear, All is
    Clay, Spirit of the Verdessa, Atrox / Irix / Lutrinal Spirits, Carbonforged Drum, The Better Part of

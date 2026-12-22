@@ -370,7 +370,8 @@ test('days at every Legacy of the Ancestors location play out without crashing',
 					if (h.kind === 'test') {
 						// a card can't be both played for its effect and committed
 						const x = testOptions(g, h).extras.filter((y) => y.cost?.aspect !== h.aspect || g.rangers[h.ranger].energy[h.aspect] > y.cost.n).slice(0, 1)
-						g = apply(g, { t: 'commit', energy: 1, discards: x[0]?.hand ? [] : [0], extra: 0, extras: x.map((y) => y.key) })
+						const c = tryApply(g, { t: 'commit', energy: 1, discards: x[0]?.hand ? [] : [0], extra: 0, dodgeRole: true, extras: x.map((y) => y.key) })
+						g = c.err ? apply(g, { t: 'cancelTest' }) : c.g
 					}
 					else if (h.kind === 'travel') {
 						const opts = travelOptions(g).filter((o) => !o.blocked)
