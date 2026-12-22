@@ -27,6 +27,8 @@ export interface Inst {
 	kept?: boolean
 	/** Clearing: its Clear effects are resolving; it's discarded after them if it still has enough tokens. */
 	clearing?: 'progress' | 'harm' | 'ranger'
+	/** Infusion Canteen: the aspect chosen when it was played. */
+	aspect?: Aspect
 }
 
 export interface Ranger {
@@ -82,6 +84,10 @@ export interface Job {
 	failed?: boolean
 	/** Amount used by the last "add" step ("an equal amount"). */
 	lastAmt?: number
+	/** Number of this challenge effect, so it is cancelled / counted only once. */
+	cid?: number
+	/** Answer kept while another question is asked in the middle of the effect. */
+	was?: boolean
 }
 export interface LastTest {
 	name: string
@@ -110,12 +116,14 @@ export type Prompt =
 			fatigued: number
 			/** A path moment's test (index into its momentTests): not a turn, can't be cancelled. */
 			mt?: number
+			/** The test printed on a moment played from hand (Sky Whip). */
+			card?: string
 			/** Group test: every Ranger may commit energy and icons. */
 			group?: boolean
 	  }
 	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number }
-	/** Pick a card in a Ranger's hand (or discard pile). */
-	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard'; options: number[]; optional: boolean }
+	/** Pick a card in a Ranger's hand (or discard pile), or from a list of cards. */
+	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard' | 'list'; cards?: string[]; options: number[]; optional: boolean }
 	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[] }
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
@@ -183,6 +191,14 @@ export interface Game {
 	fatiguedThisTest?: number
 	/** Card that last got progress during the current test. */
 	progressTo?: number | null
+	/** Presence 0 for this many more turns, by card (Guardian, One With Nature). */
+	calm?: Record<number, number>
+	/** Challenge effects of this test: asked about cancelling, resolved. */
+	chal?: { asked: number[]; done: number[] }
+	/** Progress that was on the card cleared last (A Dear Friend). */
+	cleared?: number
+	/** Cards that left a Ranger's deck for good today. */
+	gone?: { ranger: number; id: string }[]
 	/** Extra path cards the lead Ranger draws next round. */
 	extraPath?: number
 	/** The path moment being resolved (Moments on the Path). */

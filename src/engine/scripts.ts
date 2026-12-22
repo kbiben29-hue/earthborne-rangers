@@ -4,6 +4,7 @@
 // enters, arrival0…  A few effects that need special steps are built in code below.
 import { stratumOf } from '../data/data'
 import { LOA_BUILT, LOA_REWRITE } from './arcology'
+import { CORE_BUILT } from './rangercards'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
 import type { Parsed, Sym } from './text'
 
@@ -86,6 +87,10 @@ export const REWRITE: Record<string, string> = {
 	'01347A:test0': 'Exhaust this being. If there is a water card in play, soothe 2 fatigue.',
 	'01355A:test0': 'Add 1[progress] to this being for every 2 effort.',
 	'01365A:sun': 'If there is an exhausted predator, ready it.',
+	// Romping Lutrinal, Hanging Cherry Moss, Harvester Anthill, Kordo
+	'01276A:crest': 'If there is another active Romping Lutrinal, exhaust it and exhaust this being. [conditional] Suffer 1 injury.',
+	'01313A:sun': 'If this feature has 1 or more [progress], discard 1[progress] from this feature. [conditional] Add 1[harm] to this feature.',
+	'01342A:crest': "If there are 2 or more active predators, exhaust an active predator. [conditional] Add [harm] to this being equal to that predator's presence.",
 	// Weather
 	'01373A:mountain': 'If this test added [progress], add 1[progress] to the card that received it.',
 	'01374B:refresh': 'Add 2 rain to this card. If there are 4 or more rain on this card, move all prey along the way. If there are 4 or more rain on this card, each ranger exhausts their role. If there are 4 or more rain on this card, flip this card.',
@@ -195,7 +200,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	// an arcology location's back is the same card again (arrival reads that side)
 	const loa = stratumOf(id) ? `${id}A` : key
 	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`]
-	const make = (part: string) => LOA_BUILT[`${loa}:${part}`]?.()
+	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {
@@ -211,6 +216,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		const f = get(`test${k}fail`)
 		if (f !== undefined) t.fail = effect(f)
 		t.success = make(`test${k}`) ?? t.success
+		t.fail = make(`test${k}fail`) ?? t.fail
 	})
 	const c = get('clear')
 	if (c !== undefined && p.clear[0]) p.clear[0].effect = effect(c)
@@ -232,12 +238,16 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		if (t !== undefined) a.effect = effect(t)
 		// handled by the engine where it happens: nothing to offer
 		if (t === '') a.timing = undefined
-		const b = BUILT[`${key}:ab${k}`]
+		const b = BUILT[`${key}:ab${k}`] ?? CORE_BUILT[`${key}:ab${k}`]
 		if (b) a.effect = b()
 	})
 	const pl = get('play')
 	if (pl !== undefined) p.choice = effect(pl)
-	if (BUILT[`${key}:play`]) p.choice = BUILT[`${key}:play`]()
+	const pb = BUILT[`${key}:play`] ?? CORE_BUILT[`${key}:play`]
+	if (pb) p.choice = pb()
+	// "Discard this gear from play to …": something to do with it, like an Exhaust ability
+	const use = CORE_BUILT[`${key}:use`]?.()
+	if (use) p.abilities.push({ kind: 'exhaust', text: use.text, effect: use })
 	const bc = BY_CHALLENGE[key]
 	if (bc) {
 		const steps = (t: string): StepWhen[] => t.split(/,\s*then\s+|\.\s*/).filter(Boolean).flatMap((x) => sentence(x) ?? [])

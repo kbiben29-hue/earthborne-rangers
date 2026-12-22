@@ -7,6 +7,7 @@ import type { Amount, Cond, Effect, Filter, Ref, Step } from './dsl'
 import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { pick, shuffle } from './rng'
+import { AT_ITS_MOMENT, attachesTo } from './rangercards'
 import { MOMENT_TEXT, scriptFor } from './scripts'
 import { COMMON_TESTS, parse, parseMoment, SPIRIT_TESTS, type Ability, type Parsed, type Sym, type TestDef } from './text'
 import { readTiming, type Ev, type On } from './triggers'
@@ -54,7 +55,7 @@ export function traitsOf(g: Game, uid: number): string[] {
 	for (const a of attachments(g, uid)) {
 		if (a.faceDown) continue
 		const t = flat(a.id)
-		const gain = t.match(/The attached card gains the (\w+) trait/i)
+		const gain = t.match(/(?:The )?attached \w+ gains the (\w+) trait/i)
 		if (gain) tr = [...tr, gain[1].toLowerCase()]
 		const lose = t.match(/Attached card loses the (\w+) trait/i)
 		if (lose) tr = tr.filter((x) => x !== lose[1].toLowerCase())
@@ -111,7 +112,7 @@ export function typeOf(g: Game, uid: number): string {
 export function presence(g: Game, uid: number): number {
 	const i = g.inst[uid]
 	if (!i) return 0
-	if (g.zeroPresence?.includes(uid)) return 0
+	if (g.zeroPresence?.includes(uid) || (g.calm?.[uid] ?? 0) > 0) return 0
 	const c = card(i.id)
 	const p = i.side === 'B' && c.B?.presence != null ? c.B.presence : c.presence
 	let n = typeof p === 'number' ? p : p === 'X' && /number of \[harm\]/.test(c.text || '') ? i.harm : 0
@@ -214,6 +215,9 @@ function removeInst(g: Game, uid: number, to: 'discard' | 'collection' | 'hand' 
 	const i = g.inst[uid]
 	if (!i) return
 	for (const a of attachments(g, uid)) removeInst(g, a.uid, 'discard')
+	// Universal Power Cells: "When this card becomes unattached, discard 3 tokens from the attached gear."
+	const held = i.attachedTo != null ? g.inst[i.attachedTo] : null
+	if (held && /When this card becomes unattached, discard 3 tokens from the attached gear/i.test(flat(i.id))) held.tokens = Math.max(0, held.tokens - 3)
 	for (const r of g.rangers) if (r.token === uid) r.token = null
 	delete g.inst[uid]
 	if (i.kind === 'path') {
@@ -231,6 +235,7 @@ function removeInst(g: Game, uid: number, to: 'discard' | 'collection' | 'hand' 
 
 export function sufferFatigue(g: Game, r: number, n: number, why = '', raw = false) {
 	if (n <= 0 || g.ended) return
+	if (!raw && offerRelief(g, r, n, why)) return
 	if (!raw && offerPrevention(g, { e: 'wouldFatigue', ranger: r, n }, { k: 'hurt', what: 'fatigue', n, why })) return
 	const R = g.rangers[r]
 	if (R.deck.length < n) {
@@ -241,7 +246,34 @@ export function sufferFatigue(g: Game, r: number, n: number, why = '', raw = fal
 	R.fatigue.push(...R.deck.splice(0, n))
 	g.fatiguedThisTest = (g.fatiguedThisTest ?? 0) + n
 	log(g, `${R.name} suffers ${n} fatigue${why ? ` from ${why}` : ''}.`)
+	// Reclaimer Mucus: "When the attached card fatigues a Ranger, add 1[harm] to it."
+	const by = pathSource(g, why)
+	if (by != null) for (const a of attachments(g, by)) if (/When the attached card fatigues a Ranger, add 1 ?\[harm\] to it/i.test(flat(a.id))) addTokens(g, by, 'harm', 1)
 	fire(g, { e: 'fatigue', ranger: r, n })
+}
+/** The path card in play that a fatigue's reason names ("Prowling Wolhund ☀", "Strong Current"). */
+function pathSource(g: Game, why: string): number | null {
+	if (!why) return null
+	return inPlay(g).find((i) => i.kind === 'path' && why.startsWith(nameOf(g, i.uid)))?.uid ?? null
+}
+/** Camoweave / Lynx Fur Cloak (fatigue from a path card) and Thoroughly Prepared: offered before the fatigue is suffered. */
+function offerRelief(g: Game, r: number, n: number, why: string): boolean {
+	const opts: { label: string; steps: Step[] }[] = []
+	if (pathSource(g, why) != null)
+		for (const i of zoneCards(g, 'player', r)) {
+			const m = flat(i.id).match(/(Exhaust|Use (\d+) \w+): When you would suffer 1 or more fatigue from a path card, reduce/i)
+			if (!m || (m[2] ? i.tokens < Number(m[2]) : i.exhausted)) continue
+			opts.push({ label: `Use ${nameOf(g, i.uid)}: no fatigue`, steps: [{ k: 'payCard', uid: i.uid, exhaust: !m[2], use: m[2] ? Number(m[2]) : 0 }] })
+		}
+	g.rangers.forEach((R, k) => {
+		for (const x of momentSources(g, k))
+			if (/When a Ranger would suffer 1 or more fatigue, they soothe that amount of fatigue instead/i.test(flat(x.id)))
+				opts.push({ label: `${R.name} plays ${card(x.id).name}: soothe ${n} instead (${x.cost} ${x.a})`, steps: [{ k: 'payMoment', id: x.id, ranger: k, via: x.via }, { k: 'soothe', amt: { n } }] })
+	})
+	if (!opts.length) return false
+	opts.push({ label: `Suffer ${n} fatigue`, steps: [{ k: 'hurt', what: 'fatigue', n, why }] })
+	addJob(g, { title: `${rangerName(g, r)} would suffer ${n} fatigue${why ? ` (${why})` : ''}`, eff: { text: '', pre: [], steps: [{ k: 'options', opts, each: false }], auto: true }, src: null, ranger: r }, 'front')
+	return true
 }
 export function soothe(g: Game, r: number, n: number) {
 	const R = g.rangers[r]
@@ -380,6 +412,8 @@ export function between(g: Game, r: number, target: number | null): number[] {
 	return out.filter((u) => u !== target && u !== tz.uid && !g.inst[u].exhausted && !g.inst[u].faceDown && !(g.dodge ?? []).includes(u))
 }
 export function blockedBy(g: Game, r: number, target: number | null): number | null {
+	// Spiderpad Gloves: "During your turn, you may treat obstacles as if they did not have the obstacle keyword."
+	if (zoneCards(g, 'player', r).some((i) => /During your turn, you may treat obstacles as if they did not have the obstacle keyword/i.test(flat(i.id)))) return null
 	for (const u of between(g, r, target)) if (has(g, u, 'Obstacle')) return u
 	return null
 }
@@ -450,7 +484,19 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	if (f.path && i.kind !== 'path') return false
 	if (f.attachedToSelf && (job?.src == null || i.attachedTo !== job.src)) return false
 	if (f.hasTok != null && i.tokens < f.hasTok) return false
+	if (f.sameArea && (job?.src == null || !g.inst[job.src] || areaOf(g, uid) !== areaOf(g, job.src))) return false
+	if (f.minPresence != null && presence(g, uid) < f.minPresence) return false
 	if (f.maxPresence != null && presence(g, uid) > f.maxPresence) return false
+	if (f.myReach && (i.zone !== 'reach' || i.owner !== job?.ranger)) return false
+	if (f.kw && !has(g, uid, f.kw)) return false
+	if (f.hasProg && !i.progress) return false
+	if (f.notFriendly && has(g, uid, 'Friendly')) return false
+	if (f.harmRoom) {
+		const t = threshold(g, uid, 'harm')
+		if (typeof t !== 'number' || i.harm >= t) return false
+	}
+	if (f.presenceWithinTokens && presence(g, uid) > (job?.src != null ? (g.inst[job.src]?.tokens ?? 0) : 0)) return false
+	if (f.presenceWithinEffort && presence(g, uid) > ((job as Job | null)?.effort ?? 0)) return false
 	if (f.mine && (i.zone !== 'player' || i.owner !== job?.ranger)) return false
 	// path moments don't enter play (unless one stays in the surroundings or attached)
 	if (i.kind === 'path' && !i.kept && i.attachedTo == null && isPathMoment(i.id)) return false
@@ -465,7 +511,7 @@ function candidates(g: Game, f: Filter, job: Job): number[] {
 
 // ---------------------------------------------------------------- running effects
 
-export type NewJob = Pick<Job, 'title' | 'eff' | 'src' | 'ranger'> & Partial<Pick<Job, 'effort' | 'target' | 'that' | 'sys' | 'challenge' | 'chal'>>
+export type NewJob = Pick<Job, 'title' | 'eff' | 'src' | 'ranger'> & Partial<Pick<Job, 'effort' | 'target' | 'that' | 'sys' | 'challenge' | 'chal' | 'cid'>>
 export function addJob(g: Game, j: NewJob, where: 'front' | 'end' = 'end') {
 	const job: Job = { effort: 0, target: null, that: null, stage: 'cond', i: 0, picks: {}, ...j }
 	if (where === 'front') g.jobs.unshift(job)
@@ -479,6 +525,15 @@ function amount(g: Game, a: Amount, job: Job, to?: number): number {
 		return a.n + (attachments(g, g.rangers[k].roleUid).some((i) => /\bTale\b/.test(card(i.id).traits ?? '')) ? a.tale : 0)
 	}
 	if ('n' in a) return a.n
+	if ('upTo' in a) return a.upTo
+	if ('energyOf' in a) return g.rangers[job.ranger].energy[a.energyOf]
+	if ('cleared' in a) return g.cleared ?? 0
+	if ('progressOn' in a) return job.that?.[0] != null ? (g.inst[job.that[0]]?.progress ?? 0) : 0
+	if ('harmOver' in a) {
+		const u = job.that?.[0]
+		const t = u != null && g.inst[u] ? threshold(g, u, 'harm') : null
+		return typeof t === 'number' ? Math.max(0, g.inst[u!].harm - t) : 0
+	}
 	if ('effort' in a) return Math.max(a.min ?? 0, Math.floor(Math.max(0, job.effort) / (a.per ?? 1)) * (a.mult ?? 1))
 	if ('presence' in a) {
 		const u = a.presence === 'self' ? job.src : job.that?.[0]
@@ -675,6 +730,8 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 			const h = job.src != null ? g.inst[job.src]?.attachedTo : null
 			return h != null && !!g.inst[h] && nameOf(g, h).toLowerCase().startsWith(c.name.toLowerCase())
 		}
+		case 'energy':
+			return g.rangers[job.ranger].energy[c.aspect] > 0
 		case 'energyLess':
 			return job.src != null && g.rangers[job.ranger].energy[c.aspect] < presence(g, job.src)
 		case 'crowded':
@@ -698,6 +755,7 @@ function whoseReach(g: Game, job: Job): number[] {
 /** Match a card that isn't in play (for searches). */
 function fakeMatch(id: string, f: Filter): boolean {
 	const c = card(id)
+	if (f.printed != null && c.presence !== f.printed) return false
 	if (!f.words?.length) return true
 	const tr = (c.traits ?? '').toLowerCase().split('/').map((t) => t.trim())
 	const nm = c.name.toLowerCase()
@@ -758,7 +816,15 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				`a card to ${s.k}`,
 			)
 		case 'discard':
-			return each(s.to, (u) => discardCard(g, u), 'a card to discard')
+			job.lastAmt = 0
+			return each(
+				s.to,
+				(u) => {
+					job.lastAmt = g.inst[u].tokens
+					discardCard(g, u)
+				},
+				'a card to discard',
+			)
 		case 'flip':
 			return each(s.to, (u) => flip(g, u), 'a card to flip')
 		case 'shuffleIn':
@@ -824,7 +890,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				who = [g.rangers.findIndex((R) => R.roleUid === p[0])]
 			}
 			for (const k of who) {
-				const n = amount(g, s.amt, job, 'spirits' in s.amt || 'tale' in s.amt ? k : undefined)
+				const n = amount(g, s.amt, 'energyOf' in s.amt ? { ...job, ranger: k } : job, 'spirits' in s.amt || 'tale' in s.amt ? k : undefined)
 				if (s.k === 'fatigue') sufferFatigue(g, k, n, job.title)
 				else if (s.k === 'injury') injure(g, k, n)
 				else if (s.k === 'soothe') soothe(g, k, n)
@@ -837,7 +903,8 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			for (let k = 0; k < amount(g, s.amt, job); k++) drawPathCard(g, r)
 			return 'ok'
 		case 'scoutPath': {
-			const n = amount(g, s.amt, job)
+			const n = scouted(g, job, key, amount(g, s.amt, job))
+			if (n === null) return 'wait'
 			if (n > 0 && g.pathDeck.length) {
 				g.queue.unshift({ kind: 'scout', ranger: r, deck: 'path', cards: g.pathDeck.slice(0, n) })
 				return 'pause'
@@ -845,7 +912,8 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'scoutRanger': {
-			const n = amount(g, s.amt, job)
+			const n = scouted(g, job, key, amount(g, s.amt, job))
+			if (n === null) return 'wait'
 			if (n > 0 && g.rangers[r].deck.length) {
 				g.queue.unshift({ kind: 'scout', ranger: r, deck: 'ranger', cards: g.rangers[r].deck.slice(0, n) })
 				return 'pause'
@@ -853,8 +921,9 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'scoutChallenge': {
-			const n = amount(g, s.amt, job)
-			if (!g.challenge.length) g.challenge = shuffle(g.challengeDiscard.splice(0), g.rng)
+			const n = scouted(g, job, key, amount(g, s.amt, job))
+			if (n === null) return 'wait'
+			if (!g.challenge.length) reshuffleChallenge(g)
 			const top = g.challenge.slice(0, n).map((c) => CHALLENGE[c].symbol)
 			log(g, `${rangerName(g, r)} looks at the top challenge card${n > 1 ? 's' : ''}: ${top.join(', ')}.`)
 			return 'ok'
@@ -1225,7 +1294,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				log(g, `${R.name} gains ${n} ${s.aspect}.`)
 				return 'ok'
 			}
-			let a = s.aspect
+			let a = s.chosen && job.src != null ? (g.inst[job.src]?.aspect ?? s.aspect) : s.aspect
 			if (!a) {
 				const opts = ASPECTS.filter((x) => s.gain || R.energy[x] > 0)
 				if (!opts.length) {
@@ -1297,7 +1366,12 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		case 'searchDeck': {
 			const R = g.rangers[r]
-			const k = R.deck.findIndex((id) => fakeMatch(id, s.f))
+			const found = [...new Set(R.deck.filter((id) => fakeMatch(id, s.f)))]
+			if (found.length > 1 && !job.picks[key]) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `Search your deck: choose a ${s.f.words?.join(' or ') ?? 'card'}.`, ranger: r, key, from: 'list', cards: found, options: found.map((_, x) => x), optional: false })
+				return 'wait'
+			}
+			const k = R.deck.indexOf(found[job.picks[key]?.[0] ?? 0])
 			if (k < 0) {
 				log(g, `${R.name} finds no ${s.f.words?.join(' or ') ?? 'card'} in their deck.`)
 				job.failed = true
@@ -1321,17 +1395,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'payMoment': {
-			const R = g.rangers[s.ranger ?? r]
-			const k = R.hand.indexOf(s.id)
-			const c = card(s.id)
-			const cost = typeof c.cost === 'number' ? c.cost : 0
-			const a = c.aspect ?? 'AWA'
-			if (k < 0 || R.energy[a] < cost) return 'stop'
-			R.energy[a] -= cost
-			R.hand.splice(k, 1)
-			R.discard.push(s.id)
-			log(g, `${R.name} plays ${c.name}${cost ? ` (${cost} ${a})` : ''}.`)
-			return 'ok'
+			return payFor(g, s.ranger ?? r, s.id, s.via) ? 'ok' : 'stop'
 		}
 		case 'hurt':
 			if (s.what === 'fatigue') sufferFatigue(g, r, s.n, s.why, true)
@@ -1459,7 +1523,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		}
 		case 'fatigueToDeck': {
 			const R = g.rangers[r]
-			const n = Math.min(s.n, R.fatigue.length)
+			const n = Math.min(s.byEffort ? Math.max(0, job.effort) : s.n, R.fatigue.length)
 			if (!n) return 'ok'
 			R.deck = shuffle([...R.deck, ...R.fatigue.splice(R.fatigue.length - n, n)], g.rng)
 			log(g, `${R.name} shuffles ${n} card${n > 1 ? 's' : ''} from their fatigue stack into their deck.`)
@@ -1484,12 +1548,571 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			const uid = addInst(g, id, c.type === 'Gear' ? 'player' : 'reach', r, 'ranger')
 			g.inst[uid].deckOf = r
 			log(g, `${R.name} plays ${c.name}${cost ? ` (${cost} ${a})` : ''}.`)
+			if (c.type === 'Gear') inline(g, () => gearPlayed(g, r, uid))
+			return 'ok'
+		}
+		case 'number': {
+			const max = amount(g, s.max, job)
+			const min = Math.min(s.min ?? 0, max)
+			if (s.all || max <= min) {
+				job.lastAmt = max
+				return 'ok'
+			}
+			const n = askNumber(g, job, key, s.text, min, max)
+			if (n === null) return 'wait'
+			job.lastAmt = n
+			return 'ok'
+		}
+		case 'chooseSome': {
+			const c = candidates(g, s.f, job)
+			const max = Math.min(c.length, amount(g, s.amt, job))
+			const min = Math.min(s.min ?? 0, max)
+			if (!max) {
+				job.that = []
+				return 'ok'
+			}
+			if (c.length === 1 && min === 1) {
+				job.that = c
+				return 'ok'
+			}
+			if (!job.picks[key]) {
+				g.queue.unshift({ kind: 'choose', title: job.title, text: job.eff.text || (max === 1 ? 'Choose a card.' : `Choose up to ${max} cards.`), options: c, min, max, key, ranger: r })
+				return 'wait'
+			}
+			job.that = job.picks[key]
+			return 'ok'
+		}
+		case 'spendX': {
+			const i = job.src != null ? g.inst[job.src] : null
+			if (!i?.tokens) {
+				job.lastAmt = 0
+				return 'ok'
+			}
+			const n = i.tokens === 1 ? 1 : askNumber(g, job, key, `Use how many ${(card(i.id).tokens?.name ?? 'tokens').toLowerCase()}?`, 1, i.tokens)
+			if (n === null) return 'wait'
+			i.tokens -= n
+			job.lastAmt = n
+			usedToken(g, i.uid, r)
+			return 'ok'
+		}
+		case 'divide': {
+			const pool = job.lastAmt ?? 0
+			const to = s.what === 'soothe' ? g.rangers.filter((R) => R.fatigue.length).map((R) => R.roleUid) : candidates(g, s.f ?? {}, job)
+			if (pool <= 0 || !to.length) return 'ok'
+			const p = to.length === 1 ? to : choose(g, job, key, to, 1, s.what === 'soothe' ? `${pool} fatigue to soothe: which Ranger first?` : `${pool} progress to hand out: which card gets some?`)
+			if (!p) return 'wait'
+			const n = to.length === 1 || pool === 1 ? pool : askNumber(g, job, key + 'n', s.what === 'soothe' ? 'Soothe how much?' : `How much for ${nameOf(g, p[0])}?`, 1, pool)
+			if (n === null) return 'wait'
+			if (s.what === 'soothe') soothe(g, g.rangers.findIndex((R) => R.roleUid === p[0]), n)
+			else addTokens(g, p[0], 'progress', n)
+			if (pool > n) g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [s], auto: true }, stage: 'pre', i: 0, picks: {}, lastAmt: pool - n })
+			return 'ok'
+		}
+		case 'redistribute': {
+			const all = [g.location, ...candidates(g, { words: ['feature'] }, job)]
+			const from = all.filter((u) => g.inst[u]?.progress)
+			if (!from.length || all.length < 2) return 'ok'
+			const go = askOnce(g, job, key + 'q', job.title, 'Move progress between features and the location', 'Done')
+			if (go === null) return 'wait'
+			if (!go) return 'ok'
+			const a = from.length === 1 ? from : choose(g, job, key + 'a', from, 1, 'Take progress from which card?')
+			if (!a) return 'wait'
+			const b = choose(g, job, key + 'b', all.filter((u) => u !== a[0]), 1, 'Move it to which card?')
+			if (!b) return 'wait'
+			const have = g.inst[a[0]].progress
+			const n = have === 1 ? 1 : askNumber(g, job, key + 'n', 'Move how much?', 1, have)
+			if (n === null) return 'wait'
+			g.inst[a[0]].progress -= n
+			g.inst[b[0]].progress += n
+			log(g, `${n} progress moved from ${nameOf(g, a[0])} to ${nameOf(g, b[0])}.`)
+			g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [s], auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
+		case 'spreadOne': {
+			const from = candidates(g, { words: ['being'], hasProg: true }, job)
+			if (!from.length) return 'ok'
+			const a = from.length === 1 ? from : choose(g, job, key + 'a', from, 1, 'Move progress from which being?')
+			if (!a) return 'wait'
+			const to = [g.location, ...candidates(g, { path: true }, job)].filter((u) => u !== a[0])
+			const max = Math.min(to.length, g.inst[a[0]].progress)
+			const got = job.picks[key + 'b']
+			if (!got) {
+				g.queue.unshift({ kind: 'choose', title: job.title, text: `Choose up to ${max} card${max > 1 ? 's' : ''} to get 1 progress each.`, options: to, min: 0, max, key: key + 'b', ranger: r })
+				return 'wait'
+			}
+			g.inst[a[0]].progress -= got.length
+			for (const u of got) addTokens(g, u, 'progress', 1)
+			return 'ok'
+		}
+		case 'asRanger': {
+			const p = g.rangers.length === 1 ? [g.rangers[0].roleUid] : choose(g, job, key, g.rangers.map((R) => R.roleUid), 1, `${title}: which Ranger?`)
+			if (!p) return 'wait'
+			g.jobs.splice(1, 0, { ...job, ranger: g.rangers.findIndex((R) => R.roleUid === p[0]), eff: { text: '', pre: [], steps: s.steps, auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
+		case 'dropFacedown':
+			if (job.src != null) for (const a of attachments(g, job.src)) if (a.faceDown) removeInst(g, a.uid, 'discard')
+			return 'ok'
+		case 'exhaustAll': {
+			const c = candidates(g, s.f, job)
+			for (const u of c) g.inst[u].exhausted = true
+			job.lastAmt = c.length
+			if (c.length) log(g, `${c.map((u) => nameOf(g, u)).join(', ')} exhausted.`)
+			return 'ok'
+		}
+		case 'fromPile': {
+			const R = g.rangers[r]
+			const piles: { pile: string[]; owner: number }[] = s.pile === 'discards' ? g.rangers.map((x, k) => ({ pile: x.discard, owner: k })) : s.pile === 'deck' ? [{ pile: R.deck, owner: r }] : s.pile === 'path' ? [{ pile: g.pathDeck, owner: r }] : [{ pile: g.pathDeck, owner: r }, { pile: g.pathDiscard, owner: r }]
+			const list: { id: string; pile: string[]; owner: number }[] = []
+			for (const x of piles) for (const id of new Set(x.pile)) if (fakeMatch(id, s.f) && !(s.to === 'play' && isPathMoment(id))) list.push({ id, ...x })
+			const done = () => {
+				if (s.pile === 'deck') R.deck = shuffle(R.deck, g.rng)
+				if (s.pile === 'path+discard') g.pathDeck = shuffle(g.pathDeck, g.rng)
+			}
+			if (!list.length) {
+				log(g, `${job.title}: nothing to find.`)
+				return 'ok'
+			}
+			const p = list.length === 1 && !s.optional ? [0] : job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: s.n > 1 && s.n < 50 ? `Choose a card (${s.n} left).` : 'Choose a card.', ranger: r, key, from: 'list', cards: list.map((x) => x.id), options: list.map((_, k) => k), optional: !!s.optional })
+				return 'wait'
+			}
+			if (p[0] < 0) {
+				done()
+				return 'ok'
+			}
+			const { id, pile, owner } = list[p[0]]
+			if (s.to === 'topOrBottom') {
+				const top = askOnce(g, job, key + 'w', card(id).name, 'Top of the path deck', 'Bottom of the path deck')
+				if (top === null) return 'wait'
+				pile.splice(pile.indexOf(id), 1)
+				g.pathDeck = shuffle(g.pathDeck, g.rng)
+				if (top) g.pathDeck.unshift(id)
+				else g.pathDeck.push(id)
+				log(g, `A card goes to the ${top ? 'top' : 'bottom'} of the path deck.`)
+				return 'ok'
+			}
+			pile.splice(pile.indexOf(id), 1)
+			if (s.n <= 1) done()
+			if (s.to === 'hand') R.hand.push(id)
+			else if (s.to === 'fatigue') g.rangers[owner].fatigue.push(id)
+			else inline(g, () => putPathInPlay(g, id, r, 'finds'))
+			if (s.to !== 'play') log(g, `${card(id).name} goes ${s.to === 'hand' ? `to ${R.name}'s hand` : `on top of ${rangerName(g, owner)}'s fatigue stack`}.`)
+			if (s.n > 1) g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ ...s, n: s.n - 1 }], auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
+		case 'replay': {
+			const R = g.rangers[r]
+			const opts = recallable(g, r, false)
+			if (!opts.length) {
+				log(g, `${title}: no moment in ${R.name}'s discard can be played.`)
+				return 'ok'
+			}
+			const p = job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: 'Play which moment from your discard? Its cost is paid with FOC.', ranger: r, key, from: 'list', cards: opts, options: opts.map((_, k) => k), optional: false })
+				return 'wait'
+			}
+			const id = opts[p[0]]
+			const cost = costOf(id) as number
+			R.energy.FOC -= cost
+			log(g, `${R.name} plays ${card(id).name} from their discard${cost ? ` (${cost} FOC)` : ''}.`)
+			inline(g, () => {
+				spendConduit(g, r, id)
+				resolveMoment(g, r, id)
+			})
+			return 'ok'
+		}
+		case 'playAttached': {
+			const a = job.src != null ? attachments(g, job.src).find((i) => card(i.id).type === 'Moment') : undefined
+			if (a) inline(g, () => resolveMoment(g, r, a.id))
+			return 'ok'
+		}
+		case 'attachMoment': {
+			const R = g.rangers[r]
+			const opts = R.hand.map((id, k) => (card(id).type === 'Moment' ? k : -1)).filter((k) => k >= 0)
+			if (!opts.length || job.src == null || !g.inst[job.src]) return 'ok'
+			const p = job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: 'Attach which moment from your hand?', ranger: r, key, from: 'hand', options: opts, optional: false })
+				return 'wait'
+			}
+			const [id] = R.hand.splice(p[0], 1)
+			attachRangerCard(g, r, id, job.src)
+			return 'ok'
+		}
+		case 'pickAspect': {
+			const p = job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'aspect', title: job.title, text: 'Choose the aspect it will give.', ranger: r, options: ASPECTS.slice(), key })
+				return 'wait'
+			}
+			if (job.src != null && g.inst[job.src]) g.inst[job.src].aspect = ASPECTS[p[0]]
+			log(g, `${title}: ${ASPECTS[p[0]]}.`)
+			return 'ok'
+		}
+		case 'replicate': {
+			const can = (u: number) => P(g, u).abilities.findIndex((a) => a.kind === 'exhaust' && !a.timing && !a.effect.steps.some((x) => ['replicate', 'spendX', 'playAttached'].includes(x.k)) && !/^Discard this gear/.test(a.text))
+			const gear = zoneCards(g, 'player').filter((i) => i.uid !== job.src && i.kind === 'ranger' && can(i.uid) >= 0).map((i) => i.uid)
+			if (!gear.length) {
+				log(g, `${title}: there is no gear it can copy.`)
+				return 'ok'
+			}
+			const p = gear.length === 1 ? gear : choose(g, job, key, gear, 1, `${title}: copy which gear?`)
+			if (!p) return 'wait'
+			g.jobs.splice(1, 0, { ...job, title: `${title} (${nameOf(g, p[0])})`, src: p[0], eff: P(g, p[0]).abilities[can(p[0])].effect, stage: 'cond', i: 0, picks: {}, that: null })
+			return 'ok'
+		}
+		case 'invent': {
+			const list: { id: string; k: number }[] = []
+			g.rangers.forEach((R, k) => {
+				for (const id of new Set(R.discard)) {
+					const c = card(id)
+					if (c.type === 'Attachment' && !/^Search the path deck/i.test(flat(id)) && R.energy[c.aspect ?? 'AWA'] >= (Number(c.cost) || 0) && conduitFor(g, k, id) !== null && attachTargets(g, k, id).length) list.push({ id, k })
+				}
+			})
+			if (!list.length) {
+				log(g, `${title}: no attachment in a Ranger's discard can be played.`)
+				return 'ok'
+			}
+			const p = list.length === 1 ? [0] : job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: 'Play which attachment (paying its cost)?', ranger: r, key, from: 'list', cards: list.map((x) => x.id), options: list.map((_, k) => k), optional: false })
+				return 'wait'
+			}
+			const { id, k } = list[p[0]]
+			const to = attachTargets(g, k, id)
+			const h = to.length === 1 ? to : choose(g, job, key + 't', to, 1, `Attach ${card(id).name} to which card?`)
+			if (!h) return 'wait'
+			const R = g.rangers[k]
+			const cost = Number(card(id).cost) || 0
+			R.energy[card(id).aspect ?? 'AWA'] -= cost
+			R.discard.splice(R.discard.indexOf(id), 1)
+			log(g, `${R.name} plays ${card(id).name}${cost ? ` (${cost} ${card(id).aspect})` : ''}.`)
+			inline(g, () => {
+				spendConduit(g, k, id)
+				attachRangerCard(g, k, id, h[0])
+			})
+			return 'ok'
+		}
+		case 'calm':
+			return each(
+				s.to,
+				(u) => {
+					g.calm = { ...(g.calm ?? {}), [u]: Math.max(g.calm?.[u] ?? 0, s.turns) }
+					if (s.turns === 1) log(g, `${nameOf(g, u)}'s presence is 0 until the end of the turn.`)
+				},
+				'a card',
+			)
+		case 'cardTest': {
+			const t = parsedOf(s.id).tests[s.i]
+			const R = g.rangers[r]
+			if (!t || R.energy[t.aspect] < 1) return 'ok'
+			const ok = candidates(g, { words: ['being'], notFriendly: /\bWeapon\b/.test(card(s.id).traits ?? '') }, job).filter((u) => blockedBy(g, r, u) == null)
+			if (!ok.length) {
+				log(g, `${title}: there is no being it can affect.`)
+				return 'ok'
+			}
+			const p = ok.length === 1 ? ok : choose(g, job, key, ok, 1, `${title}: which being?`)
+			if (!p) return 'wait'
+			g.fatiguedThisTest = 0
+			g.lastTest = null
+			g.progressTo = null
+			log(g, `${R.name} performs ${t.name} on ${nameOf(g, p[0])}.`)
+			g.queue.unshift({ kind: 'test', ranger: r, src: null, test: s.i, target: p[0], aspect: t.aspect, approach: t.approach, name: t.name, diff: t.diff === 'X' ? Math.max(1, presence(g, p[0])) : t.diff, fatigued: 0, mt: s.i, card: s.id })
+			return 'pause'
+		}
+		case 'resolveOne':
+		case 'resolveAll': {
+			const u = job.that?.[0]
+			if (u == null || !g.inst[u]) return 'ok'
+			const syms = (['sun', 'mountain', 'crest'] as Sym[]).filter((y) => P(g, u).challenge[y])
+			const jobFor = (y: Sym): Job => ({ ...job, title: `${nameOf(g, u)} ${SYM_LABEL[y]}`, src: u, eff: P(g, u).challenge[y]!, stage: 'cond', i: 0, picks: {}, that: null, target: null })
+			if (s.k === 'resolveOne' && syms.length > 1) {
+				if (!job.picks[key]) {
+					job.option = undefined
+					g.queue.unshift({ kind: 'ask', title: job.title, text: `Resolve which challenge effect of ${nameOf(g, u)}?`, ranger: r, yes: SYM_LABEL[syms[0]], options: syms.map((y) => `${SYM_LABEL[y]} ${P(g, u).challenge[y]!.text}`) })
+					job.picks[key] = [-1]
+					return 'wait'
+				}
+				const y = syms[job.option ?? 0]
+				job.option = undefined
+				job.asked = undefined
+				g.jobs.splice(1, 0, jobFor(y))
+			} else g.jobs.splice(1, 0, ...syms.map(jobFor))
+			return 'ok'
+		}
+		case 'leaveDeck': {
+			const i = job.src != null ? g.inst[job.src] : null
+			if (!i || i.deckOf == null) return 'ok'
+			const R = g.rangers[i.deckOf]
+			const k = R.deckList.indexOf(i.id)
+			if (k >= 0) R.deckList.splice(k, 1)
+			g.gone = [...(g.gone ?? []), { ranger: i.deckOf, id: i.id }]
+			log(g, `${nameOf(g, i.uid)} returns to the collection.`)
+			removeInst(g, i.uid, 'collection')
 			return 'ok'
 		}
 		case 'manual':
 			if (!s.text.trim()) return 'ok'
 			g.queue.unshift({ kind: 'manual', title: job.title, text: s.text, ranger: r })
 			return 'pause'
+	}
+}
+
+/** Jobs added by `f` run right after the one being carried out, before the rest of the turn. */
+function inline(g: Game, f: () => void) {
+	const n = g.jobs.length
+	f()
+	const added = g.jobs.splice(n)
+	g.jobs.splice(1, 0, ...added)
+}
+/** Yes / no question in the middle of an effect. null = waiting for the answer. */
+function askOnce(g: Game, job: Job, key: string, title: string, yes: string, no: string): boolean | null {
+	const p = job.picks[key]
+	if (p && p[0] >= 0) return p[0] === 1
+	if (p) {
+		job.picks[key] = [job.asked === false ? 0 : 1]
+		job.asked = job.was
+		job.was = undefined
+		return job.picks[key][0] === 1
+	}
+	job.was = job.asked
+	job.asked = undefined
+	g.queue.unshift({ kind: 'ask', title, text: 'Choose one:', ranger: job.ranger, yes, no })
+	job.picks[key] = [-1]
+	return null
+}
+function askNumber(g: Game, job: Job, key: string, text: string, min: number, max: number): number | null {
+	const p = job.picks[key]
+	if (p && p[0] >= 0) return p[0]
+	if (p) {
+		const n = min + (job.option ?? 0)
+		job.picks[key] = [n]
+		job.option = undefined
+		job.asked = job.was
+		job.was = undefined
+		return n
+	}
+	job.was = job.asked
+	job.option = undefined
+	const opts = Array.from({ length: max - min + 1 }, (_, k) => String(min + k))
+	g.queue.unshift({ kind: 'ask', title: job.title, text, ranger: job.ranger, yes: opts[0], options: opts })
+	job.picks[key] = [-1]
+	return null
+}
+/** Phonoscopic Headset: "Exhaust: When a Ranger scouts, increase the number of cards scouted by 1." */
+function scouted(g: Game, job: Job, key: string, n: number): number | null {
+	const h = n > 0 ? zoneCards(g, 'player').find((i) => !i.exhausted && /Exhaust: When a Ranger scouts, increase the number of cards scouted by 1/i.test(flat(i.id))) : undefined
+	if (!h) return n
+	const yes = askOnce(g, job, key + 'h', job.title, `Exhaust ${nameOf(g, h.uid)}: scout ${n + 1} instead of ${n}`, `Scout ${n}`)
+	if (yes === null) return null
+	if (!yes) return n
+	h.exhausted = true
+	log(g, `${nameOf(g, h.uid)}: 1 more card scouted.`)
+	return n + 1
+}
+
+// ---------------------------------------------------------------- playing moments from elsewhere (Perfect Recall, Reverb Locket)
+
+/** undefined: from hand; 'recall': with Perfect Recall, from the discard; a number: the Reverb Locket it's attached to. */
+type Via = 'recall' | number | undefined
+interface MomentSource {
+	id: string
+	via: Via
+	hand?: number
+	cost: number
+	a: Aspect
+}
+const RECALL = '01006'
+const isManifestation = (id: string) => /^Manifestation\b/.test(flat(id))
+/** A conduit with a token (undefined: none needed; null: needed but there is none). */
+function conduitFor(g: Game, r: number, id: string): Inst | undefined | null {
+	if (!isManifestation(id)) return undefined
+	return zoneCards(g, 'player', r).find((i) => /\bConduit\b/.test(card(i.id).text?.split('\n')[0] ?? '') && i.tokens > 0) ?? null
+}
+function spendConduit(g: Game, r: number, id: string) {
+	const c = conduitFor(g, r, id)
+	if (!c) return
+	c.tokens--
+	fire(g, { e: 'conduit', ranger: r, n: 1 })
+}
+/** Moments in the discard that Perfect Recall can play now (`responses`: the ones that wait for their moment). */
+export function recallable(g: Game, r: number, responses: boolean): string[] {
+	const R = g.rangers[r]
+	return [...new Set(R.discard)].filter((id) => {
+		const c = card(id)
+		if (c.type !== 'Moment' || id === RECALL || typeof c.cost !== 'number' || c.cost > R.energy.FOC || isResponse(id) !== responses || conduitFor(g, r, id) === null) return false
+		const t = parsedOf(id).tests[0]
+		return !t || R.energy[t.aspect] - (t.aspect === 'FOC' ? c.cost : 0) > 0
+	})
+}
+/** Every Response moment a Ranger could play right now: from hand, with Perfect Recall, or attached to a Reverb Locket. */
+function momentSources(g: Game, k: number): MomentSource[] {
+	const R = g.rangers[k]
+	const out: MomentSource[] = []
+	const add = (id: string, via: Via, a: Aspect, hand?: number) => {
+		const c = card(id)
+		const cost = typeof c.cost === 'number' ? c.cost : 0
+		if (c.type === 'Moment' && isResponse(id) && R.energy[a] >= cost && conduitFor(g, k, id) !== null) out.push({ id, via, hand, cost, a })
+	}
+	R.hand.forEach((id, h) => add(id, undefined, card(id).aspect ?? 'AWA', h))
+	if (R.hand.includes(RECALL)) for (const id of recallable(g, k, true)) add(id, 'recall', 'FOC')
+	for (const i of zoneCards(g, 'player', k)) {
+		if (i.exhausted || i.tokens < 1 || !P(g, i.uid).abilities.some((a) => a.effect.steps.some((x) => x.k === 'playAttached'))) continue
+		for (const m of attachments(g, i.uid)) if (typeof card(m.id).cost === 'number') add(m.id, i.uid, card(m.id).aspect ?? 'AWA')
+	}
+	return out
+}
+const viaText = (g: Game, via: Via) => (via === undefined ? '' : via === 'recall' ? ` with ${card(RECALL).name}` : ` from ${nameOf(g, via)}`)
+/** Pays for a Response moment and puts it where it goes. False: it can't be played any more. */
+function payFor(g: Game, k: number, id: string, via: Via): boolean {
+	const x = momentSources(g, k).find((s) => s.id === id && s.via === via)
+	if (!x) return false
+	const R = g.rangers[k]
+	R.energy[x.a] -= x.cost
+	spendConduit(g, k, id)
+	if (via === undefined) R.discard.push(...R.hand.splice(R.hand.indexOf(id), 1))
+	else if (via === 'recall') R.discard.push(...R.hand.splice(R.hand.indexOf(RECALL), 1))
+	else {
+		g.inst[via].exhausted = true
+		g.inst[via].tokens--
+		usedToken(g, via, k)
+	}
+	log(g, `${R.name} plays ${card(id).name}${viaText(g, via)}${x.cost ? ` (${x.cost} ${x.a})` : ''}.`)
+	return true
+}
+/** A moment's effects, once it's paid for. */
+function resolveMoment(g: Game, r: number, id: string, target: number | null = null) {
+	const c = card(id)
+	for (const i of zoneCards(g, 'player', r))
+		if (/After you play a moment, soothe 1 fatigue/i.test(flat(i.id))) addJob(g, { title: nameOf(g, i.uid), eff: effectOf('Soothe 1 fatigue.'), src: i.uid, ranger: r })
+	const p = parsedOf(id)
+	const effs: Effect[] = p.choice
+		? [p.choice]
+		: [...p.abilities.filter((a) => a.kind !== 'other').map((a) => a.effect), ...p.other.filter((l) => !/^(Manifestation|Choose one)\b/i.test(l)).map((l) => effectOf(l.replace(/^Response:\s*When [^,]+,\s*/i, '')))]
+	for (const e of effs) addJob(g, { title: c.name, eff: e, src: null, ranger: r })
+	p.tests.forEach((t, k) => addJob(g, { title: c.name, eff: { text: t.raw, pre: [], steps: [{ k: 'cardTest', id, i: k }], auto: true }, src: null, ranger: r }))
+	fire(g, { e: 'play', ranger: r, type: 'moment', target })
+}
+/** Cards an attachment can go on, for Ranger k. */
+function attachTargets(g: Game, k: number, id: string): number[] {
+	const t = flat(id)
+	if (/Attach to your role/i.test(t)) return [g.rangers[k].roleUid]
+	const f: Filter = { ...attachesTo(t), ...(/one of your equipped/i.test(t) ? { mine: true } : {}) }
+	return inPlay(g)
+		.filter((i) => matches(g, i.uid, f, { src: null, ranger: k, target: null, that: null }) && (!/Attach to [^.]*equipped/i.test(t) || i.zone === 'player') && (!isSpirit(g, i.uid) || /\bSpiritual\b/.test(card(id).traits ?? '')))
+		.map((i) => i.uid)
+}
+function attachRangerCard(g: Game, r: number, id: string, host: number) {
+	const uid = addInst(g, id, 'attached', null, 'ranger')
+	g.inst[uid].deckOf = r
+	g.inst[uid].attachedTo = host
+	g.inst[uid].owner = g.inst[host]?.owner ?? null
+	log(g, `${card(id).name} is attached to ${nameOf(g, host)}.`)
+	if (card(id).type !== 'Attachment') return
+	const wp = flat(id).match(/When you play this attachment, (.+?\.)/i)
+	if (wp) addJob(g, { title: card(id).name, eff: effectOf(wp[1]), src: uid, ranger: r })
+	// Root Snare: "Attach to a feature, and add 2[progress] to it."
+	const ap = flat(id).match(/Attach to an? \w+, and add (\d+) ?\[progress\] to it/i)
+	if (ap) addTokens(g, host, 'progress', Number(ap[1]))
+}
+/** What a gear asks for when it's played: a moment (Reverb Locket), an aspect (Infusion Canteen), room to equip it. */
+function gearPlayed(g: Game, r: number, uid: number) {
+	const t = flat(g.inst[uid].id)
+	const ask = (step: Step) => addJob(g, { title: nameOf(g, uid), eff: { text: '', pre: [], steps: [step], auto: true }, src: uid, ranger: r })
+	if (/When you play this gear, attach a moment to it from your hand/i.test(t)) ask({ k: 'attachMoment' })
+	if (/When you play this gear, choose an aspect/i.test(t)) ask({ k: 'pickAspect' })
+	if (equipUsed(g, r) > 5) g.queue.unshift({ kind: 'equip', ranger: r })
+}
+
+// ---------------------------------------------------------------- cancelling (Calming Presence, Nidocyte Sentinel, Paratrepsis Whistle, Safeguard)
+
+/** A challenge effect is about to resolve: may a card cancel it? null = waiting for the answer. */
+function guardChallenge(g: Game, job: Job): boolean | null {
+	const u = job.src
+	if (!job.chal || job.cid == null || u == null || !g.inst[u]) return false
+	g.chal = g.chal ?? { asked: [], done: [] }
+	if (g.chal.asked.includes(job.cid)) return false
+	for (const a of attachments(g, u)) {
+		if (a.faceDown || a.kind !== 'ranger') continue
+		const t = flat(a.id)
+		const calm = t.match(/Before a challenge effect on the attached card would resolve, you may discard (\d+) ?\[progress\] from it to cancel/i)
+		const alarm = t.match(/Use (\d+) \w+: When a challenge effect on the attached being would resolve, cancel that effect/i)
+		if (!(calm && g.inst[u].progress >= Number(calm[1])) && !(alarm && a.tokens >= Number(alarm[1]))) continue
+		const yes = askOnce(g, job, `guard${a.uid}`, `${job.title}: ${job.eff.text}`, calm ? `${nameOf(g, a.uid)}: discard ${calm[1]} progress from ${nameOf(g, u)} to cancel it` : `Use ${nameOf(g, a.uid)} to cancel it`, 'Let it resolve')
+		if (yes === null) return null
+		if (!yes) continue
+		if (calm) g.inst[u].progress -= Number(calm[1])
+		else a.tokens -= Number(alarm![1])
+		log(g, `${nameOf(g, a.uid)} cancels ${job.title}.`)
+		return true
+	}
+	g.chal.asked.push(job.cid)
+	return false
+}
+/** A step is about to injure a Ranger or harm a being: may a card cancel it? */
+function guardHarm(g: Game, s: Step, job: Job, key: string): boolean | null {
+	const harm = s.k === 'addTok' && s.what === 'harm'
+	if ((!harm && s.k !== 'injury') || job.src == null || !g.inst[job.src]) return false
+	const isPred = (u: number | null | undefined) => u != null && !!g.inst[u] && traitsOf(g, u).includes('predator')
+	const byPredator = isPred(job.src) || (harm && 'presence' in s.amt && s.amt.presence === 'that' && isPred(job.that?.[0]))
+	const on = harm ? (s.to.r === 'self' ? job.src : s.to.r === 'that' ? (job.that?.[0] ?? null) : null) : null
+	if (harm && (s.to.r === 'location' || (on != null && g.inst[on] && typeOf(g, on) !== 'Being'))) return false
+	const opts: { key: string; label: string; pay: () => boolean }[] = []
+	if (byPredator)
+		for (const i of zoneCards(g, 'player'))
+			if (!i.exhausted && i.tokens > 0 && /When a Ranger would suffer an injury from a predator or \[harm\] would be added to a being by a predator, cancel that effect/i.test(flat(i.id)))
+				opts.push({
+					key: `w${i.uid}`,
+					label: `Use ${nameOf(g, i.uid)} to cancel it`,
+					pay: () => {
+						i.exhausted = true
+						i.tokens--
+						usedToken(g, i.uid, i.owner ?? job.ranger)
+						return true
+					},
+				})
+	// Safeguard costs its Ranger an injury: offered for what cards do, not for harm the Rangers deal themselves
+	if (g.inst[job.src].kind !== 'ranger' && (job.chal || !harm))
+		g.rangers.forEach((R, k) => {
+			if (!harm && k === job.ranger) return
+			for (const x of momentSources(g, k))
+				if (/When a Ranger would suffer an injury or \[harm\] would be added to a being, cancel that effect/i.test(flat(x.id)) && !opts.some((o) => o.key === `s${k}`))
+					opts.push({
+						key: `s${k}`,
+						label: `${R.name} plays ${card(x.id).name}${viaText(g, x.via)}: cancel it, ${R.name} suffers 1 injury`,
+						pay: () => {
+							if (!payFor(g, k, x.id, x.via)) return false
+							injure(g, k, 1)
+							return true
+						},
+					})
+		})
+	const what = harm ? `harm added to ${on != null && g.inst[on] ? nameOf(g, on) : 'a being'}` : 'an injury'
+	for (const o of opts) {
+		const yes = askOnce(g, job, `${key}${o.key}`, `${job.title}: ${what}`, o.label, 'Let it happen')
+		if (yes === null) return null
+		if (yes && o.pay()) {
+			log(g, `${job.title}: ${what} is cancelled.`)
+			return true
+		}
+	}
+	return false
+}
+/** A challenge effect resolved: Tracked gains a track, Harmonize gives energy. */
+function challengeResolved(g: Game, job: Job) {
+	if (job.cid == null || job.src == null) return
+	g.chal = g.chal ?? { asked: [], done: [] }
+	if (g.chal.done.includes(job.cid)) return
+	g.chal.done.push(job.cid)
+	if (!g.inst[job.src]) return
+	for (const a of attachments(g, job.src)) {
+		const t = flat(a.id)
+		if (/After a challenge effect on the attached being resolves, add 1 track/i.test(t)) addTokens(g, a.uid, 'tokens', 1)
+		if (/After a challenge effect on the attached being resolves, the Ranger that played this card gains 1 energy of any type/i.test(t) && a.deckOf != null)
+			addJob(g, { title: nameOf(g, a.uid), eff: { text: t, pre: [], steps: [{ k: 'energy', n: 1, gain: true }], auto: true }, src: a.uid, ranger: a.deckOf }, 'front')
 	}
 }
 
@@ -1519,6 +2142,12 @@ function runJobs(g: Game) {
 					continue
 				}
 			}
+			const stop = guardChallenge(g, job)
+			if (stop === null) return
+			if (stop) {
+				g.jobs.shift()
+				continue
+			}
 			job.stage = 'pre'
 			job.i = 0
 		}
@@ -1526,6 +2155,7 @@ function runJobs(g: Game) {
 		if (job.i >= list.length) {
 			if (job.stage === 'pre') {
 				if (job.failed) {
+					if (job.chal) challengeResolved(g, job)
 					log(g, `${job.title}: that couldn't be done, so nothing more happens.`)
 					g.jobs.shift()
 					continue
@@ -1535,10 +2165,22 @@ function runJobs(g: Game) {
 				continue
 			}
 			g.jobs.shift()
+			if (job.chal) challengeResolved(g, job)
 			checkClears(g)
 			continue
 		}
 		const key = `${job.stage}:${job.i}`
+		const st = list[job.i]
+		if (st.k === 'injury' || (st.k === 'addTok' && st.what === 'harm')) {
+			const on = st.when ? evalCond(g, st.when, job) : true
+			if (on === null) return
+			const stop = on ? guardHarm(g, st, job, key) : false
+			if (stop === null) return
+			if (stop) {
+				job.i++
+				continue
+			}
+		}
 		const res = runStep(g, list[job.i], job, key)
 		if (res === 'wait') return
 		if (res === 'pause') {
@@ -1561,13 +2203,20 @@ function endOfTest(g: Game) {
 	g.fatiguedThisTest = 0
 	g.allLit = false
 }
+/** Shuffles the challenge deck. Stave of the Sun: "After the challenge deck is shuffled, add 1 glint to this conduit." */
+function reshuffleChallenge(g: Game) {
+	g.challenge = shuffle([...g.challenge, ...g.challengeDiscard.splice(0)], g.rng)
+	for (const i of zoneCards(g, 'player')) if (/After the challenge deck is shuffled, add 1 glint/i.test(flat(i.id))) addTokens(g, i.uid, 'tokens', 1)
+}
 function sysJob(g: Game, job: Job) {
 	switch (job.sys) {
 		case 'finishTest':
 			if (job.challenge != null && CHALLENGE[job.challenge].reshuffle) {
-				g.challenge = shuffle([...g.challenge, ...g.challengeDiscard.splice(0)], g.rng)
+				reshuffleChallenge(g)
 				log(g, 'The challenge deck is reshuffled.')
 			}
+			// Scepter of Harmony: "After you perform a test in which no challenge effects were resolved, add 1 song to this conduit."
+			if (g.chal && !g.chal.done.length) for (const i of zoneCards(g, 'player', job.ranger)) if (/After you perform a test in which no challenge effects were resolved, add 1 song/i.test(flat(i.id))) addTokens(g, i.uid, 'tokens', 1)
 			endOfTest(g)
 			if (!job.noTurn) endTurn(g, job.ranger)
 			return
@@ -1652,11 +2301,12 @@ function onMatches(g: Game, on: On, ev: Ev, src: number | null, ctl: number): bo
 }
 /** Moments in hand whose "Response: After …" is offered by the test screen instead. */
 const SUCCESS_RESPONSE = /Response: After you succeed at an? (\w+) test, /i
-type Offer = { src: number | null; id: string; ctl: number; a: Ability; moment: boolean }
+type Offer = { src: number | null; id: string; ctl: number; a: Ability; moment: boolean; via?: Via }
 function offers(g: Game, ev: Ev): Offer[] {
 	const out: Offer[] = []
 	for (const i of Object.values(g.inst)) {
-		if (i.faceDown || (i.kind !== 'ranger' && i.kind !== 'role')) continue
+		// (a moment attached to a Reverb Locket has to be played: momentSources)
+		if (i.faceDown || (i.kind !== 'ranger' && i.kind !== 'role') || card(i.id).type === 'Moment') continue
 		const ctl = controller(g, i)
 		if (ctl == null || ctl < 0) continue
 		// Deployed gear works only while ready
@@ -1670,29 +2320,28 @@ function offers(g: Game, ev: Ev): Offer[] {
 			out.push({ src: i.uid, id: i.id, ctl, a, moment: false })
 		}
 	}
-	g.rangers.forEach((R, k) => {
-		for (const id of new Set(R.hand)) {
-			const c = card(id)
-			if (c.type !== 'Moment' || !isResponse(id)) continue
+	g.rangers.forEach((_, k) => {
+		const seen = new Set<string>()
+		for (const { id, via } of momentSources(g, k)) {
+			if (seen.has(`${id}/${via}`)) continue
+			seen.add(`${id}/${via}`)
 			if (ev.e === 'success' && SUCCESS_RESPONSE.test(flat(id))) continue
-			const cost = typeof c.cost === 'number' ? c.cost : 0
-			if (R.energy[c.aspect ?? 'AWA'] < cost) continue
 			for (const a of parsedOf(id).abilities) {
 				if (a.kind !== 'response' || !a.timing) continue
-				if (timingOf(a.timing)?.some((on) => onMatches(g, on, ev, null, k))) out.push({ src: null, id, ctl: k, a, moment: true })
+				if (timingOf(a.timing)?.some((on) => onMatches(g, on, ev, null, k))) out.push({ src: null, id, ctl: k, a, moment: true, via })
 			}
 		}
 	})
 	return out
 }
 function offerJob(g: Game, o: Offer, ev: Ev, prefix: Step[] = [], declineTo: Step[] = []): NewJob {
-	const pay: Step[] = o.moment ? [{ k: 'payMoment', id: o.id, ranger: o.ctl }] : o.a.kind === 'exhaust' || o.a.kind === 'use' ? [{ k: 'payCard', uid: o.src!, exhaust: o.a.kind === 'exhaust', use: o.a.use ?? 0 }] : []
+	const pay: Step[] = o.moment ? [{ k: 'payMoment', id: o.id, ranger: o.ctl, via: o.via }] : o.a.kind === 'exhaust' || o.a.kind === 'use' ? [{ k: 'payCard', uid: o.src!, exhaust: o.a.kind === 'exhaust', use: o.a.use ?? 0 }] : []
 	const body = [...pay, ...prefix, ...o.a.effect.pre, ...o.a.effect.steps]
 	// Rulebook, Response: responses on cards in play must resolve if possible (unless they say "may"); moments from hand and costs are a choice
 	const optional = o.moment || o.a.kind === 'exhaust' || o.a.kind === 'use' || /\byou may\b/i.test(o.a.text) || declineTo.length > 0
 	const name = card(o.id).name
 	const short = o.a.effect.text.length > 90 ? o.a.effect.text.slice(0, 88) + '…' : o.a.effect.text
-	const steps: Step[] = optional ? [{ k: 'either', a: body, b: declineTo, la: `${o.moment ? 'Play' : 'Use'} ${name}: ${short}`, lb: declineTo.length ? 'Take it' : 'Not now' }] : body
+	const steps: Step[] = optional ? [{ k: 'either', a: body, b: declineTo, la: `${o.moment ? 'Play' : 'Use'} ${name}${viaText(g, o.via)}: ${short}`, lb: declineTo.length ? 'Take it' : 'Not now' }] : body
 	const target = 'target' in ev ? ev.target : 'uid' in ev ? ev.uid : null
 	const theirs = /^(they|that ranger)\b/i.test(o.a.effect.text) ? ev.ranger : o.ctl
 	const effort = 'effort' in ev ? ev.effort : 'n' in ev ? ev.n : 0
@@ -1778,6 +2427,7 @@ function endTurn(g: Game, r: number) {
 	g.lastTurn = r
 	g.acting = null
 	g.lit = []
+	if (g.calm) g.calm = Object.fromEntries(Object.entries(g.calm).map(([u, n]) => [u, n - 1] as const).filter(([, n]) => n > 0))
 	if (g.endAfterTurn && !g.ended) endDay(g, g.endAfterTurn)
 }
 
@@ -1884,6 +2534,27 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 
 // ---------------------------------------------------------------- things you can add to a test
 
+export interface TestExtra {
+	key: string
+	label: string
+	effort: number
+	dodge: number
+	pay: (g: Game) => void
+	/** Only one extra of a group can be used. */
+	group?: string
+	/** The dodged cards must be among these. */
+	among?: number[]
+	/** Energy it costs, so the total can be checked. */
+	cost?: { ranger: number; a: Aspect; n: number }
+	/** Played after the test, if it succeeds: its effect. */
+	after?: string
+	/** What Should Never Be: draw until a +1 in the used aspect. */
+	plusOne?: boolean
+	/** Rod of the Clouds: the icon named before the draw. */
+	names?: Sym
+	/** Translocator: 1 injury if the test fails. */
+	hurtOnFail?: boolean
+}
 export interface TestOptions {
 	inWay: number[]
 	fatigue: number
@@ -1894,7 +2565,7 @@ export interface TestOptions {
 	responses: { hand: number; id: string; label: string; cost: number; aspect: Aspect; kind: 'dodge' | 'success'; n?: number; text?: string }[]
 	versatile: number[]
 	/** Optional things that add effort or dodges (Stewards of the Valley cards and the like). */
-	extras: { key: string; label: string; effort: number; dodge: number; pay: (g: Game) => void }[]
+	extras: TestExtra[]
 	/** Automatic changes to effort (Deployed gear). */
 	mods: { label: string; effort: number }[]
 }
@@ -1929,10 +2600,45 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	if (pr.name === 'Traverse' && pr.target === g.location && /may spend 1 energy of any type/i.test(lt))
 		for (const a of ASPECTS) if (g.rangers[r].energy[a] > (a === pr.aspect ? 1 : 0)) extras.push({ key: `wade${a}`, label: `${nameOf(g, g.location)}: spend 1 ${a} for +1 effort`, effort: 1, dodge: 0, pay: (g) => (g.rangers[r].energy[a] = Math.max(0, g.rangers[r].energy[a] - 1)) })
 	if (typeof pr.test === 'string' && COMMON_TESTS.some((t) => t.key === pr.test) && g.rangers[r].token === g.location && /When you perform a common test, if your \[ranger\] is on this location, commit 1 effort/i.test(lt)) mods.push({ label: nameOf(g, g.location), effort: 1 })
+	const inWay = between(g, r, pr.target)
+	const targetIs = (w: string) => pr.target != null && !!g.inst[pr.target] && (typeOf(g, pr.target).toLowerCase() === w || traitsOf(g, pr.target).includes(w))
+	const useUp = (g: Game, uid: number, exhaust: boolean, token: boolean) => {
+		if (exhaust) g.inst[uid].exhausted = true
+		if (!token) return
+		g.inst[uid].tokens--
+		usedToken(g, uid, r)
+	}
 	for (const i of Object.values(g.inst)) {
 		if (i.faceDown || i.kind !== 'ranger') continue
 		const t = flat(i.id)
 		const nm = nameOf(g, i.uid)
+		const key = `u${i.uid}`
+		// Masterwork
+		if (/When a Ranger performs a test from the attached gear, commit 1 effort/i.test(t) && pr.src != null && i.attachedTo === pr.src) mods.push({ label: nm, effort: 1 })
+		// Tracked, Field Journal, Memorill Sketchpad, Harvest Crown
+		const ce = t.match(/(Exhaust|Use 1 \w+): When a Ranger (performs a test|interacts with a feature|performs a Connect test that interacts with a human), commit (\d+) effort/i)
+		if (ce) {
+			const ex = /^exhaust/i.test(ce[1])
+			const fits = /feature/i.test(ce[2]) ? targetIs('feature') : /human/i.test(ce[2]) ? pr.name === 'Connect' && targetIs('human') : true
+			if (fits && (ex ? !i.exhausted : i.tokens > 0)) extras.push({ key, label: `${nm}: +${ce[3]} effort (${ex ? 'exhaust it' : ce[1].toLowerCase()})`, effort: Number(ce[3]), dodge: 0, pay: (g) => useUp(g, i.uid, ex, !ex) })
+		}
+		// Root Snare: 1 progress from the attached feature for each card dodged in its area
+		if (/they may discard 1 or more \[progress\] from the attached feature to dodge an equal number of cards in the same area/i.test(t) && i.attachedTo != null && g.inst[i.attachedTo]) {
+			const h = i.attachedTo
+			const among = inWay.filter((u) => u !== h && areaOf(g, u) === areaOf(g, h) && !has(g, u, 'Friendly') && presence(g, u) > 0)
+			for (let k = 0; k < Math.min(among.length, g.inst[h].progress); k++) extras.push({ key: `${key}:${k}`, label: `${nm}: discard 1 progress from ${nameOf(g, h)} to dodge ${k ? 'another' : 'a'} card near it`, effort: 0, dodge: 1, among, pay: (g) => takeProgress(g, [h], 1) })
+		}
+		// Translocator
+		if (i.owner === r && !i.exhausted && i.tokens > 0 && /When you perform a test, dodge each card in play\. If you fail that test, suffer 1 injury/i.test(t))
+			extras.push({ key, label: `${nm}: dodge every card (1 injury if you fail)`, effort: 0, dodge: 99, hurtOnFail: true, pay: (g) => useUp(g, i.uid, true, true) })
+		// Scuttler Tunnel
+		if (g.rangers[r].token === i.uid && /if your \[ranger\] is on this feature, add 1 ?\[harm\] to it to dodge each card in the same area/i.test(t)) {
+			const among = inWay.filter((u) => areaOf(g, u) === areaOf(g, i.uid))
+			if (among.length) extras.push({ key, label: `${nm}: add 1 harm to it to dodge each card in its area`, effort: 0, dodge: among.length, among, pay: (g) => addTokens(g, i.uid, 'harm', 1) })
+		}
+		// Rod of the Clouds
+		if (i.owner === r && i.zone === 'player' && /Before you draw a challenge card, name a challenge icon; if that icon is on the drawn card, add 1 vision/i.test(t))
+			for (const y of ['sun', 'mountain', 'crest'] as Sym[]) extras.push({ key: `${key}:${y}`, group: key, label: `${nm}: name ${SYM_LABEL[y]} (1 vision if it's drawn)`, effort: 0, dodge: 0, names: y, pay: () => {} })
 		// Deployed gear: "When you perform an Avoid test, reduce your effort by 1. When you perform a Traverse test, commit 1 effort."
 		if (i.zone === 'player' && i.owner === r && !i.exhausted && isDeployed(i.id)) {
 			for (const m of t.matchAll(/When you perform an? (\w+) test, (reduce your effort by|commit) (\d+)(?: effort)?/gi))
@@ -1964,31 +2670,71 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	}
 	// Response moments in any Ranger's hand
 	g.rangers.forEach((R, k) => {
+		for (const src of momentSources(g, k)) {
+			const { id, via, cost, a } = src
+			const t = flat(id)
+			const key = via === undefined ? `h${k}:${src.hand}` : `${via === 'recall' ? 'recall' : `u${via}`}:${k}:${id}`
+			// one Perfect Recall / one locket plays one moment
+			const group = via === undefined ? key : via === 'recall' ? `recall${k}` : `u${via}`
+			const pay = (g: Game) => {
+				if (!payFor(g, k, id, via)) return
+				// The Cats of Elder Atma
+				if (typeof via !== 'number' && /add this moment back to your hand instead/i.test(t) && g.rangers[r].fatigue.length >= 5) {
+					const RR = g.rangers[k]
+					const at = RR.discard.lastIndexOf(id)
+					if (at >= 0) RR.hand.push(...RR.discard.splice(at, 1))
+					log(g, `${card(id).name} comes back to ${RR.name}'s hand.`)
+				}
+			}
+			const name = `Play ${card(id).name}${viaText(g, via)}${k !== r ? ` (${R.name})` : ''}`
+			const price = `(${cost} ${a})`
+			const base = { key, group, pay, cost: { ranger: k, a, n: cost }, effort: 0, dodge: 0 }
+			if (/^Response: When a Ranger performs a test, they dodge (\d+) card/i.test(t)) {
+				const n = Number(t.match(/dodge (\d+)/)![1])
+				extras.push({ ...base, label: `${name}: dodge ${n} ${price}`, dodge: n })
+			}
+			// Local Fare
+			if (/^Response: When a Ranger performs a test, they may add 1 ?\[harm\] to a flora to dodge each being in the same area as that flora/i.test(t))
+				for (const f of inPlay(g).filter((x) => matches(g, x.uid, { words: ['flora'] }, null))) {
+					const among = inWay.filter((u) => typeOf(g, u) === 'Being' && areaOf(g, u) === areaOf(g, f.uid) && !has(g, u, 'Friendly'))
+					if (among.length) extras.push({ ...base, key: `${key}:${f.uid}`, label: `${name}: add 1 harm to ${nameOf(g, f.uid)} to dodge ${among.map((u) => nameOf(g, u)).join(', ')} ${price}`, dodge: among.length, among, pay: (g) => { pay(g); addTokens(g, f.uid, 'harm', 1) } })
+				}
+			// Breathe Into It
+			if (k === r && /^Response: When you perform a test, discard any number of cards from your fatigue stack to commit 1 effort to that test for every 2/i.test(t))
+				for (let n = 1; n <= Math.min(5, Math.floor(R.fatigue.length / 2)); n++)
+					extras.push({ ...base, key: `${key}:${n}`, label: `${name}: discard ${2 * n} fatigue for +${n} effort ${price}`, effort: n, pay: (g) => { pay(g); const RR = g.rangers[r]; RR.discard.push(...RR.fatigue.splice(Math.max(0, RR.fatigue.length - 2 * n))) } })
+			// Face Your Fears (cost X)
+			if (/^Response: When a Ranger performs a test, commit X effort/i.test(t))
+				for (let n = 1; n <= R.energy[a]; n++) extras.push({ ...base, key: `${key}:${n}`, cost: { ranger: k, a, n }, label: `${name}: +${n} effort (${n} ${a})`, effort: n, pay: (g) => { pay(g); g.rangers[k].energy[a] -= n } })
+			// What Should Never Be
+			if (k === r && /draw and discard challenge cards until you draw one with a \+1 in the used aspect/i.test(t)) extras.push({ ...base, label: `${name}: draw until a +1 challenge card, 1 fatigue for each card discarded ${price}`, plusOne: true })
+			// moments the test screen offers from your hand (A Leaf in the Breeze, Walk With Me…), played another way
+			if (k === r && via !== undefined) {
+				const d = t.match(/Response: When you (\w+), dodge up to (\d+) cards/i)
+				if (d && d[1].toLowerCase() === pr.name.toLowerCase()) extras.push({ ...base, label: `${name}: dodge up to ${d[2]} cards ${price}`, dodge: Number(d[2]) })
+				const sc = t.match(/Response: After you succeed at an? (\w+) test, (.+?)( This is in addition.*)?$/i)
+				if (sc && sc[1].toLowerCase() === pr.name.toLowerCase()) extras.push({ ...base, label: `${name} if you succeed: ${sc[2]} ${price}`, after: sc[2] })
+			}
+		}
 		R.hand.forEach((id, h) => {
 			const t = flat(id)
 			const c = card(id)
 			const cost = typeof c.cost === 'number' ? c.cost : 0
 			const a = c.aspect ?? 'AWA'
-			if (R.energy[a] < cost) return
-			const pay = (g: Game) => {
-				const RR = g.rangers[k]
-				const at = RR.hand.indexOf(id)
-				if (at < 0) return
-				RR.energy[a] -= cost
-				RR.hand.splice(at, 1)
-				const back = /add this moment back to your hand instead/i.test(t) && g.rangers[r].fatigue.length >= 5
-				;(back ? RR.hand : RR.discard).push(id)
-				log(g, `${RR.name} plays ${c.name}${back ? ' (it comes back to their hand)' : ''}.`)
-			}
-			if (/^Response: When a Ranger performs a test, they dodge (\d+) card/i.test(t)) {
-				const n = Number(t.match(/dodge (\d+)/)![1])
-				extras.push({ key: `h${k}:${h}`, label: `Play ${c.name}${k !== r ? ` (${R.name})` : ''}: dodge ${n} (${cost} ${a})`, effort: 0, dodge: n, pay })
-			}
-			if (k === r && /^When you perform a test, discard 2 or more \[progress\] from beings within reach to commit 1 effort for every 2/i.test(t)) {
+			if (R.energy[a] < cost || k !== r) return
+			if (/^When you perform a test, discard 2 or more \[progress\] from beings within reach to commit 1 effort for every 2/i.test(t)) {
 				const beings = zoneCards(g, 'reach', r).filter((x) => typeOf(g, x.uid) === 'Being' && x.progress > 0).map((x) => x.uid)
-				const tot = beings.reduce((s, u) => s + g.inst[u].progress, 0)
-				const n = Math.floor(tot / 2)
-				if (n) extras.push({ key: `h${k}:${h}`, label: `Play ${c.name}: discard ${2 * n} progress from beings within reach for +${n} (${cost} ${a})`, effort: n, dodge: 0, pay: (g) => { pay(g); takeProgress(g, beings, 2 * n) } })
+				const n = Math.floor(beings.reduce((s, u) => s + g.inst[u].progress, 0) / 2)
+				const pay = (g: Game) => {
+					const RR = g.rangers[k]
+					const at = RR.hand.indexOf(id)
+					if (at < 0) return
+					RR.energy[a] -= cost
+					RR.discard.push(...RR.hand.splice(at, 1))
+					log(g, `${RR.name} plays ${c.name}.`)
+					takeProgress(g, beings, 2 * n)
+				}
+				if (n) extras.push({ key: `h${k}:${h}`, cost: { ranger: k, a, n: cost }, label: `Play ${c.name}: discard ${2 * n} progress from beings within reach for +${n} (${cost} ${a})`, effort: n, dodge: 0, pay })
 			}
 		})
 	})
@@ -2023,6 +2769,12 @@ export function testOptions(g: Game, pr: Extract<import('./types').Prompt, { kin
 		const sw = t.match(/When you perform a (\w+) test, use \[?(AWA|FIT|FOC|SPI)\]? instead of \[?(AWA|FIT|FOC|SPI)\]?/i)
 		if (sw && i.owner === r && !i.exhausted && (!/use 1/.test(t) || i.tokens > 0) && sw[1].toLowerCase() === pr.name.toLowerCase() && sw[3] === pr.aspect) swap = { uid: i.uid, to: sw[2] as Aspect }
 	}
+	// Functional Replica: any equipped gear that commits effort, as if you had used it
+	for (const i of zoneCards(g, 'player', r)) {
+		if (i.exhausted || i.tokens < 1 || !P(g, i.uid).abilities.some((a) => a.effect.steps.some((x) => x.k === 'replicate'))) continue
+		const like = zoneCards(g, 'player').find((x) => x.uid !== i.uid && flat(x.id).match(/Exhaust \(use 1 \w+\): When a Ranger performs an? (\w+) test, commit 1 effort/i)?.[1].toLowerCase() === pr.name.toLowerCase())
+		if (like) boosts.push({ uid: i.uid, label: `${nameOf(g, i.uid)} as ${nameOf(g, like.uid)} (+1, use 1 charge)` })
+	}
 	const responses: TestOptions['responses'] = []
 	R.hand.forEach((id, h) => {
 		const c = card(id)
@@ -2048,7 +2800,7 @@ export function tokenEffort(g: Game, r: number, target: number | null): number {
 	return g.rangers.filter((x, k) => k !== r && x.token === target).length
 }
 export function drawChallenge(g: Game): number {
-	if (!g.challenge.length) g.challenge = shuffle(g.challengeDiscard.splice(0), g.rng)
+	if (!g.challenge.length) reshuffleChallenge(g)
 	const c = g.challenge.shift()!
 	g.challengeDiscard.push(c)
 	return c
@@ -2056,6 +2808,7 @@ export function drawChallenge(g: Game): number {
 
 /** The card test a test prompt is for (a path moment's own test or one printed on the card). */
 export function testDef(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test' }>): TestDef | undefined {
+	if (pr.card) return parsedOf(pr.card).tests[pr.test as number]
 	if (pr.src == null || !g.inst[pr.src] || typeof pr.test === 'string') return undefined
 	const p = P(g, pr.src)
 	return pr.mt != null ? p.momentTests?.[pr.mt] : p.tests[pr.test]
@@ -2079,6 +2832,23 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	const minE = othersEnergy > 0 ? 0 : 1
 	if (it.energy < minE || it.energy > R.energy[aspect]) return pr.group ? 'Commit at least 1 energy between you.' : `Commit between 1 and ${R.energy[aspect]} ${aspect} energy.`
 	const jobs0 = g.jobs.length
+	// what's added to the test: one of each group, and enough energy for all of it
+	const groups = new Set<string>()
+	const xs = [...new Set(it.extras ?? [])]
+		.map((k) => opt.extras.find((x) => x.key === k))
+		.filter((x): x is TestExtra => !!x)
+		.filter((x) => !x.group || (!groups.has(x.group) && !!groups.add(x.group)))
+	if (xs.some((x) => x.cost)) {
+		const need: Record<string, number> = { [`${r}${aspect}`]: it.energy }
+		const owe = (k: number, a: Aspect, n: number) => (need[`${k}${a}`] = (need[`${k}${a}`] ?? 0) + n)
+		for (const x of xs) if (x.cost) owe(x.cost.ranger, x.cost.a, x.cost.n)
+		for (const h of new Set(it.responses ?? [])) {
+			const rs = opt.responses.find((x) => x.hand === h && x.kind === 'dodge')
+			if (rs) owe(r, rs.aspect, rs.cost)
+		}
+		for (const [k, x] of g.rangers.entries()) for (const a of ASPECTS) if ((need[`${k}${a}`] ?? 0) > x.energy[a]) return `${x.name} doesn't have enough ${a} energy for all of that.`
+	}
+	g.chal = { asked: [], done: [] }
 	if (it.swap && opt.swap) {
 		const sw = g.inst[opt.swap.uid]
 		sw.exhausted = true
@@ -2103,11 +2873,10 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 		dodge.push(...byPresence.filter((u) => !dodge.includes(u)).slice(0, 1))
 		log(g, `${R.name} exhausts ${nameOf(g, opt.dodgeRole)} to dodge.`)
 	}
-	const xs = [...new Set(it.extras ?? [])].map((k) => opt.extras.find((x) => x.key === k)).filter((x): x is TestOptions['extras'][number] => !!x)
 	let xEffort = 0
 	for (const x of xs) {
 		xEffort += x.effort
-		if (x.dodge) dodge.push(...byPresence.filter((u) => !dodge.includes(u)).slice(0, x.dodge))
+		if (x.dodge) dodge.push(...byPresence.filter((u) => !dodge.includes(u) && (!x.among || x.among.includes(u))).slice(0, x.dodge))
 		log(g, `${R.name}: ${x.label}.`)
 	}
 	for (const m of opt.mods) {
@@ -2135,6 +2904,7 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	const idx = [...new Set([...it.discards, ...used])].sort((a, b) => b - a)
 	const committed: string[] = []
 	const attrs: string[] = []
+	let manifests = 0
 	for (const h of idx) {
 		const id = R.hand[h]
 		if (!id) continue
@@ -2147,12 +2917,13 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 			}
 			icons += n
 			committed.push(card(id).name)
+			if (isManifestation(id)) manifests++
 			if (card(id).type === 'Attribute') attrs.push(id)
 		}
 		R.hand.splice(h, 1)
 		R.discard.push(id)
 	}
-	for (const x of xs) x.pay(g)
+	for (const x of xs) if (!x.after) x.pay(g)
 	let boost = 0
 	for (const u of it.boosts ?? []) {
 		const b = opt.boosts.find((x) => x.uid === u)
@@ -2202,8 +2973,21 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	}
 	const tok = tokenEffort(g, r, pr.target)
 	const base = Math.max(0, it.energy + icons + tok + boost + (it.extra || 0) + xEffort + otherEffort)
-	const ci = drawChallenge(g)
+	let ci = drawChallenge(g)
+	if (xs.some((x) => x.plusOne)) {
+		let n = 0
+		while (CHALLENGE[ci][aspect] !== 1 && n < 40) {
+			ci = drawChallenge(g)
+			n++
+		}
+		log(g, `${n} challenge card${n === 1 ? '' : 's'} discarded to find a +1.`)
+		if (n) sufferFatigue(g, r, n, 'What Should Never Be', true)
+		if (g.ended) return null
+	}
 	const ch = CHALLENGE[ci]
+	const named = xs.find((x) => x.names)
+	const rod = named?.names === ch.symbol ? zoneCards(g, 'player', r).find((i) => named?.group === `u${i.uid}`) : undefined
+	if (rod) addTokens(g, rod.uid, 'tokens', 1)
 	const mod = ch[aspect]
 	const effort = Math.max(0, base + mod)
 	const diff = it.diff ?? pr.diff
@@ -2215,6 +2999,21 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 		`${R.name} commits ${it.energy} energy${icons ? ` + ${icons} icon${icons > 1 ? 's' : ''} (${committed.join(', ')})` : ''}${tok ? ` + ${tok} from Ranger tokens` : ''}${it.extra ? ` + ${it.extra}` : ''}; challenge ${mod >= 0 ? '+' : ''}${mod} ${ch.symbol} → effort ${effort} vs ${diff}: ${success ? 'success' : 'failure'}.`,
 	)
 	const base0 = { ranger: r, effort, target: pr.target }
+	if (!success) for (const x of xs) if (x.hurtOnFail) injure(g, r, 1)
+	if (success)
+		for (const x of xs)
+			if (x.after) {
+				const n0 = g.log.length
+				x.pay(g)
+				if (g.log.length > n0) addJob(g, { title: x.label.split(' if you succeed')[0].replace(/^Play /, ''), eff: effectOf(x.after), src: null, ...base0 })
+			}
+	// Novice Lens
+	if (manifests)
+		for (const i of zoneCards(g, 'player', r))
+			if (/After you perform a test in which you committed 1 or more manifestation, gain 1 \[FOC\]/i.test(flat(i.id))) {
+				R.energy.FOC++
+				log(g, `${nameOf(g, i.uid)}: ${R.name} gains 1 FOC.`)
+			}
 	// Responses played "after you succeed"
 	if (success)
 		for (const rs of responses.filter((x) => x.kind === 'success')) {
@@ -2255,6 +3054,11 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 		}
 	if (success) fire(g, { e: 'success', ranger: r, test: pr.name.toLowerCase(), target: pr.target, effort, src: pr.src, spirit: (pr.target != null && isSpirit(g, pr.target)) || (pr.src != null && isSpirit(g, pr.src)) })
 	if (typeof pr.test === 'string') common(g, pr.test, r, pr.target, effort, success)
+	else if (pr.card) {
+		const t = testDef(g, pr)!
+		const e = success ? t.success : t.fail
+		if (e) addJob(g, { title: card(pr.card).name, eff: e, src: null, ...base0 })
+	}
 	else if (pr.src != null && g.inst[pr.src]) {
 		const t = testDef(g, pr)!
 		const name = `${nameOf(g, pr.src)}: ${t.name}`
@@ -2272,7 +3076,7 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 			.filter((x, k, l): x is Effect => !!x && x.text !== own?.text && l.findIndex((y) => y?.text === x.text) === k)
 		const e = own ?? more.shift()
 		if (!e) continue
-		for (const x of more) addJob(g, { title: `${nameOf(g, u)} ${SYM_LABEL[ch.symbol]} (mycelial)`, eff: x, src: u, chal: true, ...base0 })
+		for (const x of more) addJob(g, { title: `${nameOf(g, u)} ${SYM_LABEL[ch.symbol]} (mycelial)`, eff: x, src: u, chal: true, cid: g.next++, ...base0 })
 		// Response: "Before a <name> would resolve a challenge effect, discard N[progress] from this spirit to exhaust the <name>."
 		const guard = Object.values(g.inst).find((i) => {
 			const m = i.kind === 'ranger' && !i.faceDown ? flat(i.id).match(/Before an? ([\w' ]+?) would resolve a challenge effect, discard (\d+)\[progress\] from this spirit to exhaust/i) : null
@@ -2289,7 +3093,7 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 			})
 			continue
 		}
-		addJob(g, { title: `${nameOf(g, u)} ${SYM_LABEL[ch.symbol]}`, eff: e, src: u, chal: true, ...base0 })
+		addJob(g, { title: `${nameOf(g, u)} ${SYM_LABEL[ch.symbol]}`, eff: e, src: u, chal: true, cid: g.next++, ...base0 })
 	}
 	addJob(g, SYS('finishTest', r, { challenge: ci, noTurn: pr.mt != null }))
 	// A path moment's test resolves right away, before the rest of the moment.
@@ -2348,12 +3152,36 @@ function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n
 		}
 	}
 	if (what === 'harm' && /You can add a maximum of 1\[harm\] per test/i.test(lt)) n = Math.min(n, 1)
+	// Trail Markers
+	if (what === 'progress' && attachments(g, uid).some((a) => /When 1 or more \[progress\] is added to the attached trail, increase the number of \[progress\] added by 1/i.test(flat(a.id)))) n += 1
 	i[what] += n
 	if (what === 'progress') g.progressTo = uid
+	if (what === 'harm' && i.kind === 'path') harmed(g, uid)
 	const label = what === 'tokens' ? (card(i.id).tokens?.name ?? 'token').toLowerCase() : what
 	log(g, `${n} ${label} added to ${nameOf(g, uid)}.`)
 }
 
+/** A path card got harm: Loose-Leaf Tea Kit and Static Sifter (flora), Puffercrawler Spores (from the attached gear). */
+function harmed(g: Game, uid: number) {
+	const i = g.inst[uid]
+	const job = g.jobs[0]
+	const from = job?.src != null ? g.inst[job.src] : null
+	// only harm a Ranger adds
+	if (job && (job.chal || (from && from.kind !== 'ranger'))) return
+	const who = job?.ranger ?? g.acting ?? g.lead
+	if (traitsOf(g, uid).includes('flora'))
+		for (const x of zoneCards(g, 'player', who))
+			if (/After you add 1 or more \[harm\] to a flora, you may add 1 \w+ to this gear/i.test(flat(x.id))) {
+				x.tokens++
+				log(g, `1 ${(card(x.id).tokens?.name ?? 'token').toLowerCase().replace(/s$/, '')} added to ${nameOf(g, x.uid)}.`)
+			}
+	const spores = from && typeOf(g, uid) === 'Being' ? attachments(g, from.uid).find((a) => /When you add \[harm\] to a being with the attached gear, exhaust that being and attach this card to it/i.test(flat(a.id))) : undefined
+	if (!spores) return
+	i.exhausted = true
+	spores.attachedTo = uid
+	spores.owner = i.owner
+	log(g, `${nameOf(g, spores.uid)}: ${nameOf(g, uid)} is exhausted and becomes flora.`)
+}
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '')
 
 // ---------------------------------------------------------------- moving cards
@@ -2415,6 +3243,11 @@ function checkClears(g: Game) {
 			discardCard(g, i.uid)
 			continue
 		}
+		// Ar Tel's Vaulting Rod
+		if (i.tokens <= 0 && i.zone === 'player' && /When there are no \w+ on this gear, discard it/i.test(flat(i.id)) && !g.jobs.some((j) => j.src === i.uid)) {
+			discardCard(g, i.uid)
+			continue
+		}
 		if (!g.inst[i.uid] || i.faceDown || i.clearing || i.kind === 'location' || i.kind === 'mission' || i.kind === 'weather' || i.kind === 'role') continue
 		const how = clearsBy(g, i)
 		if (!how) continue
@@ -2455,6 +3288,7 @@ function clearDone(g: Game, uid: number) {
 	// a Clear effect may have flipped it, moved its tokens or returned it to the collection
 	if (!clearsBy(g, i)) return
 	const r = g.acting ?? g.lead
+	g.cleared = i.progress
 	fire(g, { e: 'clear', ranger: r, uid, how, host: i.attachedTo, words: [], presence: presence(g, uid) })
 	removeInst(g, uid, 'discard')
 }
@@ -2464,12 +3298,15 @@ export function costOf(id: string): number | 'X' {
 	return c.cost === 'X' ? 'X' : typeof c.cost === 'number' ? c.cost : 0
 }
 export function equipUsed(g: Game, r: number) {
+	// Pocketed Belt Pouch: "Reduce the equip value of your gear by 1 (to a minimum of 1)."
+	const pouch = zoneCards(g, 'player', r).filter((i) => /Reduce the equip value of your gear by 1/i.test(flat(i.id))).length
 	return zoneCards(g, 'player', r).reduce((s, i) => {
 		const less = attachments(g, i.uid).reduce((n, a) => n + Number(flat(a.id).match(/Reduce the equip value of the attached gear by (\d+)/i)?.[1] ?? 0), 0)
-		return s + Math.max(0, (card(i.id).equip ?? 0) - less)
+		const e = Math.max(0, (card(i.id).equip ?? 0) - less)
+		return s + Math.max(Math.min(1, e), e - pouch)
 	}, 0)
 }
-export const isResponse = (id: string) => /^\s*(<b>)?Response:/i.test(card(id).text || '')
+export const isResponse = (id: string) => /^\s*Res?ponse:/i.test(flat(id).replace(/^Manifestation\. ?/, ''))
 
 function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 	const r = it.ranger
@@ -2485,7 +3322,11 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 		conduit = zoneCards(g, 'player', r).find((i) => /\bConduit\b/.test(card(i.id).text?.split('\n')[0] ?? '') && i.tokens > 0)
 		if (!conduit) return 'A manifestation needs a token on one of your equipped conduits.'
 	}
-	let cost = costOf(id) === 'X' ? (it.x ?? 0) : (costOf(id) as number)
+	if (AT_ITS_MOMENT.has(id)) return `${c.name} is a Response: the game offers it when its moment comes.`
+	if (id === RECALL && !recallable(g, r, false).length) return `${c.name}: no moment in your discard can be played right now.`
+	const own = c.type === 'Moment' ? parsedOf(id).tests[0] : undefined
+	if (own && R.energy[own.aspect] - (own.aspect === c.aspect ? Number(costOf(id)) || 0 : 0) < 1) return `${c.name} needs at least 1 ${own.aspect} energy for its test.`
+	let cost = id === RECALL ? 0 : costOf(id) === 'X' ? (it.x ?? 0) : (costOf(id) as number)
 	const aspect = c.aspect ?? 'AWA'
 	// Ironwool Cap: "Exhaust (use 1 insight): Before you play a moment, reduce its cost by 1 (to a minimum of 1)." Used when you need it.
 	const cap = c.type === 'Moment' && cost > 1 && R.energy[aspect] < cost ? zoneCards(g, 'player', r).find((i) => !i.exhausted && i.tokens > 0 && /Before you play a moment, reduce its cost by 1/i.test(flat(i.id))) : undefined
@@ -2513,19 +3354,12 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 	log(g, `${R.name} plays ${c.name}${cost ? ` (${cost} ${aspect})` : ''}.`)
 	if (c.type === 'Moment') {
 		R.discard.push(id)
-		for (const i of zoneCards(g, 'player', r))
-			if (/After you play a moment, soothe 1 fatigue/i.test(flat(i.id))) addJob(g, { title: nameOf(g, i.uid), eff: effectOf('Soothe 1 fatigue.'), src: i.uid, ranger: r })
-		const p = parsedOf(id)
-		const effs: Effect[] = p.choice
-			? [p.choice]
-			: [...p.abilities.filter((a) => a.kind !== 'other').map((a) => a.effect), ...p.other.filter((l) => !/^(Manifestation|Choose one)\b/i.test(l)).map((l) => effectOf(l.replace(/^Response:\s*When [^,]+,\s*/i, '')))]
-		for (const e of effs) addJob(g, { title: c.name, eff: e, src: null, ranger: r })
-		for (const t of p.tests) addJob(g, { title: c.name, eff: { text: t.raw, pre: [], steps: [{ k: 'manual', text: `Perform ${t.name} (${t.aspect} + ${t.approach}): ${t.success.text}` }], auto: false }, src: null, ranger: r })
+		resolveMoment(g, r, id, it.target ?? null)
 	} else if (c.type === 'Gear') {
 		if (/\bUnique\b/.test(first)) for (const o of zoneCards(g, 'player', r)) if (o.id === id) removeInst(g, o.uid, 'discard')
 		const uid = addInst(g, id, 'player', r, 'ranger')
 		g.inst[uid].deckOf = r
-		if (equipUsed(g, r) > 5) g.queue.unshift({ kind: 'equip', ranger: r })
+		gearPlayed(g, r, uid)
 	} else if (c.type === 'Attachment') {
 		let host = it.target ?? null
 		if (seek) {
@@ -2543,24 +3377,41 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 			R.discard.push(id)
 			log(g, `${c.name} finds nothing to attach to.`)
 		} else {
-			const uid = addInst(g, id, 'attached', null, 'ranger')
-			g.inst[uid].deckOf = r
-			g.inst[uid].attachedTo = host
-			g.inst[uid].owner = g.inst[host]?.owner ?? null
-			log(g, `${c.name} is attached to ${nameOf(g, host)}.`)
-			const wp = flat(id).match(/When you play this attachment, (.+?\.)/i)
-			if (wp) addJob(g, { title: c.name, eff: effectOf(wp[1]), src: uid, ranger: r })
+			attachRangerCard(g, r, id, host)
 		}
 	} else if (c.type === 'Being' || c.type === 'Feature') {
 		if (/\bUnique\b/.test(first)) for (const o of Object.values(g.inst)) if (o.id === id && o.deckOf === r) removeInst(g, o.uid, 'discard')
 		const uid = addInst(g, id, 'reach', r, 'ranger')
 		g.inst[uid].deckOf = r
 	} else R.discard.push(id)
-	if (c.type === 'Moment' || c.type === 'Attachment') fire(g, { e: 'play', ranger: r, type: c.type.toLowerCase(), target: it.target ?? null })
+	if (c.type === 'Attachment') fire(g, { e: 'play', ranger: r, type: c.type.toLowerCase(), target: it.target ?? null })
 	if (!response) addJob(g, SYS('endTurn', r))
 	return null
 }
 
+/** Reverb Locket: playing the attached moment takes a turn, and you pay for it. */
+function playFromLocket(g: Game, it: Extract<Intent, { t: 'ability' }>, i: Inst): string | null {
+	const m = attachments(g, i.uid).find((a) => card(a.id).type === 'Moment')
+	if (!m) return `${nameOf(g, i.uid)} has no moment attached.`
+	const c = card(m.id)
+	const R = g.rangers[it.ranger]
+	const a = c.aspect ?? 'AWA'
+	if (isResponse(m.id)) return `${c.name} is a Response: the game offers it when its moment comes.`
+	if (typeof c.cost !== 'number') return `${c.name} can't be played this way: its cost is X.`
+	if (R.energy[a] < c.cost) return `${c.name} costs ${c.cost} ${a} energy.`
+	if (conduitFor(g, it.ranger, m.id) === null) return 'A manifestation needs a token on one of your equipped conduits.'
+	const err = beginTurn(g, it.ranger, it.useRole)
+	if (err) return err
+	R.energy[a] -= c.cost
+	i.exhausted = true
+	i.tokens--
+	usedToken(g, i.uid, it.ranger)
+	log(g, `${R.name} plays ${c.name} from ${nameOf(g, i.uid)}${c.cost ? ` (${c.cost} ${a})` : ''}.`)
+	spendConduit(g, it.ranger, m.id)
+	resolveMoment(g, it.ranger, m.id)
+	addJob(g, SYS('endTurn', it.ranger))
+	return null
+}
 function ability(g: Game, it: Extract<Intent, { t: 'ability' }>): string | null {
 	const i = g.inst[it.uid]
 	if (!i) return 'That card is gone.'
@@ -2570,8 +3421,11 @@ function ability(g: Game, it: Extract<Intent, { t: 'ability' }>): string | null 
 	if (ab.kind === 'exhaust') {
 		if (i.exhausted) return `${nameOf(g, it.uid)} is already exhausted.`
 		if (ab.use && i.tokens < ab.use) return `${nameOf(g, it.uid)} has no tokens left.`
+		// "use X": the effect asks how many
+		const x = ab.effect.steps.some((s) => s.k === 'spendX' || (s.k === 'chooseSome' && s.f.presenceWithinTokens))
+		if (ab.effect.steps.some((s) => s.k === 'playAttached')) return playFromLocket(g, it, i)
 		i.exhausted = true
-		if (ab.use) {
+		if (ab.use && !x) {
 			i.tokens -= ab.use
 			usedToken(g, it.uid, it.ranger)
 		}

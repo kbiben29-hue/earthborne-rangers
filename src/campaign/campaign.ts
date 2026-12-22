@@ -208,6 +208,11 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		if (cr && !cr.deck.includes(LINGERING_INJURY)) cr.deck.push(LINGERING_INJURY)
 	}
 	// Lingering Injury removed during the day ("return this card to your collection")
+	for (const { ranger, id } of g.gone ?? []) {
+		const d = n.rangers[ranger]?.deck
+		const k = d?.indexOf(id) ?? -1
+		if (k >= 0) d.splice(k, 1)
+	}
 	n.history.push({ day: n.day, summary: `${g.ended?.reason ?? 'Day ended.'} (${card(n.location).name})` })
 	n.day += 1
 	// the next day's weather comes from the campaign tracker

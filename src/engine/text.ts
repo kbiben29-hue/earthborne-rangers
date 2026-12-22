@@ -96,7 +96,8 @@ const KW = /^(Ambush|Obstacle|Friendly|Persistent|Unique|Fatiguing|Disconnected|
 export function parse(text: string | undefined): Parsed {
 	const out: Parsed = { keywords: [], tests: [], challenge: {}, clear: [], arrival: [], abilities: [], other: [] }
 	if (!text) return out
-	let lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
+	// Pocketed Belt Pouch prints its token cost without brackets
+	let lines = text.replace(/\] <b>use (\d+) (\w+): (\w+)<\/b>/, ']</b> (use $1 $2): <b>$3</b>').split('\n').map((l) => l.trim()).filter(Boolean)
 	// "Choose one:" followed by options, one per line
 	const co = lines.findIndex((l) => /^(<b>)?choose one:?(<\/b>)?$/i.test(l.trim()))
 	if (co >= 0 && lines.length >= co + 3) {

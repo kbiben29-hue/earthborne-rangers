@@ -36,6 +36,12 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   not understood becomes a `manual` step.
 - `src/engine/scripts.ts` — `REWRITE`: plain-sentence rewrites of card parts the reader can't handle
   (same meaning), keyed `id+side:part`; `BY_CHALLENGE` arrivals. Coverage check: count `manual` steps.
+- `src/engine/rangercards.ts` — `CORE_BUILT`: core box Ranger cards as steps (same keys as `REWRITE`). Cards that act during something else
+  live in engine.ts: `testExtras()` (commit panel; extras have `group`, `among`, `cost`), `guardChallenge()` / `guardHarm()` (cancelling),
+  `offerRelief()` (cloaks, Thoroughly Prepared), `momentSources()` / `payFor()` (Response moments from hand, with Perfect Recall or from a
+  Reverb Locket), `g.calm` (presence 0 for some turns). `askOnce()` / `askNumber()` ask in the middle of a step.
+- dsl.ts `overreach()`: a card phrase that swallowed the rest of the sentence is refused, so the text is split differently or shown to do by hand;
+  never let a garbage filter through (it silently does nothing).
 - `src/engine/triggers.ts` — Ranger-card abilities that happen at a moment: `readTiming("After you succeed at a
   Traverse test")` → `On`; the engine `fire()`s events (success, fatigue, clear, exhaustRole, travel, arrive,
   rest, play, enters, conduit) and offers matching gear / attachment / role / Response-moment abilities;
@@ -93,10 +99,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Next steps
 
-1. Ranger cards still partly by hand: Reverb Locket, Perfect Recall, Functional Replica, Paratrepsis
-   Whistle, Calming Presence's cancel, Root Snare, Harmonize, Sky Whip (moment tests), Local Fare,
-   Nature's Abundance, Afforded by Nature, Moment of Desperation; path cards: Whispering Fields, Mount
-   Nim, Elders' deck swaps, Dace, Evergreen Hall / Hearty Brew, Spire deck, Biscuit Basket.
+1. Core box Ranger cards and rewards: done (`rangercards.ts`), except Hidden Trail, Throng of Life and Probability Compass (chosen
+   after the challenge card is revealed) and the Dolewood Canoe's presence changes. Path cards still by hand: Whispering Fields,
+   Mount Nim, Elders' deck swaps, Dace, Evergreen Hall / Hearty Brew, Hy Pimpot's stew, Heart of the Swamp, Biscuit Basket.
    Stewards of the Valley by hand: The Best Teacher, Alloy Recycler, Essays' "it does not move", Zoological
    Recorder / Compendium, A Deeper Connection's harm prevention, A Circuitous Route, Show No Fear, All is
    Clay, Spirit of the Verdessa, Atrox / Irix / Lutrinal Spirits, Carbonforged Drum, The Better Part of

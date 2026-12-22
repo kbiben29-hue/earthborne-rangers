@@ -18,6 +18,24 @@ export interface Filter {
 	mine?: boolean
 	/** Has at least n of its own tokens (power, charges…). */
 	hasTok?: number
+	/** Within reach of the Ranger whose effect it is. */
+	myReach?: boolean
+	/** Has this keyword ("obstacle"). */
+	kw?: string
+	/** Has any progress. */
+	hasProg?: boolean
+	/** 1 more harm stays within its harm threshold. */
+	harmRoom?: boolean
+	/** Weapons can't affect friendly cards. */
+	notFriendly?: boolean
+	/** Presence no more than this card's tokens / the test's effort. */
+	presenceWithinTokens?: boolean
+	presenceWithinEffort?: boolean
+	minPresence?: number
+	/** Presence printed on the card (searches). */
+	printed?: number
+	/** In the same area as the card whose effect it is. */
+	sameArea?: boolean
 	/** Presence at most n ("beings with 2 or fewer presence"). */
 	maxPresence?: number
 }
@@ -50,6 +68,15 @@ export type Amount =
 	| { count: Filter; mult: number }
 	/** n, plus `bonus` if a tale is attached to that Ranger's role. */
 	| { n: number; tale: number }
+	/** Energy of that aspect in the Ranger's pool. */
+	| { energyOf: Aspect }
+	| { progressOn: 'that' }
+	/** Harm on it beyond its harm threshold. */
+	| { harmOver: 'that' }
+	/** Progress that was on the card just cleared. */
+	| { cleared: true }
+	/** As many as there are, up to n. */
+	| { upTo: number }
 	/** Total presence of the matching cards. */
 	| { sumPresence: Filter }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
@@ -82,7 +109,7 @@ export type Step =
 	| { k: 'challengeAgain'; sun: StepWhen[]; mountain: StepWhen[]; crest: StepWhen[] }
 	/** The path moment stays (placed in the surroundings / attached) instead of being discarded. */
 	| { k: 'keepMoment'; to: 'surroundings' }
-	| { k: 'energy'; n: number; aspect?: Aspect; gain: boolean; /** n = the test's effort */ byEffort?: boolean }
+	| { k: 'energy'; n: number; aspect?: Aspect; gain: boolean; /** n = the test's effort */ byEffort?: boolean; /** the aspect chosen when this gear was played */ chosen?: boolean }
 	/** Legacy of the Ancestors: every area is illuminated until the end of the test. */
 	| { k: 'litTest' }
 	/** This card gains illumination until the end of the turn. */
@@ -108,14 +135,14 @@ export type Step =
 	/** Pay for an ability: exhaust the card and/or use its tokens (the rest stops if it can't). */
 	| { k: 'payCard'; uid: number; exhaust: boolean; use: number }
 	/** Pay for a Response moment from hand and discard it. */
-	| { k: 'payMoment'; id: string; ranger?: number }
+	| { k: 'payMoment'; id: string; ranger?: number; /** played with Perfect Recall / from a Reverb Locket */ via?: 'recall' | number }
 	/** Fatigue / injury that can no longer be prevented. */
 	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string }
 	| { k: 'note'; text: string }
 	| { k: 'record'; what: string; n: number }
 	/** Move a card from your discard (matching words) to the top of your fatigue stack / your hand. */
 	| { k: 'discardTo'; f: Filter; to: 'fatigue' | 'hand'; pick?: boolean }
-	| { k: 'fatigueToDeck'; n: number }
+	| { k: 'fatigueToDeck'; n: number; byEffort?: boolean }
 	/** Place a card from your hand on top of your fatigue stack (optional), then `back` returns from discard to hand. */
 	| { k: 'handToFatigue'; back?: string; to?: 'discard'; f?: Filter; random?: boolean }
 	/** Run the steps once for each Ranger (that Ranger is "you"). */
@@ -142,6 +169,42 @@ export type Step =
 	| { k: 'sideToPath'; deck: string }
 	| { k: 'shuffleSide'; deck: string; to: Ref }
 	| { k: 'playFound'; discount: number; skipLast?: number }
+	// ---- Ranger cards (rangercards.ts)
+	/** Choose a number up to max; later steps use it as "same". */
+	| { k: 'number'; max: Amount; min?: number; all?: boolean; text: string }
+	/** Choose up to that many cards: they become "that". */
+	| { k: 'chooseSome'; f: Filter; amt: Amount; min?: number }
+	/** "Exhaust (use X …)": choose X and use that many of this card's tokens. */
+	| { k: 'spendX' }
+	/** Hand out the amount just counted, as progress on cards or fatigue soothed. */
+	| { k: 'divide'; what: 'progress' | 'soothe'; f?: Filter }
+	/** Move progress between features and the location, as often as you like. */
+	| { k: 'redistribute' }
+	| { k: 'spreadOne' }
+	/** Choose a Ranger, who carries out the steps. */
+	| { k: 'asRanger'; steps: StepWhen[] }
+	| { k: 'exhaustAll'; f: Filter }
+	/** Discard the facedown cards attached to this card. */
+	| { k: 'dropFacedown' }
+	/** Search a pile and pick the card yourself. */
+	| { k: 'fromPile'; pile: 'discards' | 'deck' | 'path' | 'path+discard'; f: Filter; to: 'hand' | 'fatigue' | 'play' | 'topOrBottom'; n: number; optional?: boolean }
+	/** Perfect Recall, Reverb Locket. */
+	| { k: 'replay' }
+	| { k: 'playAttached' }
+	| { k: 'attachMoment' }
+	/** Functional Replica, The Mother of Invention, Infusion Canteen. */
+	| { k: 'replicate' }
+	| { k: 'invent' }
+	| { k: 'pickAspect' }
+	/** Presence 0 for this many turns. */
+	| { k: 'calm'; to: Ref; turns: number }
+	/** Perform the test printed on a moment. */
+	| { k: 'cardTest'; id: string; i: number }
+	/** Resolve one / each challenge effect on that card, even if it's exhausted. */
+	| { k: 'resolveOne' }
+	| { k: 'resolveAll' }
+	/** This card goes back to the collection for good. */
+	| { k: 'leaveDeck' }
 
 /** A step with an optional condition ("If X, Y" in the middle of an effect). */
 export type StepWhen = Step & { when?: Cond }
@@ -184,6 +247,8 @@ export type Cond =
 	| { c: 'thatIs'; f: Filter }
 	| { c: 'selfHas'; f: Filter }
 	| { c: 'attachedTo'; name: string }
+	/** At least 1 of this energy. */
+	| { c: 'energy'; aspect: Aspect }
 	/** Less of this energy than this card's presence. */
 	| { c: 'energyLess'; aspect: Aspect }
 	/** More Ranger tokens on this card than power. */
@@ -261,8 +326,22 @@ function amountOf(s: string): Amount | null {
 	return null
 }
 
+/** A phrase that swallowed more of the sentence than a card description ("flora to add 3[progress] to a trail"): not a card. */
+const overreach = (s: string) =>
+	/[[\]\d⏩.]|\b(?:to|from|for|equal|with|then|that|in)\b|\bof them\b|\battached (?:to|\w+$)|(?:\band|\bor|^)\s+(?:add|attach|discard|exhaust|move|suffer|soothe|gain|draw|read|flip|place|put|record|remove)\b/i.test(s)
 /** Who/what a phrase points at. */
 function refOf(p: string): Ref | null {
+	const near = p.match(/^((?:an?|another|each) .+?) in the same area(?: as this \w+)?$/i)
+	if (near) {
+		const n = refOf(near[1])
+		if (n && 'f' in n) n.f.sameArea = true
+		return n
+	}
+	const ref = refOf0(p)
+	const f = ref && 'f' in ref ? ref.f : null
+	return f?.words?.some((w) => overreach(w)) || (f && overreach(p.replace(/ with the (?:highest|lowest|higher|lower) presence$/i, '').replace(/^each \w+ attached to this \w+$/i, '').replace(/ (?:of your choice|in play|in this area|within reach|along the way)$/i, ''))) ? null : ref
+}
+function refOf0(p: string): Ref | null {
 	const s = p.toLowerCase().trim().replace(/[.,]$/, '').replace(/^any one /, 'a ')
 	if (/^the path card with the highest presence$/.test(s)) return { r: 'highest', f: { path: true, notSelf: true } }
 	if (/^(this|this \w+|this card|itself)$/.test(s)) return { r: 'self' }
@@ -319,7 +398,12 @@ function refOf(p: string): Ref | null {
 
 /** One instruction → steps (null when not understood). */
 export function sentence(raw: string): Step[] | null {
-	let s = raw.trim().replace(/^then,?\s*/i, '').replace(/^you may\s+/i, '').replace(/\.$/, '').trim()
+	const st = sentence0(raw)
+	return st?.some((x) => (x.k === 'searchPath' || x.k === 'searchSet') && x.f.words?.some((w) => overreach(w))) ? null : st
+}
+function sentence0(raw: string): Step[] | null {
+	const may = /^(?:then,?\s*)?you may\s/i.test(raw.trim())
+	let s = raw.trim().replace(/^then,?\s*/i, '').replace(/^you may\s+/i, '').replace(/[.,]$/, '').trim()
 	if (!s) return []
 	if (/^(x is|do not resolve|\(this alteration)/i.test(s)) return []
 	let m: RegExpMatchArray | null
@@ -331,10 +415,12 @@ export function sentence(raw: string): Step[] | null {
 	if (/^shuffle the path discard (?:and place it )?(?:onto|on) (?:the )?top of the path deck$/i.test(s)) return [{ k: 'discardToTop' }]
 	if ((m = s.match(/^shuffle this (?:card|moment) into the top (\d+) cards of the path deck(?: instead)?$/i))) return [{ k: 'momentIntoTop', n: Number(m[1]) }]
 	if ((m = s.match(/^soothe fatigue equal to the total presence of all (\w+?)s? in play$/i))) return [{ k: 'soothe', amt: { sumPresence: { words: [m[1].toLowerCase()] } } }]
+	if ((m = s.match(/^search the path deck for the next card with a presence of (\d+) and discard it$/i))) return [{ k: 'searchPath', f: { printed: Number(m[1]) }, then: 'discard' }]
 	if ((m = s.match(/^search the path deck(?: and discard)? for the next (.+?) and discard (?:it|them)$/i))) return [{ k: 'searchPath', f: { words: words(m[1]) }, then: 'discard', alsoDiscard: false }]
 	if ((m = s.match(/^put a random (.+?) from the ([\w' ]+?) set into play$/i))) return [{ k: 'searchSet', set: m[2], f: { words: words(m[1]) }, then: 'play', n: 1, random: true }]
 	if ((m = s.match(/^scout (\d+) path cards? for every (\d+) effort$/i))) return [{ k: 'scoutPath', amt: { effort: true, per: Number(m[2]), mult: Number(m[1]) } }]
 	if (/^(?:do nothing|nothing happens)$/i.test(s)) return [{ k: 'note', text: 'Nothing happens.' }]
+	if (/^discard each facedown card attached to this \w+$/i.test(s)) return [{ k: 'dropFacedown' }]
 	if (/^shuffle the path discard into the path deck$/i.test(s)) return [{ k: 'reshufflePath' }]
 	if ((m = s.match(new RegExp(`^discard (all|${N}) tokens? from the weather$`, 'i')))) return [{ k: 'remTok', what: 'tokens', amt: m[1].toLowerCase() === 'all' ? { all: true } : { n: num(m[1]) }, to: { r: 'weather' } }]
 	if (/^discard (?:one of your equipped gear|an? (?:equipped )?gear (?:from|in) your play area)$/i.test(s)) return [{ k: 'discard', to: { r: 'choose', f: { words: ['gear'], mine: true } } }]
@@ -469,6 +555,17 @@ export function sentence(raw: string): Step[] | null {
 			{ k: 'addTok', what: 'harm', amt: { n: num(m[1]) }, to: { r: 'that' } },
 		]
 	s = s.replace(/\[(harm|progress)\] on this /i, '[$1] to this ')
+	// "Add 1[harm] to a flora to add 3[progress] to a trail": pay, then the effect
+	if ((m = s.match(/^(.+?) to (add|soothe|exhaust|move|draw|scout|heal|gain|ready|discard|search|suffer|return|attach|commit|dodge|spiritspeak) ?(.*)$/i)) && /^(add|discard|spend|suffer|exhaust|remove|use|return)\b/i.test(m[1])) {
+		const a = sentence(m[1])
+		const b = sentence(`${m[2]} ${m[3]}`.trim())
+		if (a?.length && b?.length) {
+			// what's paid for doesn't happen when the tokens aren't there
+			const cost = a.length === 1 && a[0].k === 'remTok' && 'n' in a[0].amt ? a[0].amt.n : 0
+			const steps: StepWhen[] = cost ? [...a, { ...b[0], when: { c: 'lastAmt', min: cost } } as StepWhen, ...b.slice(1)] : [...a, ...b]
+			return may ? [{ k: 'either', a: steps, b: [], la: cap(s), lb: 'No thanks' }] : (steps as Step[])
+		}
+	}
 	// add / remove progress & harm
 	if ((m = s.match(/^add (.+?) to (both )?(this|it|them|that \w+|the location|this location|a [\w ]+|an [\w ]+|each [\w ]+|the active \w+ with the \w+ presence|[A-Z][\w ]+)(?: (?:equal to|for every).*)?$/i)) && /\[(progress|harm)\]/.test(m[1] + s)) {
 		const what = /\[harm\]/.test(m[1]) ? 'harm' : 'progress'
@@ -533,6 +630,15 @@ export function sentence(raw: string): Step[] | null {
 		const to = /attached/.test(m[2]) ? ({ r: 'host' } as Ref) : ({ r: 'choose', f: { words: words(m[2].replace(/ card$/, '')) } } as Ref)
 		return [{ k: 'addTok', what: 'tokens', amt: { n: num(m[1]) }, to }]
 	}
+	// "discard 1 power from it / from an attached organ / from each card in play", "discard 1 token from an insect in play"
+	if ((m = s.match(new RegExp(`^(?:discard|remove) ${N} (?!\\[)(?:unique )?([a-z]+) from (it|them|the attached [\\w ]+|(?:an?|another|each) [\\w ]+?|an equipped \\w+|an? \\w+ you have equipped)( for every (\\d+) effort)?$`, 'i'))) && !/^(cards?|energy)$/i.test(m[2])) {
+		const own = m[3].match(/^an? (?:equipped (\w+)|(\w+) you have equipped)$/i)
+		const to: Ref | null = own ? { r: 'choose', f: { words: [(own[1] ?? own[2]).toLowerCase()], mine: true, hasTok: 1 } } : /^the attached/i.test(m[3]) ? { r: 'host' } : refOf(m[3])
+		if (to?.r === 'choose') to.f.hasTok = 1
+		if (to) return [{ k: 'remTok', what: 'tokens', amt: m[4] ? { effort: true, per: Number(m[5]), mult: num(m[1]) } : { n: num(m[1]) }, to }]
+	}
+	if ((m = s.match(new RegExp(`^discard ${N} ([a-z]+) for every (\\d+) effort$`, 'i'))) && !/^(cards?|energy)$/i.test(m[2])) return [{ k: 'remTok', what: 'tokens', amt: { effort: true, per: Number(m[3]), mult: num(m[1]) }, to: { r: 'self' } }]
+	if ((m = s.match(new RegExp(`^exhaust an? (\\w+) for every (\\d+) effort$`, 'i')))) return [{ k: 'chooseSome', f: { words: [m[1].toLowerCase()], ready: true }, amt: { effort: true, per: Number(m[2]), mult: 1 } }, { k: 'exhaust', to: { r: 'that' } }]
 	// flip when tokens run out / pile up
 	if (/^if there (?:are|is) no \w+(?: tokens?)?(?: remaining)?(?: on this card)?,? flip (?:this card|it)$/i.test(s)) return [{ k: 'flipIf', max: 0 }]
 	if ((m = s.match(/^if there (?:are|is) (\d+) or more \w+(?: tokens?)?(?: on this card)?,? flip (?:this card|it)$/i))) return [{ k: 'flipIf', min: Number(m[1]) }]
@@ -610,12 +716,6 @@ export function sentence(raw: string): Step[] | null {
 		const to = refOf(m[3])
 		if (from && to) return [{ k: 'moveTok', what: m[1].toLowerCase() as 'progress', from, to }]
 	}
-	// "Add 1[harm] to a flora to add 3[progress] to a trail": pay, then the effect
-	if ((m = s.match(/^(.+?) to (add|soothe|exhaust|move|draw|scout|heal|gain|ready|discard|search|suffer|return|attach|commit|dodge|spiritspeak) ?(.*)$/i)) && /^(add|discard|spend|suffer|exhaust|remove|use|return)\b/i.test(m[1])) {
-		const a = sentence(m[1])
-		const b = sentence(`${m[2]} ${m[3]}`.trim())
-		if (a?.length && b?.length) return [...a, ...b]
-	}
 	if ((m = s.match(new RegExp(`^that ranger (soothes|suffers|draws) ${N} (fatigue|injur(?:y|ies)|ranger cards?)$`, 'i'))))
 		return [{ k: m[1].toLowerCase() === 'soothes' ? 'soothe' : m[1].toLowerCase() === 'draws' ? 'drawRanger' : /fatigue/i.test(m[3]) ? 'fatigue' : 'injury', amt: { n: num(m[2]) }, who: 'choose' }]
 	if ((m = s.match(/^draw (\d+) challenge card and do the following based on the challenge icon on that card:?$/i))) return [{ k: 'manual', text: '' }]
@@ -635,6 +735,10 @@ export function sentence(raw: string): Step[] | null {
 // ------------------------------------------------------------------ conditions
 
 export function condition(raw: string): Cond | null {
+	const c = condition0(raw)
+	return c && c.c === 'exists' && c.f.words?.some((w) => overreach(w)) ? null : c
+}
+function condition0(raw: string): Cond | null {
 	const s = raw
 		.trim()
 		.replace(/^if\s+/i, '')
@@ -663,6 +767,8 @@ export function condition(raw: string): Cond | null {
 	if ((m = s.match(/^you have an equipped (\w+)$/i))) return { c: 'exists', f: { words: words(m[1]), mine: true }, bind: false }
 	if ((m = s.match(/^you have less \[?(AWA|FIT|FOC|SPI)\]? energy than this \w+'s presence$/i))) return { c: 'energyLess', aspect: m[1].toUpperCase() as Aspect }
 	if (/^this \w+ has more \[ranger\] than power$/i.test(s)) return { c: 'crowded' }
+	if (/^there is an odd number of \[(progress|harm)\] on this \w+$/i.test(s)) return { c: 'selfTok', what: /harm/i.test(s) ? 'harm' : 'progress', odd: true }
+	if ((m = s.match(/^there is an active card with (\d+) or more presence$/i))) return { c: 'exists', f: { active: true, path: true, notSelf: true, minPresence: Number(m[1]) }, bind: true }
 	if (/^you cannot$/i.test(s)) return { c: 'lastAmt', max: 0 }
 	if ((m = s.match(/^at least (\d+)\[(?:progress|harm)\] was discarded$/i))) return { c: 'lastAmt', min: Number(m[1]) }
 	// "a and b"
@@ -721,7 +827,6 @@ export function condition(raw: string): Cond | null {
 	if ((m = s.match(/^(?:this|it|this \w+) is (not )?(within reach|along the way)$/i))) return { c: 'selfZone', zone: /reach/.test(m[2]) ? 'reach' : 'along', negate: !!m[1] }
 	if ((m = s.match(/^(?:this \w+|it) has (\d+) or more \[(harm|progress)\]$/i)) || (m = s.match(/^there (?:is|are) (\d+) or more \[(harm|progress)\] on this \w+$/i)))
 		return { c: 'selfTok', what: m[2] as 'harm', min: Number(m[1]) }
-	if ((m = s.match(/^there is an odd number of \[(progress|harm)\] on this \w+$/i))) return { c: 'selfTok', what: m[1] as 'harm', odd: true }
 	if ((m = s.match(/^there (?:is|are) (\d+) or more (?!\[)(\w+)(?: tokens?)? on this \w+$/i))) return { c: 'selfTok', what: 'tokens', min: Number(m[1]) }
 	if ((m = s.match(/^there (?:is|are) no (?!\[)(\w+)(?: tokens?)?(?: remaining)? on this \w+$/i))) return { c: 'selfTok', what: 'tokens', max: 0 }
 	if ((m = s.match(/^there (?:is|are) (\d+) or more (?!\[)(\w+)(?: tokens?)? on (?:the|this) location$/i))) return { c: 'locTok', min: Number(m[1]) }

@@ -318,13 +318,13 @@ export function Board({
 		const resp = isResponse(id)
 		const why = canTakeTurn(g, r)
 		if (!resp && why != null && why !== 'role') return false
-		const cost = costOf(id)
+		const cost = id === '01006' ? 0 : costOf(id)
 		return Rr.energy[c.aspect ?? 'AWA'] >= (cost === 'X' ? 0 : cost)
 	}
 	const playHand = (r: number, i: number, dropOn?: number) => {
 		const id = g.rangers[r].hand[i]
 		const c = card(id)
-		const cost = costOf(id)
+		const cost = id === '01006' ? 0 : costOf(id)
 		const x = cost === 'X' ? Number(prompt(`Pay how much for ${c.name}? (X)`, '1') || '0') : undefined
 		setLifted(null)
 		if (c.type === 'Attachment' && dropOn != null && g.inst[dropOn]) {
@@ -985,6 +985,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 				{head.group && <small className="group-tag">group test</small>}
 			</h3>
 			{head.mt != null && head.src != null && g.inst[head.src] && <p className="sub">{nameOf(g, head.src)} asks for this test{head.group ? ': every Ranger can add energy and icons.' : '.'} Difficulty {head.diff}.</p>}
+			{head.card && <p className="sub">From {card(head.card).name}. Difficulty {head.diff}.</p>}
 			{head.target != null && g.inst[head.target] && <p className="sub">Interacting with {nameOf(g, head.target)}.</p>}
 			{hurting.length > 0 && (
 				<p className={fat ? 'warn' : 'sub'} data-tut="in-way">
@@ -1067,7 +1068,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 					))}
 					{opt.extras.map((x) => (
 						<label className="check" key={x.key}>
-							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs, x.key])} /> {x.label}
+							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs.filter((k) => !x.group || opt.extras.find((y) => y.key === k)?.group !== x.group), x.key])} /> {x.label}
 						</label>
 					))}
 				</div>
@@ -1158,7 +1159,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 
 function PickHand({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 'pickHand' }>; dispatch: Dispatch }) {
 	const R = g.rangers[head.ranger]
-	const pile = head.from === 'hand' ? R.hand : R.discard
+	const pile = head.from === 'list' ? (head.cards ?? []) : head.from === 'hand' ? R.hand : R.discard
 	const [sel, setSel] = useState<number | null>(head.options.length === 1 ? head.options[0] : null)
 	return (
 		<div className="panel prompt">
@@ -1185,7 +1186,7 @@ function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 
 		<div className="panel prompt">
 			<h3>{head.title}</h3>
 			<p>{head.text}</p>
-			<p className="sub">{head.max === 1 ? 'Tap a glowing card on the table, or pick it here.' : `Pick ${head.max}.`}</p>
+			<p className="sub">{head.max === 1 ? 'Tap a glowing card on the table, or pick it here.' : head.min < head.max ? `Pick up to ${head.max}.` : `Pick ${head.max}.`}</p>
 			<ul className="options">
 				{head.options.map((u) => (
 					<li key={u}>
@@ -1202,6 +1203,7 @@ function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 
 					</li>
 				))}
 			</ul>
+			{head.max === 1 && head.min === 0 && <button onClick={() => dispatch({ t: 'choose', uids: [] })}>None</button>}
 			{head.max > 1 && (
 				<button className="primary" disabled={sel.length < head.min} onClick={() => dispatch({ t: 'choose', uids: sel })}>
 					Done
@@ -1470,7 +1472,7 @@ function Viewer({
 		const id = R.hand[sel.index]
 		if (!id) return null
 		const c = card(id)
-		const cost = costOf(id)
+		const cost = id === '01006' ? 0 : costOf(id)
 		const canPlay = c.type !== 'Attribute'
 		const play = (x?: number) => {
 			if (c.type === 'Attachment' && !/^Search the path deck and discard for/i.test((c.text ?? '').replace(/<[^>]+>/g, ''))) {
