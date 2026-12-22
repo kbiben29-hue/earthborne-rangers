@@ -259,7 +259,7 @@ export function Board({
 		for (const t of baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, uid)))
 			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: uid, useRole }) })
 		P(g, uid).abilities.forEach((a, i) => {
-			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.text)) return
+			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) (?:performs?|scouts?)/i.test(a.text)) return
 			const inst = g.inst[uid]
 			if (inst.exhausted || (inst.zone === 'player' && inst.owner !== me && inst.kind !== 'path')) return
 			out.push({ label: a.text.replace(/^Exhaust(?: \(use [^)]*\))?:\s*/i, '').slice(0, 42), run: () => dispatch({ t: 'ability', ranger: me, uid, line: i, useRole }) })
@@ -333,6 +333,10 @@ export function Board({
 		const c = card(id)
 		const x = asksX(id) ? Number(prompt(`Pay how much for ${c.name}? (X)`, '1') || '0') : undefined
 		setLifted(null)
+		if (c.type === 'Attachment' && /\bAttach to your role\./i.test((c.text ?? '').replace(/<[^>]+>/g, ''))) {
+			dispatch({ t: 'play', ranger: r, hand: i, x, useRole })
+			return
+		}
 		if (c.type === 'Attachment' && dropOn != null && g.inst[dropOn]) {
 			dispatch({ t: 'play', ranger: r, hand: i, target: dropOn, x, useRole })
 			return
@@ -865,8 +869,10 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 			return <Mulligan g={g} r={head.ranger} dispatch={dispatch} />
 		case 'test':
 			return <Commit key={g.log.length} g={g} head={head} dispatch={dispatch} coachEnergy={coachEnergy} />
+		case 'reveal':
+			return <Reveal head={head} dispatch={dispatch} />
 		case 'choose':
-			return <Choose g={g} head={head} dispatch={dispatch} />
+			return <Choose key={head.key + g.log.length} g={g} head={head} dispatch={dispatch} />
 		case 'ask':
 			return <Ask head={head} dispatch={dispatch} />
 		case 'pickHand':
@@ -1167,6 +1173,30 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	)
 }
 
+/** A revealed challenge card that can still be changed: tap the card to use. */
+function Reveal({ head, dispatch }: { head: Extract<Prompt, { kind: 'reveal' }>; dispatch: Dispatch }) {
+	const ch = CHALLENGE[head.challenge]
+	return (
+		<div className="panel prompt reveal">
+			<h3>{head.title}</h3>
+			<p>
+				<IconText text={head.text} />
+			</p>
+			<p className="sub">Tap a card:</p>
+			<ul className="options reveal-cards">
+				{head.options.map((o, k) => (
+					<li key={k}>
+						<button className={o.done ? 'on' : ''} onClick={() => dispatch({ t: 'reveal', index: k })}>
+							<img src={o.card === ch.id ? imgUrl(`${ch.id}.jpg`) : cardImg(o.card)} alt="" data-look={o.card} />
+							<span>{o.label}</span>
+						</button>
+					</li>
+				))}
+			</ul>
+		</div>
+	)
+}
+
 function PickHand({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 'pickHand' }>; dispatch: Dispatch }) {
 	const R = g.rangers[head.ranger]
 	const pile = head.from === 'hand' ? R.hand : R.discard
@@ -1196,7 +1226,7 @@ function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 
 		<div className="panel prompt">
 			<h3>{head.title}</h3>
 			<p>{head.text}</p>
-			<p className="sub">{head.max === 1 ? 'Tap a glowing card on the table, or pick it here.' : `Pick ${head.max}.`}</p>
+			<p className="sub">{head.max === 1 ? 'Tap a glowing card on the table, or pick it here.' : head.min < head.max ? `Pick up to ${head.max}.` : `Pick ${head.max}.`}</p>
 			<ul className="options">
 				{head.options.map((u) => (
 					<li key={u}>
@@ -1213,6 +1243,7 @@ function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 
 					</li>
 				))}
 			</ul>
+			{head.max === 1 && head.min === 0 && <button onClick={() => dispatch({ t: 'choose', uids: [] })}>No more</button>}
 			{head.max > 1 && (
 				<button className="primary" disabled={sel.length < head.min} onClick={() => dispatch({ t: 'choose', uids: sel })}>
 					Done
@@ -1347,15 +1378,15 @@ function Scout({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: '
 	return (
 		<div className="panel prompt">
 			<h3>
-				Scout {head.cards.length} {head.deck === 'path' ? 'path' : 'Ranger'} card{head.cards.length === 1 ? '' : 's'}
+				Scout {head.cards.length} {head.deck === 'path' ? 'path' : head.deck === 'challenge' ? 'challenge' : 'Ranger'} card{head.cards.length === 1 ? '' : 's'}
 			</h3>
-			<p className="sub">Put each card on the top or bottom of the {head.deck === 'path' ? 'path deck' : `${g.rangers[head.ranger].name}'s deck`}, in any order. The first card listed ends up on top.</p>
+			<p className="sub">Put each card on the top or bottom of the {head.deck === 'path' ? 'path deck' : head.deck === 'challenge' ? 'challenge deck' : `${g.rangers[head.ranger].name}'s deck`}, in any order. The first card listed ends up on top.</p>
 			<ul className="scout">
 				{order.map((c, k) => (
 					<li key={c.i}>
 						<HandCard id={c.id} />
 						<div>
-							<b>{card(c.id).name}</b>
+							<b>{head.deck === 'challenge' ? 'Challenge card' : card(c.id).name}</b>
 							<div className="btns">
 								<button onClick={() => move(k, -1)}>↑</button>
 								<button onClick={() => move(k, 1)}>↓</button>
@@ -1388,20 +1419,21 @@ function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
 			{!why && (
 				<ul className="links">
 					{shown.map((l) => (
-						<li key={l.to + (l.exit ?? '')}>
+						<li key={l.to + (l.exit ?? '') + (l.trail ? l.path : '')}>
 							<span>
 								<b>{card(l.to).name}</b> <small>by {TERRAINS[l.path] ?? l.path}</small>
 								{card(l.to).pivotal && <small className="pivotal"> ✦ pivotal</small>}
 								{STRATA[l.to] && <small> · stratum {STRATA[l.to]}</small>}
+								{l.trail && <small> · by Hidden Trail, past {card(l.trail).name}</small>}
 								{l.exit && <small> · via {l.exit}</small>}
 								{l.lock && !l.blocked && <small> · {LOCK_NAME[l.lock]} cleared</small>}
 								{l.blocked && <small className="warn-text"> · {l.blocked}</small>}
 							</span>
 							<span className="btns">
-								<button className="go-btn" disabled={!!l.blocked} title={l.blocked ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false })}>
+								<button className="go-btn" disabled={!!l.blocked} title={l.blocked ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false, trail: l.trail ? l.path : undefined })}>
 									Travel
 								</button>
-								<button disabled={!!l.blocked} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true })}>
+								<button disabled={!!l.blocked} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true, trail: l.trail ? l.path : undefined })}>
 									Travel &amp; camp
 								</button>
 							</span>

@@ -28,6 +28,10 @@ export interface Filter {
 	notFriendly?: boolean
 	/** The location counts too ("a trail"). */
 	loc?: boolean
+	/** Has this trait (the name doesn't count: "an aid card"). */
+	trait?: string
+	/** Has named tokens printed on it (sips, tracks, charges…). */
+	tokened?: boolean
 }
 export type Ref =
 	| { r: 'self' }
@@ -50,6 +54,8 @@ export type Amount =
 	| { effort: true; per?: number; mult?: number }
 	| { presence: 'self' | 'that' }
 	| { aspect: Aspect }
+	/** Energy of this type in that Ranger's pool. */
+	| { energy: Aspect }
 	| { tokens: 'self' }
 	| { all: true }
 	| { same: true }
@@ -70,7 +76,7 @@ export type Step =
 	| { k: 'addTok' | 'remTok'; what: 'progress' | 'harm' | 'tokens'; amt: Amount; to: Ref }
 	| { k: 'exhaust' | 'ready' | 'discard' | 'flip' | 'shuffleIn' | 'topOfPath' | 'faceDown'; to: Ref }
 	| { k: 'move'; to: Ref; area?: 'reach' | 'along' | 'other' | 'sameAsThat'; ranger?: 'other'; noAmbush?: boolean }
-	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who }
+	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who; /** Scouting Ranger cards: cards to draw afterwards. */ drawAfter?: number }
 	| { k: 'fatiguesYou'; from: Ref }
 	| { k: 'rangerToken'; to: Ref | { r: 'roleToken' }; each?: boolean }
 	| { k: 'guide'; entry: string }
@@ -94,7 +100,17 @@ export type Step =
 	| { k: 'challengeAgain'; sun: StepWhen[]; mountain: StepWhen[]; crest: StepWhen[] }
 	/** The path moment stays (placed in the surroundings / attached) instead of being discarded. */
 	| { k: 'keepMoment'; to: 'surroundings' }
-	| { k: 'energy'; n: number; aspect?: Aspect; gain: boolean }
+	| { k: 'energy'; n: number; aspect?: Aspect; gain: boolean; /** The aspect chosen when this card was played. */ chosen?: boolean; who?: 'choose' }
+	/** Infusion Canteen: choose an aspect for this card. */
+	| { k: 'pickAspect' }
+	/** "Exhaust (use X tokens)": choose how many to use ("the same amount" follows). */
+	| { k: 'useX' }
+	/** Exhaust up to one being for each energy of this type you have. */
+	| { k: 'exhaustUpTo'; aspect: Aspect }
+	/** Its presence is 0 until the end of the turn. */
+	| { k: 'zeroPresence'; to: Ref }
+	/** A Dear Friend: divide the cleared card's progress among other beings. */
+	| { k: 'spread' }
 	| { k: 'moveTok'; what: 'progress' | 'harm' | 'tokens'; from: Ref; to: Ref; n?: number }
 	/** Glitterain: "For the remainder of this test, all areas count as illuminated." */
 	| { k: 'allLit' }
@@ -129,7 +145,7 @@ export type Step =
 	/** Functional Replica: resolve the effect of any equipped gear. */
 	| { k: 'replicate' }
 	/** Fatigue / injury that can no longer be prevented. */
-	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string }
+	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string; ranger?: number; path?: boolean; /** Preventions already offered: the others still can be. */ skip?: string[] }
 	| { k: 'note'; text: string }
 	| { k: 'record'; what: string; n: number }
 	/** Move a card from your discard (matching words) to the top of your fatigue stack / your hand. */
@@ -209,6 +225,8 @@ export type Cond =
 	| { c: 'lastAmtMin'; min: number }
 	/** "you have less [FOC] energy than this swarm's presence" */
 	| { c: 'energyBelowPresence'; aspect: Aspect }
+	/** "you have 1 or more [FOC] in your energy pool" */
+	| { c: 'energyMin'; aspect: Aspect; min: number }
 	/** "if it's a machine" (the card this is attached to) */
 	| { c: 'hostIs'; f: Filter }
 
@@ -247,6 +265,7 @@ const TYPO: [RegExp, string][] = [
 	[/\byout\b/g, 'your'],
 	[/\bcaards\b/g, 'cards'],
 	[/\]to\b/g, '] to'],
+	[/\]is\b/g, '] is'],
 ]
 export function normalize(s: string): string {
 	let t = s
@@ -565,7 +584,7 @@ export function sentence(raw: string): Step[] | null {
 	// exhaust / ready / discard / flip
 	if ((m = s.match(/^(exhaust|ready|discard|flip) (.+)$/i))) {
 		const verb = m[1].toLowerCase() as 'exhaust' | 'ready' | 'discard' | 'flip'
-		if (/^your role$/i.test(m[2])) return verb === 'exhaust' ? [{ k: 'exhaustRole' }] : null
+		if (/^your role$/i.test(m[2])) return verb === 'exhaust' ? [{ k: 'exhaustRole' }] : verb === 'ready' ? [{ k: 'ready', to: { r: 'role' } }] : null
 		if (verb === 'exhaust' && (m = m[2].match(new RegExp(`^${N} of your equipped gear$`, 'i')))) return [{ k: 'exhaustGear', n: num(m[1]) }]
 		const rest = s.replace(/^\w+ /, '')
 		if (verb === 'discard' && /^an equipped gear$/i.test(rest)) return [{ k: 'discardGear' }]
@@ -687,6 +706,7 @@ export function condition(raw: string): Cond | null {
 	if ((m = s.match(/^the location has fewer than (\d+)\s*\[progress\]$/i))) return { c: 'locProg', max: Number(m[1]) - 1 }
 	if ((m = s.match(/^(?:at least )?(\d+)(?: or more)?\s*\[progress\] (?:was|were) discarded(?: this way)?$/i))) return { c: 'lastAmtMin', min: Number(m[1]) }
 	if ((m = s.match(/^you have less \[?(AWA|FIT|FOC|SPI)\]? energy than this \w+'s presence$/i))) return { c: 'energyBelowPresence', aspect: m[1].toUpperCase() as Aspect }
+	if ((m = s.match(/^you have (\d+) or more \[(AWA|FIT|FOC|SPI)\] in your energy pool$/i))) return { c: 'energyMin', aspect: m[2].toUpperCase() as Aspect, min: Number(m[1]) }
 	if ((m = s.match(/^you have an equipped (\w+)$/i))) return { c: 'exists', f: { words: [m[1].toLowerCase()], mine: true }, bind: false }
 	if ((m = s.match(/^this \w+ (?:is not|isn't) attached$/i))) return { c: 'selfAttached', negate: true }
 	if ((m = s.match(/^there (?:is|are) (?:an?|at least 1|1 or more) (\w+) on (?:this|the) location$/i)) && !/\[/.test(m[1])) return { c: 'locTok', min: 1 }

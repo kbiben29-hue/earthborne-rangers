@@ -118,6 +118,8 @@ export function coachFor(g: Game, me: number, seen: Set<string>): CoachStep | nu
 				return { key: 'choose', title: 'Choose a card', body: `${h.text} The cards you can pick glow gold.` }
 			case 'ask':
 				return { key: 'ask', title: 'Your call', body: h.options ? 'Pick one of the options. A path moment’s choices are printed on the card too (tap it to read).' : h.yes ? 'Pick one of the two options.' : 'The game can’t tell this one by itself. Look at the table and answer.' }
+			case 'reveal':
+				return { key: 'reveal', title: 'Change the challenge card?', body: 'You have a card that can change the challenge card you just drew. Tap the card you want to use, or keep the result.' }
 			case 'aspect':
 				return { key: 'aspect', title: 'Pick an energy type', body: h.text }
 			case 'guide':

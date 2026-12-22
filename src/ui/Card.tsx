@@ -46,6 +46,7 @@ export function CardTile({
 						{typeof pt === 'number' ? `/${pt}` : ''}
 					</span>
 				)}
+				{inst.aspect && <span className={`badge asp-${inst.aspect}`} title="Chosen aspect">{inst.aspect}</span>}
 				{inst.harm > 0 && (
 					<span className="badge harm" title="Harm">
 						<Icon k="harm" />
