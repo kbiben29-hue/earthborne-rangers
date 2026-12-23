@@ -3,7 +3,8 @@
 // of the day) is in these tables, and the engine carries it out (missions* in engine.ts).
 // Only entry numbers here, never the guide's text.
 import { card, CARDS, type CardDef } from '../data/data'
-import type { Effect, StepWhen } from './dsl'
+import type { Effect, MissionAct, StepWhen } from './dsl'
+import { LOA_CARDS as L } from './loamissions'
 
 const eff = (text: string, ...steps: StepWhen[]) => (): Effect => ({ text, pre: [], steps, auto: true })
 const self = { r: 'self' } as const
@@ -78,7 +79,8 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 // ------------------------------------------------------------------ objectives and entries
 
 export interface Goal {
-	what: 'progress' | 'tokens' | 'rangers'
+	/** power: on the location; attached: path cards under the mission; fungi: in play; boxes: bubbles checked off. */
+	what: 'progress' | 'tokens' | 'rangers' | 'power' | 'attached' | 'fungi' | 'boxes'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
@@ -88,6 +90,8 @@ export interface Goal {
 	bubble?: boolean
 	/** The next side starts right away (Search → Rescue). */
 	flips?: boolean
+	/** What the mission does once the entry is read. */
+	then?: MissionAct
 }
 /** "Have n on this mission: [guide] …" (id + side). */
 export const GOALS: Record<string, Goal> = {
@@ -99,12 +103,24 @@ export const GOALS: Record<string, Goal> = {
 	'01424B': { what: 'progress', n: 1, per: true, plus: 2, entry: '1.23' }, // Washed Away
 	'01425A': { what: 'progress', n: 2, entry: '1.24', bubble: true }, // Worm Food
 	'01429A': { what: 'tokens', n: 4, per: true, entry: '1.45', flips: true }, // Search
+	'03361A': { what: 'tokens', n: 4, per: true, entry: '1.102', flips: true }, // Search Below
+	'03362A': { what: 'tokens', n: 3, entry: '1.106', bubble: true }, // Survey the Depths
+	'03362B': { what: 'power', n: 4, per: true, entry: '1.109' }, // Power Up
+	'03363B': { what: 'boxes', n: 3, entry: '1.111' }, // Buried Survey Team
+	'03364A': { what: 'tokens', n: 1, per: true, plus: 2, entry: '1.112' }, // Breathe Easier
+	'03364B': { what: 'tokens', n: 1, per: true, plus: 2, entry: '1.112' },
+	'03365B': { what: 'attached', n: 3, entry: '1.114' }, // Spore Specimens
+	'03366A': { what: 'tokens', n: 1, per: true, plus: 1, entry: '1.115', bubble: true }, // Artificial Adaptation
+	'03366B': { what: 'progress', n: 1, per: true, plus: 1, entry: '1.116' }, // Assembly Required
+	'03368A': { what: 'rangers', n: 0, entry: '1.118', then: 'council' }, // Contact Nal
+	'03375A': { what: 'fungi', n: 1, per: true, plus: 2, entry: '1.136', flips: true, then: 'voice' }, // Mycelial Networking
 }
 /** "End of the Day: If you haven't completed this mission: [guide] …" */
-export const END_OF_DAY: Record<string, string> = { '01424B': '1.22', '01425B': '1.28', '01427B': '1.31' }
+export const END_OF_DAY: Record<string, string> = { '01424B': '1.22', '01425B': '1.28', '01427B': '1.31', '03360B': '1.104', '03368B': '1.120a', '03370A': '1.125a', '03371A': '1.125a', '03372A': '1.130', '03372B': '1.130' }
 /** Missions that can be attached to a feature entering play at these locations. */
 export const ATTACH_AT: Record<string, string[]> = {
 	'01420A': ['01394', '01390', '01402'], // Sensor Network: The Plummet, The High Basin, Mound of the Navigator
+	'03362A': [L.drenching, L.orlin, L.scuttler], // Survey the Depths
 	'01425A': ['01404', '01407'], // Worm Food: The Greenbridge, The Frowning Gate
 }
 /** The three groups to save in The Fall of Spire: Dace, Mora, Tollin. */
@@ -115,13 +131,22 @@ export const SUBJECTS: Record<string, string[]> = {
 	'01414': ['01385', '01393', '01397', '01410', '01408', '01378'], // Journey
 	'01428': ['01327', '01326', '01328'], // Lure / Confront: Quiet, Umbra, Ol' Bloody Clicker
 	'01429': ['01338', '01348', '01371'], // Search / Rescue: Lunn, Vira, Kasende
+	'03361': [L.silaro], // Search Below / Return to Base Camp
+	'03363': [L.drenching, L.orlin, L.scuttler], // Collapse! / Buried Survey Team: the location marked UNEXPLORED
+	'03374': [L.scuttlebus], // One Thousand Legs / Before the Mandibles
 }
 /** Helping Hand isn't written on the campaign tracker: it lasts until the day ends. */
-export const TODAY_ONLY = ['01415', '01416']
+export const TODAY_ONLY = ['01415', '01416', '03359']
+/** The other side is only for today ("don't change your mission log"): the card starts tomorrow on its first side again. */
+export const DAY_FLIP = ['01428', '03368', '03374', '03375', '03376']
+/** Their bubbles are for a place or a person each: which ones is kept with the campaign. */
+export const NAMED_BOXES = ['03362', '03363', '03376']
+/** Rescue, Return to Base Camp: the person it's about stays with you, attached to it. */
+export const RESCUE = ['01429', '03361']
 export const shortName = (id: string) => card(id).name.replace(/,.*$/, '')
 export const missionTitle = (id: string, side: 'A' | 'B' = 'A', subject?: string) => {
 	const c = card(id)
-	return `${side === 'B' && c.B ? c.B.name : c.name}${subject ? ` (${shortName(subject)})` : ''}`
+	return `${side === 'B' && c.B ? c.B.name : c.name}${subject ? ` (${id === '03363' ? 'unexplored: ' : ''}${shortName(subject)})` : ''}`
 }
 
 export interface MissionPick {

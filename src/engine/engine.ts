@@ -6,7 +6,8 @@ import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, lockOn, PASSAGES, setCards, S
 import type { Amount, Cond, Effect, Filter, MissionAct, Ref, Step } from './dsl'
 import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
-import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, SPIRE_GROUPS, SUBJECTS } from './missions'
+import { ESTIANS, LOA_CARDS as LOA, RATTLING, SWAPPABLES, TEAM, unless } from './loamissions'
+import { ATTACH_AT, DAY_FLIP, END_OF_DAY, GOALS, invasion, missionTitle, RESCUE, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
 import { AT_ITS_MOMENT, attachesTo } from './rangercards'
 import { MOMENT_TEXT, scriptFor } from './scripts'
@@ -61,6 +62,8 @@ export const P = (g: Game, uid: number) => {
 	const v = veiled(g, uid)
 	return v ? (v === 'garden' ? VEILED : VEILED_DARK) : parsedOf(g.inst[uid].id, g.inst[uid].side, g.rangers.length)
 }
+/** A card's challenge effects (a Spore Cloud on it replaces them with its own). */
+const challengeOf = (g: Game, uid: number): Parsed['challenge'] => (g.packs?.includes('LoA') && attachments(g, uid).some((a) => a.id === LOA.cloud && !a.faceDown) ? {} : P(g, uid).challenge)
 export const def = (g: Game, uid: number): CardDef => card(g.inst[uid].id)
 export function nameOf(g: Game, uid: number): string {
 	const i = g.inst[uid]
@@ -78,6 +81,8 @@ export function traitsOf(g: Game, uid: number): string[] {
 		.split('/')
 		.map((t) => t.trim())
 		.filter(Boolean)
+	// Spirit Council: "All beings except Nal gain the spirit trait."
+	if (g.missions.length && mission(g, '03368B') && i.kind === 'path' && !veiled(g, uid) && c.type === 'Being' && i.id !== LOA.nal && !tr.includes('spirit')) tr.push('spirit')
 	for (const a of attachments(g, uid)) {
 		if (a.faceDown) continue
 		const t = flat(a.id)
@@ -177,7 +182,7 @@ export function keywords(g: Game, uid: number): string[] {
 	const out = P(g, uid).keywords.map((k) => k.split(' ')[0]).filter((k) => k !== 'Friendly' || !g.unfriendly?.[uid])
 	// "The attached being gains friendly." (That Which Connects Us)
 	for (const a of attachments(g, uid)) {
-		const m = flat(a.id).match(/The attached \w+ gains (friendly|persistent|obstacle)\./i)
+		const m = (a.kind === 'mission' ? textOf(g, a.uid) : flat(a.id)).match(/The attached \w+ gains (friendly|persistent|obstacle)\./i)
 		if (m) out.push(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase())
 	}
 	// Rescue: "The subject of this mission gains Persistent."
@@ -263,6 +268,8 @@ export const attachments = (g: Game, uid: number) => Object.values(g.inst).filte
 function removeInst(g: Game, uid: number, to: 'discard' | 'collection' | 'hand' | 'pathTop' | 'shuffle') {
 	const i = g.inst[uid]
 	if (!i) return
+	// a Spore Cloud isn't part of any path deck
+	if (i.id === LOA.cloud) to = 'collection'
 	// Rulebook, Missions: a mission that would be discarded, or whose card leaves, goes back to the surroundings
 	if (i.kind === 'mission') {
 		if (i.attachedTo != null) log(g, `${nameOf(g, uid)} returns to the surroundings.`)
@@ -413,10 +420,14 @@ function endDay(g: Game, reason: string, camp = false) {
 	delete g.unread
 	for (const m of missionsUp(g)) {
 		const e = END_OF_DAY[m.id + m.side]
-		if (e) entries.push({ entry: e, why: `${nameOf(g, m.uid)}: the day ends and you haven't completed it`, pack: 'Core' })
+		if (e) entries.push({ entry: e, why: `${nameOf(g, m.uid)}: the day ends and you haven't completed it`, pack: card(m.id).pack })
+		// Kobo's Swap Meet is over
+		if (m.id === '03360' && m.side === 'B') completeMission(g, m.uid)
 		// Spire Under Attack!: "End of the Day: Check off one bubble next to this mission."
 		if (m.id === '01427' && m.side === 'A') bubble(g, m)
 	}
+	// Spirit Council: the Rangers wake where they were
+	if (g.dream) wakeUp(g)
 	g.ended = { reason, camp, ...(entries.length ? { entries } : {}) }
 	g.phase = 'over'
 	g.jobs = []
@@ -494,7 +505,7 @@ function unveil(g: Game, uid: number, job: Pick<Job, 'ranger' | 'target' | 'effo
 	const was = g.chal?.order ?? []
 	if (g.chal?.at != null && was.includes(uid) && was.indexOf(uid) < was.indexOf(g.chal.at)) return
 	for (const sym of g.chal?.icons ?? []) {
-		const eff = P(g, uid).challenge[sym]
+		const eff = challengeOf(g, uid)[sym]
 		if (!eff) continue
 		const after = g.jobs.findIndex((j) => j.chal && j.src != null && order.indexOf(j.src) > order.indexOf(uid))
 		const j: NewJob = { title: `${nameOf(g, uid)} ${SYM_LABEL[sym]}`, eff, src: uid, ranger: job.ranger, effort: job.effort, target: job.target, chal: true, cid: g.next++ }
@@ -520,10 +531,24 @@ const missionsUp = (g: Game) => g.missions.map((u) => g.inst[u]).filter((i) => !
 /** A mission in play by card id and side up ('01418A'). */
 const mission = (g: Game, key: string) => missionsUp(g).find((m) => m.id + m.side === key)
 const MULCHER = 'Caustic Mulcher'
-const rescued = (g: Game, uid: number) => missionsUp(g).some((m) => m.id === '01429' && m.side === 'B' && m.subject === g.inst[uid].id)
+const rescued = (g: Game, uid: number) => missionsUp(g).some((m) => RESCUE.includes(m.id) && m.side === 'B' && m.subject === g.inst[uid].id)
 /** Confront: the predator it's about, if in play (saves from before missions had subjects: whichever of them is). */
 const quarry = (g: Game, m: Inst) => inPlay(g).find((i) => (m.subject ? i.id === m.subject : SUBJECTS['01428'].includes(i.id)))
 const daysSince = (g: Game, m: Inst) => Math.max(0, g.day - (m.since ?? g.day))
+/** Tokens a mission has put on a card (Inst.marks). */
+const marks = (g: Game, uid: number, k: string) => g.inst[uid]?.marks?.[k] ?? 0
+function addMarks(g: Game, uid: number, k: string, n: number) {
+	const i = g.inst[uid]
+	const to = Math.max(0, marks(g, uid, k) + n)
+	const d = to - marks(g, uid, k)
+	if (!d) return
+	i.marks = { ...i.marks, [k]: to }
+	if (!to) delete i.marks[k]
+	const many = Math.abs(d) > 1
+	const nm = k === 'power' ? 'power' : k === 'guidance' || k === 'voice' ? `${k} token${many ? 's' : ''}` : many ? k : k.replace(/s$/, '')
+	log(g, `${Math.abs(d)} ${nm} ${d > 0 ? 'added to' : 'removed from'} ${nameOf(g, uid)}.`)
+}
+const underground = (g: Game) => stratumOf(g.inst[g.location]?.id) > 0
 /** Checks off a bubble next to a mission on the campaign tracker. */
 function bubble(g: Game, m: Inst) {
 	if ((m.boxes ?? 0) >= 3) return
@@ -937,6 +962,8 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 			return job.src != null && attachments(g, job.src).filter((a) => a.faceDown).length >= c.min
 		case 'presenceAspect':
 			return job.src != null && presence(g, job.src) >= g.rangers[job.ranger].aspects[c.aspect]
+		case 'at':
+			return nameOf(g, g.location).toLowerCase().includes(c.name.toLowerCase())
 		case 'thatClears': {
 			const u = job.that?.[0]
 			return u != null && !!g.inst[u] && g.inst[u].kind !== 'location' && clearsBy(g, g.inst[u]) === 'progress'
@@ -1518,7 +1545,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		case 'resolveChallenge': {
 			const u = job.that?.[0]
-			const e = u != null && g.inst[u] ? P(g, u).challenge[s.sym] : undefined
+			const e = u != null && g.inst[u] ? challengeOf(g, u)[s.sym] : undefined
 			if (e) g.jobs.splice(1, 0, { ...job, title: `${nameOf(g, u!)} ${SYM_LABEL[s.sym]}`, src: u!, eff: e, stage: 'cond', i: 0, picks: {}, that: null, chal: true })
 			return 'ok'
 		}
@@ -2069,12 +2096,12 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		case 'resolveAll': {
 			const u = job.that?.[0]
 			if (u == null || !g.inst[u]) return 'ok'
-			const syms = (['sun', 'mountain', 'crest'] as Sym[]).filter((y) => P(g, u).challenge[y])
-			const jobFor = (y: Sym): Job => ({ ...job, title: `${nameOf(g, u)} ${SYM_LABEL[y]}`, src: u, eff: P(g, u).challenge[y]!, stage: 'cond', i: 0, picks: {}, that: null, target: null })
+			const syms = (['sun', 'mountain', 'crest'] as Sym[]).filter((y) => challengeOf(g, u)[y])
+			const jobFor = (y: Sym): Job => ({ ...job, title: `${nameOf(g, u)} ${SYM_LABEL[y]}`, src: u, eff: challengeOf(g, u)[y]!, stage: 'cond', i: 0, picks: {}, that: null, target: null })
 			if (s.k === 'resolveOne' && syms.length > 1) {
 				if (!job.picks[key]) {
 					job.option = undefined
-					g.queue.unshift({ kind: 'ask', title: job.title, text: `Resolve which challenge effect of ${nameOf(g, u)}?`, ranger: r, yes: SYM_LABEL[syms[0]], options: syms.map((y) => `${SYM_LABEL[y]} ${P(g, u).challenge[y]!.text}`) })
+					g.queue.unshift({ kind: 'ask', title: job.title, text: `Resolve which challenge effect of ${nameOf(g, u)}?`, ranger: r, yes: SYM_LABEL[syms[0]], options: syms.map((y) => `${SYM_LABEL[y]} ${challengeOf(g, u)[y]!.text}`) })
 					job.picks[key] = [-1]
 					return 'wait'
 				}
@@ -2472,6 +2499,9 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			log(g, `${rangerName(g, r)} gains 1 ${c.aspect}.`)
 			return 'ok'
 		}
+		case 'refresh':
+			refresh(g)
+			return 'ok'
 		case 'decideTravel':
 			if (s.bus) g.bus = s.bus
 			decideTravel(g)
@@ -2511,7 +2541,8 @@ function takeCopy(g: Game, id: string) {
 	if (spare(g, id) > 0) return
 	const inDeck = g.pathDeck.includes(id)
 	const pile = inDeck ? g.pathDeck : g.pathDiscard
-	pile.splice(pile.indexOf(id), 1)
+	// (or it was set aside for a mission)
+	if (pile.includes(id)) pile.splice(pile.indexOf(id), 1)
 	if (inDeck) g.pathDeck = shuffle(g.pathDeck, g.rng)
 }
 const STARTING_SETS = ['Artisan', 'Forager', 'Shepherd', 'Traveler', 'Tale Spinner', 'Artificer', 'Conciliator', 'Explorer', 'Shaper', 'Spirit Speaker']
@@ -2931,14 +2962,16 @@ function sysJob(g: Game, job: Job) {
 /** Path cards out of their set: prey set aside by Lure, and subjects attached facedown to their mission. */
 function heldAside(g: Game): string[] {
 	const here = new Set(Object.values(g.inst).filter((i) => i.kind === 'path').map((i) => i.id))
-	return missionsUp(g).flatMap((m) => [...(m.prey ?? []), ...(m.subject && card(m.subject).back === 'path' && !here.has(m.subject) ? [m.subject] : [])])
+	// Collapse!, Buried Survey Team: everyone it's about
+	const team = missionsUp(g).some((m) => m.id === '03363') ? TEAM.filter((id) => !here.has(id) && !g.decks?.rescue?.includes(id)) : []
+	return missionsUp(g).flatMap((m) => [...(m.prey ?? []), ...(m.subject && card(m.subject).back === 'path' && !here.has(m.subject) ? [m.subject] : [])]).concat(team)
 }
 const shortDays = (g: Game, m: Inst) => `${daysSince(g, m)} day${daysSince(g, m) === 1 ? '' : 's'} since you received it`
 const preyPresence = (m: Inst) => (m.prey ?? []).reduce((n, id) => n + (Number(card(id).presence) || 0), 0)
 /** Sends the players to a mission's entry; when they're leaving to make camp, it's read as the day ends. */
-function missionEntry(g: Game, entry: string, why: string, camp = false) {
-	if (camp) g.unread = [...(g.unread ?? []), { entry, why, pack: 'Core' }]
-	else g.queue.push({ kind: 'guide', entry, why, pack: 'Core' })
+function missionEntry(g: Game, entry: string, why: string, camp = false, pack = 'Core') {
+	if (camp) g.unread = [...(g.unread ?? []), { entry, why, pack }]
+	else g.queue.push({ kind: 'guide', entry, why, pack })
 }
 /** Vine tokens go on flora, trail tokens on features. */
 const markOf = (m: Inst): { what: 'vines' | 'trails'; name: string; f: Filter } => (m.id === '01421' ? { what: 'vines', name: 'vine', f: { words: ['flora'] } } : { what: 'trails', name: 'trail', f: { words: ['feature'] } })
@@ -2958,12 +2991,17 @@ function missionsOnEnter(g: Game, uid: number, r: number) {
 	for (const m of missionsUp(g)) {
 		const key = m.id + m.side
 		if (key === '01421A' && traitsOf(g, uid).includes('flora')) markCard(g, uid, m, 1)
+		if (key === '03366A' && traitsOf(g, uid).includes('machine')) addMarks(g, uid, 'adapters', presence(g, uid, r))
+		if (key === '03368B' && typeOf(g, uid) === 'Being') addMarks(g, uid, 'guidance', 1)
 		if (typeOf(g, uid) !== 'Feature') continue
 		if (key === '01429A' && !/Ranger Station/i.test(card(at).traits ?? '')) markCard(g, uid, m, 2)
-		if (ATTACH_AT[key]?.includes(at) && m.attachedTo == null)
+		if (key === '03361A' && underground(g) && at !== CHIMNEY) markCard(g, uid, m, 2)
+		if (key === '03365A' && has(g, uid, 'Mycelial')) addMarks(g, uid, 'spores', 1)
+		// (Survey the Depths: not at a location that's already surveyed)
+		if (ATTACH_AT[key]?.includes(at) && m.attachedTo == null && !(key === '03362A' && m.saved?.includes(at)))
 			addJob(g, {
 				title: nameOf(g, m.uid),
-				eff: { text: '', pre: [], steps: [{ k: 'either', a: [{ k: 'attach', what: { r: 'self' }, to: { r: 'target' } }], b: [], la: `Attach it to ${nameOf(g, uid)}: clear that feature for 1 progress here`, lb: 'Not to this one' }], auto: true },
+				eff: { text: '', pre: [], steps: [{ k: 'either', a: [{ k: 'attach', what: { r: 'self' }, to: { r: 'target' } }], b: [], la: `Attach it to ${nameOf(g, uid)}: clear that feature for 1 ${key === '03362A' ? 'survey' : 'progress'} here`, lb: 'Not to this one' }], auto: true },
 				src: m.uid,
 				ranger: r,
 				target: uid,
@@ -3001,6 +3039,7 @@ function missionsOnClear(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'):
 				missionEntry(g, '1.10', `${title}: you cleared a Reclaimer Seeker (bubble ${m.boxes} is checked off for you)`)
 				break
 			case '01421A':
+			case '03361A':
 			case '01429A': {
 				const k = markOf(m)
 				const n = i[k.what] ?? 0
@@ -3024,6 +3063,64 @@ function missionsOnClear(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'):
 				kept = true
 				log(g, `${nm} is set aside (${preyPresence(m)} presence of prey so far).`)
 				break
+			case '03362A':
+				if (m.attachedTo !== i.uid || type !== 'Feature') break
+				m.tokens++
+				log(g, `1 survey added to ${title}.`)
+				break
+			case '03362B':
+				if (i.id !== LOA.ziggurat || !i.tokens) break
+				addMarks(g, g.location, 'power', i.tokens)
+				i.tokens = 0
+				break
+			case '03364A':
+			case '03364B':
+				if (i.id !== LOA.rubble) break
+				addJob(g, {
+					title: `${title}: you cleared a Shifting Rubble`,
+					eff: { text: '', pre: [], steps: [{ k: 'byChallenge', sun: [{ k: 'addTok', what: 'tokens', amt: { n: 2 }, to: { r: 'self' } }], mountain: [{ k: 'addTok', what: 'tokens', amt: { n: 1 }, to: { r: 'self' } }, { k: 'drawPath', amt: { n: 1 } }], crest: [{ k: 'ready', to: { r: 'each', f: { words: ['being'] } } }] }], auto: true },
+					src: m.uid,
+					ranger: g.acting ?? g.lead,
+				})
+				break
+			case '03365A':
+			case '03365B': {
+				const cloud = attachments(g, i.uid).find((a) => a.id === LOA.cloud)
+				if (!cloud || kept) break
+				removeInst(g, cloud.uid, 'collection')
+				kept = true
+				const u = addInst(g, i.id, 'attached', null, 'path')
+				Object.assign(g.inst[u], { attachedTo: m.uid, faceDown: true, tokens: 0 })
+				log(g, `${nm} is attached facedown to ${title} (${attachments(g, m.uid).length} so far).`)
+				break
+			}
+			case '03368B':
+				if (type === 'Being' && marks(g, i.uid, 'guidance')) addJob(g, { title: `${title}: ${nm}'s guidance`, eff: { text: '', pre: [], steps: [{ k: 'scoutPath', amt: { n: marks(g, i.uid, 'guidance') } }], auto: true }, src: m.uid, ranger: g.acting ?? g.lead })
+				break
+			case '03374A':
+				if (kept || type !== 'Feature' || !underground(g)) break
+				m.prey = [...(m.prey ?? []), i.id]
+				kept = true
+				log(g, `${nm} is set aside as camouflage (${preyPresence(m)} presence so far).`)
+				break
+			case '03375B':
+				if (!marks(g, i.uid, 'voice') || how !== 'progress') break
+				bubble(g, m)
+				missionEntry(g, '1.137', `${title}: you cleared the flora with the voice (bubble ${m.boxes} is checked off for you, and the token moves on)`, false, 'LoA')
+				addJob(g, { title, eff: { text: '', pre: [], steps: [{ k: 'mission', act: 'voice' }], auto: true }, src: m.uid, ranger: g.acting ?? g.lead })
+				break
+			case '03376A':
+			case '03376B': {
+				const at = g.inst[g.location].id
+				if (nm !== 'Snarling Roots' || (at !== LOA.cistern && at !== LOA.rootway)) break
+				if (!m.saved?.includes(at)) {
+					m.saved = [...(m.saved ?? []), at]
+					bubble(g, m)
+				}
+				missionEntry(g, '1.139', `${title}: Snarling Roots cleared at ${card(at).name} (${m.boxes} of 2 bubbles checked off for you)`, false, 'LoA')
+				if (m.side === 'B') flip(g, m.uid)
+				break
+			}
 			case '01430A':
 			case '01430B':
 				if (!traits.includes('ruin') || (m.boxes ?? 0) >= 3) break
@@ -3041,10 +3138,25 @@ function subjectClears(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'): E
 		const title = nameOf(g, m.uid)
 		const by = how === 'harm' ? 'harm' : 'progress'
 		if (m.id === '01428' && m.side === 'B' && quarry(g, m)?.uid === i.uid) return { text: '', pre: [], steps: [{ k: 'guide', entry: how === 'harm' ? '1.44' : '1.43', pack: 'Core', why: `${title}: cleared by ${by}` }], auto: true }
-		if (m.id === '01429' && m.side === 'B' && m.subject === i.id && how === 'harm')
-			return { text: '', pre: [], steps: [{ k: 'guide', entry: '1.48', pack: 'Core', why: `${title}: cleared by ${by} (the game asks who carries them)` }, { k: 'mission', act: 'carry' }], auto: true }
+		const read = (entry: string, more: Step[] = []): Effect => ({ text: '', pre: [], steps: [{ k: 'guide', entry, pack: 'LoA', why: `${title}: ${nameOf(g, i.uid)} was cleared by ${by}` }, ...more], auto: true })
+		if (m.id === '03374' && m.side === 'B' && m.attachedTo === i.uid) return read(how === 'harm' ? '1.134' : '1.135')
+		if (m.id === '03363' && m.side === 'B' && TEAM.includes(i.id) && m.subject === g.inst[g.location].id) return read('1.110', [{ k: 'mission', act: how === 'harm' ? 'reburied' : 'dugOut' }])
+		// Spirit Council: Nal and the Estian spirits stay (entry 1.119)
+		if (m.id === '03368' && m.side === 'B' && (i.id === LOA.nal || (ESTIANS[i.id] && how !== 'harm'))) {
+			const n = marks(g, i.uid, 'guidance')
+			const more: Step[] = i.id !== LOA.nal ? [] : how === 'harm' ? [{ k: 'fatigue', amt: { n: 3 }, who: 'each' }] : [{ k: 'chooseSome', f: { words: ['being'] }, amt: { n: 99 }, text: 'You may move each being: choose the ones to move.' }, { k: 'move', to: { r: 'that' } }]
+			return read('1.119', [...more, { k: 'remTok', what: by, amt: { all: true }, to: { r: 'self' } }, ...(n ? [{ k: 'scoutPath', amt: { n } } as Step] : [])])
+		}
+		if (RESCUE.includes(m.id) && m.side === 'B' && m.subject === i.id && how === 'harm')
+			return { text: '', pre: [], steps: [{ k: 'guide', entry: m.id === '03361' ? '1.102c' : '1.48', pack: card(m.id).pack, why: `${title}: cleared by ${by} (the game asks who carries them)` }, { k: 'mission', act: 'carry' }], auto: true }
 	}
 	return null
+}
+function missionHas(g: Game, m: Inst, what: 'progress' | 'tokens' | 'power' | 'attached' | 'fungi' | 'boxes'): number {
+	if (what === 'power') return g.inst[g.location].id === LOA.ziggurats ? marks(g, g.location, 'power') : 0
+	if (what === 'attached') return attachments(g, m.uid).filter((a) => a.kind === 'path').length
+	if (what === 'fungi') return inPlay(g).filter((i) => i.kind === 'path' && traitsOf(g, i.uid).some((t) => /^fung(us|i)$/.test(t))).length
+	return m[what] ?? 0
 }
 /** Green objective boxes: "Have n on this mission: [guide] …". */
 function missionGoals(g: Game) {
@@ -3063,13 +3175,17 @@ function missionGoals(g: Game) {
 			log(g, `The lure works: ${nameOf(g, m.uid)} is attached to ${nameOf(g, g.location)}. Travel away to finish it.`)
 		}
 		const goal = GOALS[m.id + m.side]
-		if (!goal || m.told) continue
+		if (!goal) continue
 		const need = goal.n * (goal.per ? nRangers(g) : 1) + (goal.plus ?? 0)
-		if (goal.what === 'rangers' ? !g.rangers.every((R) => R.token === m.uid) : m[goal.what] < need) continue
+		const met = goal.what === 'rangers' ? g.rangers.every((R) => R.token === m.uid) : missionHas(g, m, goal.what) >= need
+		// Contact Nal: "Perhaps another day"; it can be tried again
+		if (!met && goal.what === 'rangers') m.told = false
+		if (!met || m.told) continue
 		const title = nameOf(g, m.uid)
 		if (goal.bubble) {
 			m.progress = 0
 			m.tokens = 0
+			if (m.id === '03362') m.saved = [...(m.saved ?? []), g.inst[g.location].id]
 			bubble(g, m)
 			// Rising Waters: the Floods go back to the collection
 			if (m.id === '01419') {
@@ -3077,12 +3193,15 @@ function missionGoals(g: Game) {
 				g.pathDeck = g.pathDeck.filter((id) => !isFlood(id))
 				g.pathDiscard = g.pathDiscard.filter((id) => !isFlood(id))
 			}
-			missionEntry(g, goal.entry, `${title}: objective met (the card is emptied and bubble ${m.boxes} checked off for you)`)
+			missionEntry(g, goal.entry, `${title}: objective met (the card is emptied and bubble ${m.boxes} checked off for you)`, false, card(m.id).pack)
 		} else {
 			m.told = true
-			const why = `${title}: objective met (${shortDays(g, m)}${goal.flips ? '; the game flips the mission and puts them into play' : ''})`
-			if (goal.flips) addJob(g, { title, eff: { text: '', pre: [], steps: [{ k: 'guide', entry: goal.entry, pack: 'Core', why }, { k: 'flip', to: { r: 'self' } }], auto: true }, src: m.uid, ranger: g.acting ?? g.lead })
-			else missionEntry(g, goal.entry, why)
+			const does = goal.then === 'council' ? '; the game sets it up if you go now' : goal.then === 'voice' ? '; the game flips the mission and asks where the voice goes' : goal.flips ? '; the game flips the mission and puts them into play' : ''
+			const why = `${title}: objective met (${shortDays(g, m)}${m.id === '03366' ? `, ${m.tokens} error${m.tokens === 1 ? '' : 's'}` : ''}${does})`
+			// Search Below, after 2 days or more: a predator turns up as well
+			const more: Step[] = goal.then ? [{ k: 'mission', act: goal.then }] : m.id === '03361' && daysSince(g, m) >= 2 ? [{ k: 'mission', act: 'hunted' }] : []
+			if (goal.flips || more.length) addJob(g, { title, eff: { text: '', pre: [], steps: [{ k: 'guide', entry: goal.entry, pack: card(m.id).pack, why }, ...(goal.flips ? [{ k: 'flip', to: { r: 'self' } } as Step] : []), ...more], auto: true }, src: m.uid, ranger: g.acting ?? g.lead })
+			else missionEntry(g, goal.entry, why, false, card(m.id).pack)
 		}
 	}
 }
@@ -3103,13 +3222,35 @@ function missionsOnLeave(g: Game, camp: boolean) {
 			case '01427B':
 				if (at === SPIRE && SPIRE_GROUPS.every((id) => m.saved?.includes(id))) missionEntry(g, '1.30', `${title}: all three groups are saved and you travel away from Spire`, camp)
 				break
+			case '03360B':
+				missionEntry(g, '1.104', `${title}: you travel away (the game completes the mission)`, camp, 'LoA')
+				completeMission(g, m.uid)
+				break
+			case '03362A':
+				if (!m.tokens) break
+				m.tokens = 0
+				log(g, `${title}: the surveys are discarded.`)
+				break
 		}
 	}
 }
 /** "Arrive at …" that needs more than the name printed on the card (entries.ts reads those). */
-function missionsOnArrive(g: Game, m: Inst, loc: CardDef) {
+function missionsOnArrive(g: Game, m: Inst, loc: CardDef): boolean {
 	const title = nameOf(g, m.uid)
+	const does = (entry: string, why: string, ...acts: MissionAct[]) => {
+		addJob(g, { title, eff: { text: '', pre: [], steps: [{ k: 'guide', entry, pack: 'LoA', why: `${title}: ${why}` }, ...acts.map((act): Step => ({ k: 'mission', act }))], auto: true }, src: m.uid, ranger: g.lead })
+		return true
+	}
 	switch (m.id + m.side) {
+		case '03360A':
+			if (loc.id === LOA.market) return does('1.103', `you arrived at ${loc.name} (the game sets up the swap meet)`, 'swapMeet')
+			break
+		case '03361B':
+			if (loc.id === CHIMNEY) return does('1.102b', `you arrived at ${loc.name} (the game completes the mission and shuffles ${m.subject ? card(m.subject).name : 'your friend'} into the path deck)`, 'homecoming')
+			break
+		case '03363A':
+			if (m.subject ? m.subject === loc.id : SUBJECTS['03363'].includes(loc.id)) return does('1.110', `you arrived at ${loc.name}${m.subject ? '' : ' (only if it is marked UNEXPLORED on your tracker)'} (the game swaps the missions and sets up the rescue deck)`, 'explore')
+			break
 		case '01414A':
 		case '01414B':
 			if (m.subject ? m.subject === loc.id : SUBJECTS['01414'].includes(loc.id)) missionEntry(g, '1.50', `${title}: you arrived at ${loc.name}${m.subject ? ` (${shortDays(g, m)})` : ' (only if this is where Journey sends you)'}`)
@@ -3124,12 +3265,57 @@ function missionsOnArrive(g: Game, m: Inst, loc: CardDef) {
 			if (/Ranger Station/i.test(loc.traits ?? '')) missionEntry(g, '1.46', `${title}: you arrived at ${loc.name}, a Ranger Station`)
 			break
 	}
+	return false
 }
+/** What a mission sets up at this location, whether the Rangers travelled there or start the day there. Before Arrival Setup. */
+function missionsSetUp(g: Game, locId: string) {
+	const set = (m: Inst, act: MissionAct) => addJob(g, { title: nameOf(g, m.uid), eff: { text: '', pre: [], steps: [{ k: 'mission', act }], auto: true }, src: m.uid, ranger: g.lead })
+	for (const m of missionsUp(g)) {
+		if (m.id + m.side === '03362B' && locId === LOA.ziggurats) set(m, 'ziggurats')
+		if (m.id + m.side === '03363B' && locId === m.subject) set(m, 'rescueDeck')
+		if (m.id === '03376' && (locId === LOA.cistern || locId === LOA.rootway)) set(m, 'overrun')
+	}
+}
+function completeMission(g: Game, uid: number) {
+	const m = g.inst[uid]
+	if (!m) return
+	g.missions = g.missions.filter((u) => u !== uid)
+	log(g, `Mission complete: ${nameOf(g, uid)}.`)
+	const { id, side, subject } = m
+	g.completed = [...(g.completed ?? []), { id, side, ...(subject ? { subject } : {}) }]
+	for (const R of g.rangers) if (R.token === uid) R.token = null
+	// the person who was with you, or the cards kept under it, go back to the collection
+	if (RESCUE.includes(id) && side === 'B') for (const i of Object.values(g.inst)) if (i.id === subject) removeInst(g, i.uid, 'collection')
+	for (const a of attachments(g, uid)) removeInst(g, a.uid, 'collection')
+	if (id === '03360') delete g.swap
+	delete g.inst[uid]
+}
+/** The map location, its terrain and its path decks come back from beneath Spirit Council. */
+function wakeUp(g: Game) {
+	const d = g.dream
+	if (!d) return
+	for (const i of Object.values(g.inst)) if (g.inst[i.uid] && i.kind === 'path' && !(i.attachedTo != null && g.inst[i.attachedTo]?.kind === 'mission' && i.faceDown)) removeInst(g, i.uid, 'collection')
+	for (const R of g.rangers) if (R.token === g.location) R.token = null
+	delete g.inst[g.location]
+	g.inst[d.loc.uid] = d.loc
+	g.location = d.loc.uid
+	Object.assign(g, { terrain: d.terrain, pathDeck: d.pathDeck, pathDiscard: d.pathDiscard, decks: d.decks })
+	delete g.dream
+	log(g, `The Rangers wake at ${nameOf(g, g.location)}.`)
+}
+/** Spirits of the Estians in play (path cards or reward cards). */
+const estians = (g: Game) => new Set(inPlay(g).filter((i) => i.zone === 'reach' || i.zone === 'along').map((i) => nameOf(g, i.uid)).filter((n) => Object.keys(ESTIANS).some((id) => card(id).name === n))).size
 /** A mission card was just added by the guide. */
 function missionGained(g: Game, m: Inst) {
 	const act = (a: MissionAct) => addJob(g, { title: nameOf(g, m.uid), eff: { text: '', pre: [], steps: [{ k: 'mission', act: a }], auto: true }, src: m.uid, ranger: g.lead })
+	if (!m.subject && SUBJECTS[m.id]?.length === 1) m.subject = SUBJECTS[m.id][0]
+	if (RESCUE.includes(m.id) && m.side === 'B') return act('bringAttach')
+	if (m.id === '03374' && m.side === 'B') return act('bringAttach')
+	if (m.id === '03359') return act('lead')
+	if (m.id === '03360' && m.side === 'B') return act('swapSetup')
+	if (m.id === '03363' && m.side === 'B' && m.subject === g.inst[g.location]?.id) return act('rescueDeck')
+	if (m.id === '03368' && m.side === 'B') return act('journey')
 	if (/The attached being gains Persistent/i.test(textOf(g, m.uid))) act('help')
-	if (m.id === '01429' && m.side === 'B') return act('bringAttach')
 	if (m.id === '01428' && m.side === 'B') return act('bring')
 	// the subject is attached facedown to its mission, wherever it was (FAQ)
 	if (m.subject && card(m.subject).back === 'path') {
@@ -3140,14 +3326,15 @@ function missionGained(g: Game, m: Inst) {
 }
 /** The other side is a new mission (or the confrontation of the same one). */
 function missionFlipped(g: Game, m: Inst) {
-	Object.assign(m, { progress: 0, tokens: 0, told: false })
+	// Spore Specimens keeps its spores on both sides
+	Object.assign(m, { progress: 0, told: false, ...(m.id === '03365' ? {} : { tokens: 0 }) })
 	delete m.prey
-	delete m.saved
+	if (m.id !== '03376') delete m.saved
 	for (const R of g.rangers) if (R.token === m.uid) R.token = null
 	if (m.attachedTo != null) removeInst(g, m.uid, 'discard')
 	// Lure / Confront and Accommodation / Intervention stay the same line on the tracker
-	if (!['01428', '01418'].includes(m.id)) Object.assign(m, { since: g.day, boxes: 0 })
-	if (m.side === 'B' && ['01428', '01429'].includes(m.id)) missionGained(g, m)
+	if (!['01418', '03365', ...DAY_FLIP].includes(m.id)) Object.assign(m, { since: g.day, boxes: 0 })
+	if (m.side === 'B' && ['01428', '01429', '03360', '03361', '03363', '03368', '03374'].includes(m.id)) missionGained(g, m)
 }
 /** The steps only missions have. */
 function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'wait' | 'stop' | 'pause' {
@@ -3171,6 +3358,34 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 	const enter = (id: string, why: string, area?: 'reach', quiet = false, who = r) => {
 		takeCopy(g, id)
 		return putPathInPlay(g, id, who, why, area, quiet ? 'none' : undefined, quiet)
+	}
+	/** Shuffles copies of a path card into the path deck, as many as the box still has. */
+	const shuffleIn = (id: string, n: number) => {
+		const k = Math.max(0, Math.min(n, spare(g, id)))
+		if (!k) return
+		g.pathDeck = shuffle([...g.pathDeck, ...Array<string>(k).fill(id)], g.rng)
+		log(g, `${k > 1 ? `${k} × ` : ''}${card(id).name} ${k > 1 ? 'are' : 'is'} shuffled into the path deck.`)
+	}
+	const shortOf = (id: string) => card(id).name.replace(/,.*$/, '')
+	const voiced = () => inPlay(g).find((i) => marks(g, i.uid, 'voice'))
+	/** Flips new cards from the swappables deck; when none are left at all, the swap meet is over. */
+	const offer = (n: number) => {
+		const up = g.swap!.deck.splice(0, n)
+		g.swap!.offer.push(...up)
+		if (up.length) log(g, `Now on offer: ${up.map((id) => card(id).name).join(', ')}.`)
+		const meet = mission(g, '03360B')
+		if (g.swap!.offer.length || !meet) return
+		missionEntry(g, '1.104', `${nameOf(g, meet.uid)}: the last swappable is gone (the game completes the mission)`, false, 'LoA')
+		completeMission(g, meet.uid)
+	}
+	/** At the swap meet the Valley cards in the path deck are 3 humans (and Ren Kobo himself is in play). */
+	const villagers = (kobo: boolean) => {
+		const valley = setAll(g, 'The Valley')
+		g.pathDeck = g.pathDeck.filter((id) => !valley.includes(id))
+		if (kobo && !named(LOA.kobo)) enter(LOA.kobo, 'finds', undefined, true)
+		const people = shuffle([...new Set(valley)].filter((id) => /\bHuman\b/.test(card(id).traits ?? '') && !(kobo && id === LOA.kobo) && spare(g, id) > 0), g.rng).slice(0, 3)
+		g.pathDeck = shuffle([...g.pathDeck, ...people], g.rng)
+		log(g, `The Valley cards in the path deck are ${people.map(shortOf).join(', ')}.`)
 	}
 	switch (act) {
 		case 'storm': {
@@ -3208,16 +3423,17 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 			}
 			return 'ok'
 		}
+		case 'lurk':
 		case 'scoutReclaimers':
 		case 'lureReclaimers': {
-			const n = scouted(g, job, key, 2 * Math.max(0, job.effort))
+			const n = scouted(g, job, key, act === 'lurk' ? 1 : 2 * Math.max(0, job.effort))
 			if (n === null) return 'wait'
 			const top = g.pathDeck.splice(0, n)
-			const found = top.filter((id) => /\bReclaimer\b/.test(card(id).traits ?? ''))
+			const found = top.filter((id) => (act === 'lurk' ? card(id).type === 'Being' : /\bReclaimer\b/.test(card(id).traits ?? '')))
 			const rest = top.filter((id) => !found.includes(id))
 			g.pathDeck.unshift(...rest)
 			for (const id of found) putPathInPlay(g, id, r, 'finds', undefined, act === 'lureReclaimers' ? 'none' : undefined)
-			if (!found.length && top.length) log(g, `No Reclaimer among those ${top.length} cards.`)
+			if (!found.length && top.length) log(g, act === 'lurk' ? 'Nothing comes out of the dark.' : `No Reclaimer among those ${top.length} cards.`)
 			if (g.ended || !rest.length) return 'ok'
 			g.queue.unshift({ kind: 'scout', ranger: r, deck: 'path', cards: rest })
 			return 'pause'
@@ -3328,7 +3544,7 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 		}
 		case 'provoke': {
 			const q = m && quarry(g, m)
-			const e = q && q.progress >= 2 * nRangers(g) ? P(g, q.uid).challenge.crest : undefined
+			const e = q && q.progress >= 2 * nRangers(g) ? challengeOf(g, q.uid).crest : undefined
 			if (q && e) g.jobs.splice(1, 0, { ...job, title: `${nameOf(g, q.uid)} ${SYM_LABEL.crest}`, eff: e, src: q.uid, stage: 'cond', i: 0, picks: {}, that: null, chal: false })
 			return 'ok'
 		}
@@ -3376,6 +3592,422 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 			if (!p) return 'wait'
 			Object.assign(m, { attachedTo: p[0], zone: 'attached' })
 			log(g, `${nameOf(g, m.uid)} is attached to ${nameOf(g, p[0])}.`)
+			return 'ok'
+		}
+		// ------------------------------------------------ Legacy of the Ancestors (loamissions.ts)
+		case 'lead': {
+			const c = candidates(g, { words: ['feature'], path: true }, job)
+			if (!m || !c.length) return 'ok'
+			const p = job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'choose', title: job.title, text: 'Attach it to which feature? (choose nothing if the entry has you attach it to something else)', options: c, min: 0, max: 1, key, ranger: r })
+				return 'wait'
+			}
+			if (p.length) {
+				Object.assign(m, { attachedTo: p[0], zone: 'attached' })
+				log(g, `${nameOf(g, m.uid)} is attached to ${nameOf(g, p[0])}.`)
+			}
+			return 'ok'
+		}
+		case 'hunted':
+			// after the person has entered play
+			addJob(g, { title: job.title, eff: { text: '', pre: [], steps: [{ k: 'searchPath', f: { words: ['predator'] }, then: 'play' }], auto: true }, src: null, ranger: g.lead })
+			return 'ok'
+		case 'homecoming': {
+			if (!m) return 'ok'
+			const who = Object.values(g.inst).find((i) => i.id === m.subject)
+			if (who) {
+				log(g, `${card(who.id).name} is shuffled into the path deck.`)
+				removeInst(g, who.uid, 'shuffle')
+			}
+			completeMission(g, m.uid)
+			return 'ok'
+		}
+		case 'dark':
+			if (m?.attachedTo != null && g.inst[m.attachedTo] && typeOf(g, m.attachedTo) === 'Feature' && !illuminated(g, m.attachedTo)) sufferFatigue(g, r, 1, job.title)
+			return 'ok'
+		case 'ziggurats':
+			shuffleIn(LOA.ziggurat, 2)
+			return 'ok'
+		case 'zigUp': {
+			const k = g.pathDiscard.indexOf(LOA.ziggurat)
+			if (k < 0) return 'ok'
+			g.pathDiscard.splice(k, 1)
+			g.pathDeck = shuffle([...g.pathDeck, LOA.ziggurat], g.rng)
+			log(g, `${card(LOA.ziggurat).name} is shuffled into the path deck.`)
+			return 'ok'
+		}
+		case 'zigDown': {
+			const c = inPlay(g).filter((i) => i.id === LOA.ziggurat).map((i) => i.uid)
+			if (!c.length || !marks(g, g.location, 'power')) return 'ok'
+			const p = pickOne(c, 'move 1 power to which Unstable Ziggurat?')
+			if (!p) return 'wait'
+			addMarks(g, g.location, 'power', -1)
+			addTokens(g, p[0], 'tokens', 1)
+			return 'ok'
+		}
+		case 'surge': {
+			const R = nRangers(g)
+			if (!m || m.tokens <= 2 * R || g.rangers[r].token !== m.uid) return 'ok'
+			m.tokens -= R
+			log(g, `Power surge: ${R} power discarded from ${nameOf(g, m.uid)}.`)
+			injure(g, r, 1)
+			return 'ok'
+		}
+		case 'explore': {
+			if (!m) return 'ok'
+			if (!m.subject) {
+				const yes = askOnce(g, job, key, job.title, `${nameOf(g, g.location)} is marked UNEXPLORED`, 'Another location is')
+				if (yes === null) return 'wait'
+				if (!yes) return 'ok'
+				m.subject = g.inst[g.location].id
+			}
+			flip(g, m.uid)
+			// flipping it sets up the rescue deck, before Arrival Setup
+			g.jobs.splice(1, 0, g.jobs.pop()!)
+			return 'ok'
+		}
+		case 'rescueDeck': {
+			if (!m || g.decks?.rescue) return 'ok'
+			const people = TEAM.filter((id) => !m.saved?.includes(id) && !Object.values(g.inst).some((i) => i.id === id))
+			for (const id of people) for (const pile of [g.pathDeck, g.pathDiscard]) if (pile.includes(id)) pile.splice(pile.indexOf(id), 1)
+			g.decks = { ...g.decks, rescue: shuffle([LOA.rubble, LOA.guardian, LOA.guardian, ...people], g.rng) }
+			log(g, `Rescue deck: 1 Shifting Rubble, 2 Crimson Guardians${people.length ? ` and ${people.map((id) => shortOf(id)).join(', ')}` : ''}.`)
+			return 'ok'
+		}
+		case 'dig': {
+			const d = g.decks?.rescue
+			if (!d?.length) {
+				log(g, 'The rescue deck is empty.')
+				return 'ok'
+			}
+			const n = scouted(g, job, key, Math.max(0, job.effort))
+			if (n === null) return 'wait'
+			const top = d.splice(0, n)
+			const rest = top.filter((id) => id !== LOA.rubble)
+			const rubble = top.length - rest.length
+			d.unshift(...rest)
+			job.lastAmt = rubble
+			if (rubble) log(g, `Shifting Rubble was scouted: it stays on top of the rescue deck.`)
+			if (!rest.length) return 'ok'
+			g.queue.unshift({ kind: 'scout', ranger: r, deck: 'side:rescue', cards: rest })
+			return 'pause'
+		}
+		case 'digDraw': {
+			const d = g.decks?.rescue
+			if (!d) return 'ok'
+			for (let k = 0; k < (job.lastAmt ?? 0); k++) d.unshift(LOA.rubble)
+			const id = d.shift()
+			if (id) putPathInPlay(g, id, r, 'digs out')
+			return 'ok'
+		}
+		case 'dugOut':
+		case 'reburied': {
+			const t = mission(g, '03363B')
+			if (!m || !t) return 'ok'
+			const id = m.id
+			if (act === 'dugOut') {
+				log(g, `${nameOf(g, m.uid)} is safe.`)
+				removeInst(g, m.uid, 'collection')
+				if (t.saved?.includes(id)) return 'ok'
+				t.saved = [...(t.saved ?? []), id]
+				bubble(g, t)
+			} else {
+				log(g, `${nameOf(g, m.uid)} is shuffled back into the rescue deck.`)
+				removeInst(g, m.uid, 'collection')
+				g.decks = { ...g.decks, rescue: shuffle([...(g.decks?.rescue ?? []), id], g.rng) }
+			}
+			return 'ok'
+		}
+		case 'aftershock':
+			if (g.decks?.rescue?.length) {
+				g.decks.rescue = shuffle(g.decks.rescue, g.rng)
+				log(g, 'The rescue deck is shuffled.')
+			}
+			return 'ok'
+		case 'collect':
+		case 'extract': {
+			const k = act === 'collect' ? 'spores' : 'adapters'
+			const to = mission(g, act === 'collect' ? '03365A' : '03366A')
+			const n = m && to ? Math.min(Math.max(0, job.effort), marks(g, m.uid, k)) : 0
+			if (!n) return 'ok'
+			addMarks(g, m!.uid, k, -n)
+			to!.tokens += n
+			log(g, `${nameOf(g, to!.uid)} now has ${to!.tokens} ${to!.tokens === 1 ? k.slice(0, -1) : k}.`)
+			return 'ok'
+		}
+		case 'spread': {
+			const from = inPlay(g).filter((i) => i.kind === 'path' && marks(g, i.uid, 'spores') > 1).map((i) => i.uid)
+			if (!from.length) return 'ok'
+			const p = pickOne(from, 'spread the spores of which card?')
+			if (!p) return 'wait'
+			const others = activeCards(g, r, job.target).filter((u) => u !== p[0] && g.inst[u].kind === 'path' && g.inst[u].attachedTo == null)
+			if (!others.length) return 'ok'
+			const n = marks(g, p[0], 'spores')
+			const more = n % others.length
+			const q = more ? (job.picks[`${key}x`] ?? choose(g, job, `${key}x`, others, more, `${job.title}: ${Math.floor(n / others.length) ? 'which cards get 1 more spore' : 'which cards get a spore'}? (${n} to share between ${others.length})`)) : []
+			if (!q) return 'wait'
+			addMarks(g, p[0], 'spores', -n)
+			for (const u of others) addMarks(g, u, 'spores', Math.floor(n / others.length) + (q.includes(u) ? 1 : 0))
+			return 'ok'
+		}
+		case 'bloom':
+			for (const u of activeCards(g, r, job.target)) if (g.inst[u].kind === 'path' && marks(g, u, 'spores')) addMarks(g, u, 'spores', 1)
+			return 'ok'
+		case 'distribute': {
+			const n = m ? Math.min(Math.max(0, job.effort), m.tokens) : 0
+			if (!n) {
+				log(g, 'There are no spores on the mission to distribute.')
+				return 'ok'
+			}
+			if (spare(g, LOA.cloud) <= 0) {
+				log(g, 'Both Spore Clouds are already in play.')
+				return 'ok'
+			}
+			const c = candidates(g, { path: true }, job).filter((u) => ((typeOf(g, u) === 'Being' && !traitsOf(g, u).includes('human')) || traitsOf(g, u).includes('flora')) && !attachments(g, u).some((a) => a.id === LOA.cloud))
+			if (!c.length) {
+				log(g, 'There is no non-human being or flora to test the spores on.')
+				return 'ok'
+			}
+			const p = pickOne(c, 'attach a Spore Cloud to which card?')
+			if (!p) return 'wait'
+			const u = addInst(g, LOA.cloud, 'attached', g.inst[p[0]].owner, 'path')
+			Object.assign(g.inst[u], { attachedTo: p[0], tokens: n })
+			m!.tokens -= n
+			log(g, `A Spore Cloud with ${n} spore${n > 1 ? 's' : ''} is attached to ${nameOf(g, p[0])}.`)
+			return 'ok'
+		}
+		case 'arc': {
+			const powered = (u: number) => g.inst[u].tokens > 0 && /^power$/i.test(card(g.inst[u].id).tokens?.name ?? '')
+			const c = candidates(g, { words: ['machine'], active: true }, job).filter((u) => powered(u) && marks(g, u, 'adapters'))
+			if (!c.length) return 'ok'
+			const p = pickOne(c, 'discard 1 power and 1 adapter from which machine?')
+			if (!p) return 'wait'
+			g.inst[p[0]].tokens--
+			log(g, `1 power removed from ${nameOf(g, p[0])}.`)
+			addMarks(g, p[0], 'adapters', -1)
+			return 'ok'
+		}
+		case 'error':
+			if (!m) return 'ok'
+			m.tokens++
+			log(g, `${nameOf(g, m.uid)}: ${m.tokens} error${m.tokens > 1 ? 's' : ''}.`)
+			return 'ok'
+		case 'council': {
+			if (!m) return 'ok'
+			const yes = askOnce(g, job, key, job.title, 'Now is the time: join Nal', 'Perhaps another day: each Ranger soothes 2 fatigue')
+			if (yes === null) return 'wait'
+			if (yes) flip(g, m.uid)
+			else for (let k = 0; k < nRangers(g); k++) soothe(g, k, 2)
+			return 'ok'
+		}
+		case 'journey': {
+			if (!m || g.dream) return 'ok'
+			for (const i of Object.values(g.inst)) if (g.inst[i.uid] && i.kind === 'path' && !isSpirit(g, i.uid) && (i.zone === 'reach' || i.zone === 'along' || i.attachedTo === g.location)) removeInst(g, i.uid, 'discard')
+			const gone = Object.entries(ESTIANS).filter(([, reward]) => g.rewards.includes(reward) || g.claimed?.includes(reward))
+			const spirits = Object.keys(ESTIANS).filter((id) => !gone.some(([x]) => x === id) && !inPlay(g).some((i) => i.id === id))
+			for (const id of [...spirits, LOA.nal]) {
+				g.pathDeck = without(g.pathDeck, [id])
+				g.pathDiscard = without(g.pathDiscard, [id])
+			}
+			const at = g.location
+			for (const a of attachments(g, at)) removeInst(g, a.uid, 'discard')
+			for (const R of g.rangers) if (R.token === at) R.token = null
+			g.dream = { loc: clone(g.inst[at]), terrain: g.terrain, pathDeck: g.pathDeck, pathDiscard: g.pathDiscard, ...(g.decks ? { decks: g.decks } : {}) }
+			delete g.inst[at]
+			g.location = addInst(g, LOA.knoll, 'surroundings', null, 'location')
+			g.decks = {}
+			g.pathDiscard = []
+			const here = inPlay(g).map((i) => i.id)
+			g.pathDeck = shuffle([...['Old-Growth', 'Grassland', 'Ravine'].flatMap((x) => without(setAll(g, x), here)), ...spirits], g.rng)
+			log(g, `The Rangers step into a vision of ${card(LOA.knoll).name}. New path deck: Old-Growth, Grassland and Ravine${spirits.length ? `, with ${spirits.map((id) => card(id).name).join(', ')}` : ''}.`)
+			if (!inPlay(g).some((i) => i.id === LOA.nal)) putPathInPlay(g, LOA.nal, r, 'is joined by', 'along', 'none', true)
+			// the vision starts with a refresh and a new round
+			for (const R of g.rangers) R.rested = true
+			g.acting = null
+			if (gone.length) g.queue.push({ kind: 'manual', title: job.title, text: `You already unlocked ${gone.map(([, x]) => card(x).name).join(', ')}: for each, one Ranger may find the reward card (unlocked rewards, their discard or their fatigue) and add it to their hand (☰, Search for a card).`, ranger: g.lead })
+			addJob(g, { title: job.title, eff: { text: '', pre: [], steps: [{ k: 'refresh' }], auto: true }, src: null, ranger: g.lead })
+			return 'ok'
+		}
+		case 'wake':
+			wakeUp(g)
+			if (m) completeMission(g, m.uid)
+			refresh(g)
+			return 'ok'
+		case 'speak': {
+			const nal = named(LOA.nal)
+			const n = zoneCards(g, 'reach', r).filter((i) => typeOf(g, i.uid) === 'Being').reduce((s, i) => s + marks(g, i.uid, 'guidance'), 0)
+			if (nal && n) addMarks(g, nal.uid, 'guidance', n)
+			return 'ok'
+		}
+		case 'leadOn': {
+			const c = zoneCards(g, 'reach', r).filter((i) => !hidden(g, i) && typeOf(g, i.uid) === 'Being').map((i) => i.uid)
+			if (!c.length) return 'ok'
+			const p = pickOne(c, 'which being leads the way?')
+			if (!p) return 'wait'
+			moveCard(g, p[0], 'along', r)
+			addMarks(g, p[0], 'guidance', marks(g, p[0], 'guidance'))
+			return 'ok'
+		}
+		case 'debris':
+			if (inPlay(g).filter((i) => i.id === LOA.rubble).length < nRangers(g)) g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ k: 'searchSet', set: 'General', f: { words: ['shifting rubble'] }, then: 'play', n: 1 }], auto: true }, stage: 'pre', i: 0, picks: {}, chal: false })
+			return 'ok'
+		case 'blind': {
+			if (!m) return 'ok'
+			const camo = m.prey ?? []
+			if (preyPresence(m) >= 5) {
+				g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ k: 'guide', entry: '1.133', pack: 'LoA', why: `${nameOf(g, m.uid)}: your blind has ${preyPresence(m)} presence of camouflage (the game flips the mission and puts the Wild Scuttlebus into play)` }, { k: 'flip', to: { r: 'self' } }], auto: true }, stage: 'pre', i: 0, picks: {}, chal: false })
+				return 'ok'
+			}
+			const p = job.picks[key]
+			if (camo.length && !p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `Discard 1 camouflage, or each Ranger suffers 1 fatigue. You have ${preyPresence(m)} of the 5 presence you need.`, ranger: r, key, from: 'list', cards: camo, options: camo.map((_, k) => k), optional: true })
+				return 'wait'
+			}
+			if (p && p[0] >= 0) {
+				g.pathDiscard.push(camo[p[0]])
+				m.prey = camo.filter((_, k) => k !== p[0])
+				log(g, `${card(camo[p[0]]).name} is discarded from the camouflage.`)
+			} else for (let k = 0; k < nRangers(g) && !g.ended; k++) sufferFatigue(g, k, 1, job.title)
+			return 'ok'
+		}
+		case 'hold': {
+			const on = g.rangers.map((_, k) => k).filter((k) => m?.attachedTo != null && g.rangers[k].token === m.attachedTo)
+			g.jobs.splice(1, 0, ...on.map((k): Job => ({ ...job, title: `${job.title}: ${rangerName(g, k)}`, ranger: k, eff: { text: '', pre: [], steps: unless('FOC', 'Let go: take back the Ranger token', [{ k: 'mission', act: 'letGo' }]), auto: true }, stage: 'pre', i: 0, picks: {}, chal: false })))
+			return 'ok'
+		}
+		case 'letGo':
+			g.rangers[r].token = null
+			log(g, `${rangerName(g, r)} can't hold on: their Ranger token returns to their role.`)
+			return 'ok'
+		case 'voice': {
+			const now = voiced()
+			const c = candidates(g, { words: ['flora'], path: true }, job).filter((u) => u !== now?.uid)
+			if (!c.length) {
+				log(g, 'There is no other flora for the voice to move to.')
+				return 'ok'
+			}
+			const p = pickOne(c, 'the voice token goes on which flora?')
+			if (!p) return 'wait'
+			if (now) addMarks(g, now.uid, 'voice', -1)
+			addMarks(g, p[0], 'voice', 1)
+			return 'ok'
+		}
+		case 'voiceMove': {
+			const now = voiced()
+			if (!now || !candidates(g, { words: ['flora'], path: true }, job).some((u) => u !== now.uid)) return 'ok'
+			const yes = askOnce(g, job, key, job.title, 'Suffer 1 fatigue: the voice moves to another flora', 'Leave the voice where it is')
+			if (yes === null) return 'wait'
+			if (yes) g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ k: 'fatigue', amt: { n: 1 }, who: 'you' }, { k: 'mission', act: 'voice' }], auto: true }, stage: 'pre', i: 0, picks: {}, chal: false })
+			return 'ok'
+		}
+		case 'voiceDim': {
+			const now = voiced()
+			if (!now || now.exhausted) return 'ok'
+			now.exhausted = true
+			log(g, `${nameOf(g, now.uid)} is exhausted.`)
+			return 'ok'
+		}
+		case 'voiceLost': {
+			const now = voiced()
+			if (!m || !now?.exhausted) return 'ok'
+			addMarks(g, now.uid, 'voice', -1)
+			flip(g, m.uid)
+			return 'ok'
+		}
+		case 'overrun': {
+			if (!m) return 'ok'
+			const at = g.inst[g.location].id
+			const fallen = m.side === 'B' ? true : askOnce(g, job, key, job.title, 'SPIRE FALLEN is written on our tracker', 'It isn’t')
+			if (fallen === null) return 'wait'
+			if (g.terrain !== 'deep_roots') for (const nm of ['Snarling Roots', 'Snapping Maw']) shuffleIn(setAll(g, 'Deep Roots').find((id) => card(id).name === nm)!, 1)
+			if (at === LOA.rootway) {
+				const id = setAll(g, 'General').find((x) => card(x).name === 'Locked Passage')
+				if (id && takeable(g, 'General').includes(id) && !named(id)) enter(id, 'finds')
+			}
+			if (fallen) {
+				shuffleIn(setAll(g, 'General').find((id) => card(id).name === 'Reclaimer Seeker')!, 2)
+				if (m.side === 'A') flip(g, m.uid)
+			}
+			return 'ok'
+		}
+		case 'reclaim': {
+			const rec = inPlay(g).filter((i) => i.kind === 'path' && traitsOf(g, i.uid).includes('reclaimer')).map((i) => i.uid)
+			const fl = candidates(g, { words: ['flora'], path: true, ready: true }, job)
+			if (!rec.length || !fl.length) return 'ok'
+			const p = pickOne(fl, 'exhaust which flora?')
+			if (!p) return 'wait'
+			const q = pickOne(rec, `add ${presence(g, p[0])} harm to which reclaimer?`, `${key}r`)
+			if (!q) return 'wait'
+			g.inst[p[0]].exhausted = true
+			log(g, `${nameOf(g, p[0])} is exhausted.`)
+			addTokens(g, q[0], 'harm', presence(g, p[0]))
+			return 'ok'
+		}
+		case 'swapMeet': {
+			if (!m) return 'ok'
+			const yes = askOnce(g, job, key, job.title, 'Hold the swap meet', 'We went on to 1.103a: the Hat was traded there')
+			if (yes === null) return 'wait'
+			villagers(yes)
+			if (yes) {
+				flip(g, m.uid)
+				return missionStep(g, 'swapSetup', job, key)
+			}
+			completeMission(g, m.uid)
+			return 'ok'
+		}
+		case 'swapSetup': {
+			if (g.swap) return 'ok'
+			// 2 copies of each core reward in the box
+			const deck = SWAPPABLES.filter((id) => !g.rewards.includes(id) && !g.claimed?.includes(id)).flatMap((id) => [id, id])
+			g.swap = { deck: shuffle(deck, g.rng), offer: [], discard: [] }
+			offer(3)
+			return 'ok'
+		}
+		case 'barter': {
+			if (!g.swap) return 'ok'
+			const R = g.rangers[r]
+			const can = g.swap.offer.map((_, k) => k).filter((k) => {
+				const c = card(g.swap!.offer[k])
+				return !c.aspect || !c.level || R.aspects[c.aspect] >= c.level
+			})
+			if (!can.length || !R.hand.length) {
+				log(g, `${R.name} has nothing to trade${can.length ? '' : ': they meet the requirements of none of the cards on offer'}.`)
+				return 'ok'
+			}
+			const want = job.picks[key]
+			if (!want) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `Take which card on offer? (${R.name} can use these)`, ranger: r, key, from: 'list', cards: g.swap.offer, options: can, optional: true })
+				return 'wait'
+			}
+			if (want[0] < 0) return 'ok'
+			const give = job.picks[`${key}g`]
+			if (!give) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `Give which card from your hand for ${card(g.swap.offer[want[0]]).name}? It leaves your deck (it can come back at camp).`, ranger: r, key: `${key}g`, from: 'hand', options: R.hand.map((_, k) => k), optional: true })
+				return 'wait'
+			}
+			if (give[0] < 0) return 'ok'
+			const [id] = g.swap.offer.splice(want[0], 1)
+			const [back] = R.hand.splice(give[0], 1)
+			R.hand.push(id)
+			if (R.deckList.includes(back)) R.deckList.splice(R.deckList.indexOf(back), 1)
+			R.deckList.push(id)
+			g.gone = [...(g.gone ?? []), { ranger: r, id: back, aside: true }, { ranger: r, id, gain: true }]
+			g.claimed = [...(g.claimed ?? []), id]
+			log(g, `${R.name} trades ${card(back).name} for ${card(id).name}: that reward is unlocked.`)
+			offer(1)
+			return 'ok'
+		}
+		case 'swapOut':
+		case 'swapOutEach': {
+			if (!g.swap) return 'ok'
+			const n = Math.min(g.swap.offer.length, act === 'swapOut' ? 1 : candidates(g, { words: ['human'], active: true }, job).filter((u) => typeOf(g, u) === 'Being').length)
+			for (let k = 0; k < n; k++) {
+				const [id] = g.swap.offer.splice(pick(g.swap.offer.length, g.rng), 1)
+				g.swap.discard.push(id)
+				log(g, `${card(id).name} is traded away by someone else.`)
+			}
+			if (n) offer(n)
 			return 'ok'
 		}
 	}
@@ -3581,6 +4213,23 @@ export function baseTests(g: Game, r: number) {
 	return COMMON_TESTS
 }
 export const isSpirit = (g: Game, uid: number) => !!g.inst[uid] && P(g, uid).keywords.includes('Spirit')
+/** Missions whose test is for other cards ("Each human gains the following test"), and which. */
+const GRANTS: Record<string, (g: Game, m: Inst, uid: number) => boolean> = {
+	'03360B': (g, _, uid) => typeOf(g, uid) === 'Being' && traitsOf(g, uid).includes('human'), // Kobo's Swap Meet
+	'03365A': (g, _, uid) => marks(g, uid, 'spores') > 0, // Spore Specimens
+	'03366A': (g, _, uid) => marks(g, uid, 'adapters') > 0, // Artificial Adaptation
+	'03366B': (g, m, uid) => uid === m.uid && g.inst[g.location].id === LOA.orlin, // Assembly Required, at Orlin's Vault
+	'03374B': (_, m, uid) => uid === m.attachedTo, // Before the Mandibles
+}
+/** A card's tests: its own, then the ones missions give it. */
+export function testsOf(g: Game, uid: number): TestDef[] {
+	const i = g.inst[uid]
+	const own = i.kind === 'mission' && GRANTS[i.id + i.side] ? [] : P(g, uid).tests
+	const more = missionsUp(g).flatMap((m) => (GRANTS[m.id + m.side]?.(g, m, uid) ? P(g, m.uid).tests : []))
+	return more.length ? [...own, ...more] : own
+}
+/** Unstable Ziggurat: "While your [ranger] is on this structure, you can perform …" */
+const offBoard = (g: Game, r: number, uid: number, k: number) => g.inst[uid].id === LOA.ziggurat && k === 1 && g.rangers[r].token !== uid
 export function availableTests(g: Game, r: number): TestChoice[] {
 	const out: TestChoice[] = baseTests(g, r).map((t) => ({ src: null, test: t.key, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: t.targets || null }))
 	for (const i of onTable(g)) {
@@ -3588,7 +4237,7 @@ export function availableTests(g: Game, r: number): TestChoice[] {
 		if (i.zone === 'player' && i.owner !== r) continue
 		if (i.zone === 'attached' && i.attachedTo != null && g.inst[i.attachedTo]?.zone === 'player' && g.inst[i.attachedTo]?.owner !== r) continue
 		if (!testOpen(g, i.uid)) continue
-		P(g, i.uid).tests.forEach((t, k) => out.push({ src: i.uid, test: k, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
+		testsOf(g, i.uid).forEach((t, k) => offBoard(g, r, i.uid, k) || out.push({ src: i.uid, test: k, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
 	}
 	return out
 }
@@ -3607,6 +4256,8 @@ export function commonTargetOk(g: Game, key: string, uid: number, r: number | nu
 	// The Ferrymen: "Rangers can Connect with features that have the Mycelial keyword."
 	// Mycelial Incense: "You can Connect with flora features."
 	if (key === 'connect' && ty === 'Feature' && traitsOf(g, uid).includes('flora') && zoneCards(g, 'player', r).some((i) => /You can Connect with flora features/i.test(flat(i.id)))) return true
+	// Ghost in the Mycelia: "You can Connect with flora features."
+	if (key === 'connect' && ty === 'Feature' && mission(g, '03375B') && traitsOf(g, uid).includes('flora')) return true
 	if (key === 'connect' && ty === 'Feature') return has(g, uid, 'Mycelial') && inPlay(g).some((i) => /Rangers can Connect with features that have the Mycelial keyword/i.test(textOf(g, i.uid)))
 	if (key === 'connect') return ty === 'Being' && !has(g, uid, 'Disconnected')
 	if (key === 'avoid') return ty === 'Being'
@@ -3631,8 +4282,9 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 		const si = g.inst[it.src]
 		// Rulebook, Tests: any card in play except cards in other Rangers' player areas
 		if (si.zone === 'player' && si.owner != null && si.owner !== r) return `${nameOf(g, it.src)} is in ${rangerName(g, si.owner)}'s player area.`
-		const t = P(g, it.src).tests[it.test]
+		const t = testsOf(g, it.src)[it.test]
 		if (!t) return 'Unknown test.'
+		if (offBoard(g, r, it.src, it.test)) return `${rangerName(g, r)}'s Ranger token must be on ${nameOf(g, it.src)}.`
 		if (!testOpen(g, it.src)) return shut(g, it.src) && shapeOf(g, it.src) ? `${nameOf(g, it.src)} already has a being attached.` : g.inst[it.src].kind === 'mission' ? `${nameOf(g, it.src)} has this test only at a non-pivotal location.` : `${nameOf(g, it.src)} has this test only while it is illuminated.`
 		;({ aspect, approach, name, diff } = t)
 		if (target == null && g.inst[it.src].zone !== 'player') target = it.src
@@ -3647,7 +4299,7 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	if (err) return err
 	if (typeof it.test === 'string' && SPIRIT_TESTS.some((x) => x.key === it.test) && !g.rangers[r].spiritspeak) g.rangers[r].spiritOnce = false
 	if (typeof it.test === 'number' && it.src != null) {
-		const t = P(g, it.src).tests[it.test]
+		const t = testsOf(g, it.src)[it.test]
 		if (t.use) {
 			g.inst[it.src].tokens -= t.use
 			usedToken(g, it.src, r)
@@ -3657,9 +4309,9 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	// "Reduce the difficulty of this test by 1 for each flora in play." (The Brilliant Gardener)
 	let less = 0
 	if (typeof it.test === 'number' && it.src != null) {
-		const rd = P(g, it.src).tests[it.test].raw.match(/Reduce the difficulty of this test by 1 for each (\w+) in play/i)
+		const rd = testsOf(g, it.src)[it.test].raw.match(/Reduce the difficulty of this test by 1 for each (\w+) in play/i)
 		if (rd) less = onTable(g).filter((i) => matches(g, i.uid, { words: [rd[1].toLowerCase()] }, null)).length
-		const lt = P(g, it.src).tests[it.test].raw.match(/If this \w+ is illuminated, decrease the difficulty of this test by (\d+)/i)
+		const lt = testsOf(g, it.src)[it.test].raw.match(/If this \w+ is illuminated, decrease the difficulty of this test by (\d+)/i)
 		if (lt && illuminated(g, it.src)) less += Number(lt[1])
 	}
 	log(g, `${rangerName(g, r)} performs ${name}${target != null ? ` on ${nameOf(g, target)}` : ''}.`)
@@ -3983,7 +4635,7 @@ export function testDef(g: Game, pr: Extract<import('./types').Prompt, { kind: '
 	if (pr.card) return parsedOf(pr.card).tests[pr.test as number]
 	if (pr.src == null || !g.inst[pr.src] || typeof pr.test === 'string') return undefined
 	const p = P(g, pr.src)
-	return pr.mt != null ? p.momentTests?.[pr.mt] : p.tests[pr.test]
+	return pr.mt != null ? p.momentTests?.[pr.mt] : testsOf(g, pr.src)[pr.test]
 }
 /** Group tests: energy the other Rangers can commit. */
 function othersOf(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test' }>, it: Extract<Intent, { t: 'commit' }>) {
@@ -4324,10 +4976,10 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	const active = [...new Set([...activeCards(g, r, pr.target), ...helpers.flatMap((h) => activeCards(g, h, null))])]
 	g.chal.order = active
 	for (const sym of icons2) for (const u of active) {
-		const own = P(g, u).challenge[sym]
+		const own = challengeOf(g, u)[sym]
 		// Mycelial: the challenge effects of the other mycelial cards too (the same effect counts once)
 		const more = mycelium(g, u)
-			.map((m) => P(g, m).challenge[sym])
+			.map((m) => challengeOf(g, m)[sym])
 			.filter((x, k, l): x is Effect => !!x && x.text !== own?.text && l.findIndex((y) => y?.text === x.text) === k)
 		const e = own ?? more.shift()
 		if (!e) continue
@@ -4396,6 +5048,14 @@ function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n
 	const i = g.inst[uid]
 	if (!i || n <= 0) return
 	if (what === 'progress' && /maximum of 1\[progress\] per test/i.test(textOf(g, uid))) n = Math.min(n, 1)
+	// Before the Mandibles: "You can add [progress] or [harm] to the attached being only while your [ranger] is on it." (what other cards do still counts)
+	if (what !== 'tokens' && mission(g, '03374B')?.attachedTo === uid && !(g.jobs[0]?.chal && !g.queue.length)) {
+		const who = g.jobs[0]?.ranger ?? g.acting ?? g.lead
+		if (g.rangers[who].token !== uid) {
+			log(g, `${rangerName(g, who)} has to be on ${nameOf(g, uid)} to add ${what} to it.`)
+			return
+		}
+	}
 	if (what === 'harm' && card(i.id).pack === 'Core' && /maximum of 1 ?\[harm\] per test/i.test(textOf(g, uid))) n = Math.min(n, 1)
 	const lt = card(i.id).pack === 'LoA' ? textOf(g, uid) : ''
 	if (what === 'progress' && lt) {
@@ -4525,6 +5185,12 @@ function checkClears(g: Game) {
 		// Crimson Guardian: "When there is no power on this being, discard it."
 		if (i.tokens <= 0 && i.kind === 'path' && !i.faceDown && /When there is no power on this being, discard it/i.test(card(i.id).text ?? '')) {
 			discardCard(g, i.uid)
+			continue
+		}
+		// Spore Cloud: "When there are no spores on this attachment, discard it."
+		if (i.id === LOA.cloud && i.tokens <= 0 && !g.jobs.some((j) => j.src === i.uid)) {
+			removeInst(g, i.uid, 'collection')
+			log(g, 'The Spore Cloud is spent.')
 			continue
 		}
 		// Ar Tel's Vaulting Rod
@@ -4674,6 +5340,7 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 	}
 	R.hand.splice(it.hand, 1)
 	log(g, `${R.name} plays ${c.name}${cost ? ` (${cost} ${aspect})` : ''}.`)
+	if (mission(g, '03368B') && (/\bEstian\b/i.test(c.traits ?? '') || Object.values(ESTIANS).includes(id))) g.queue.push({ kind: 'guide', entry: '1.119', why: `Spirit Council: you played ${c.name}, an Estian card`, pack: 'LoA' })
 	if (c.type === 'Moment') {
 		R.discard.push(id)
 		resolveMoment(g, r, id, it.target ?? null, costOf(id) === 'X' ? (it.x ?? 0) : 0)
@@ -4804,6 +5471,7 @@ export function canTravel(g: Game): string | null {
 	const t = threshold(g, g.location, 'prog')
 	if (t === null) return `${nameOf(g, g.location)} has no progress threshold; a card or the campaign guide tells you when you can leave.`
 	if (typeof t === 'number' && loc.progress < t && !g.bus) return `${nameOf(g, g.location)} needs ${t} progress to travel (has ${loc.progress}).`
+	if (mission(g, '03368B') && estians(g) < 3) return `You can leave only with 3 Estian spirits in play (${estians(g)} so far).`
 	const ob = onTable(g).find((i) => !i.exhausted && has(g, i.uid, 'Obstacle'))
 	if (ob) return `${nameOf(g, ob.uid)} (obstacle) prevents travel.`
 	return null
@@ -4886,6 +5554,17 @@ function decideTravel(g: Game) {
 		refresh(g)
 		return
 	}
+	// Spirit Council: travelling away ends the vision
+	const council = mission(g, '03368B')
+	if (council && g.dream) {
+		const why = `${nameOf(g, council.uid)}: you travel away with 3 Estian spirits (the game completes the mission and puts your real location back)`
+		const opts: { label: string; steps: Step[] }[] = [
+			{ label: 'Travel away with the spirits', steps: [{ k: 'guide', entry: '1.120', pack: 'LoA', why }, { k: 'mission', act: 'wake' }] },
+			{ label: 'Stay here for now', steps: [{ k: 'refresh' }] },
+		]
+		addJob(g, { title: 'All Rangers have rested', eff: { text: '', pre: [], steps: [{ k: 'options', opts, each: false }], auto: true }, src: council.uid, ranger: g.lead })
+		return
+	}
 	g.queue.push({ kind: 'travel' })
 	log(g, 'All Rangers have rested. Travel phase.')
 }
@@ -4948,6 +5627,13 @@ function otherAssembly(g: Game, loc: CardDef, terrain: string) {
 		} else if ((m = t.match(/^If your current terrain is (\w+), (.+)$/i))) {
 			ok = terrain === m[1].toLowerCase()
 			t = m[2]
+		} else if ((m = t.match(/^If the location is in the arcology, (.+)$/i))) {
+			ok = stratumOf(loc.id) > 0
+			t = m[1]
+		} else if (i.id === '03363' && i.side === 'A') {
+			// Collapse!: "When you arrive at a location in the Valley, search the Valley set for an Arcology Sinkhole and shuffle it into the path deck."
+			if (!stratumOf(loc.id)) out.cards.push(...pathCardsNamed(g, 'The Valley', 'Arcology Sinkhole', 1))
+			continue
 		} else if (/^(If|Based on)\b/i.test(t)) {
 			out.manual.push(`${c.name}: ${pda}`)
 			continue
@@ -5048,12 +5734,13 @@ function arrive(g: Game, locId: string, travelled = false) {
 	if (travelled)
 		for (const i of missionsUp(g)) {
 			const a = arrivalEntry(i.side === 'B' ? card(i.id).B?.text : card(i.id).text, locId)
-			missionsOnArrive(g, i, c)
-			if (a) g.queue.push({ kind: 'guide', entry: a.entry, why: `${nameOf(g, i.uid)}: you arrived at ${c.name}${a.when ? ` (only if you did so ${a.when})` : ''}`, pack: card(i.id).pack })
+			const done = missionsOnArrive(g, i, c)
+			if (a && !done) g.queue.push({ kind: 'guide', entry: a.entry, why: `${nameOf(g, i.uid)}: you arrived at ${c.name}${a.when ? ` (only if you did so ${a.when})` : ''}`, pack: card(i.id).pack })
 		}
 	const pB = parsedOf(locId, 'B')
 	const pb = pB.arrival.length || pB.guide ? pB : parsedOf(locId, 'A')
 	if (pb.guide) readEntry(g, locId, pb.guide, `Arriving at ${c.name}`)
+	missionsSetUp(g, locId)
 	let who = g.lead
 	let first = true
 	for (const a of pb.arrival) {
@@ -5136,6 +5823,8 @@ function goTo(g: Game, to: string, path: string, camp: boolean) {
 	}
 	g.location = addInst(g, to, 'surroundings', null, 'location')
 	g.terrain = path
+	// Spore Specimens: gathering in the Fungal Forest, testing everywhere else
+	for (const m of missionsUp(g)) if (m.id === '03365' && (m.side === 'B') === (path === 'fungal_forest')) flip(g, m.uid)
 	log(g, `The Rangers travel along the ${TERRAINS[path] ?? path} path to ${card(to).name}.`)
 	addTokens(g, g.location, 'progress', 2 * routes)
 	if (camp) {
@@ -5255,7 +5944,7 @@ export interface DaySetup {
 	terrain: string
 	weather: string
 	weatherSide?: 'A' | 'B'
-	missions: { id: string; side?: 'A' | 'B'; subject?: string; /** the day it was received */ day?: number; boxes?: number }[]
+	missions: { id: string; side?: 'A' | 'B'; subject?: string; /** the day it was received */ day?: number; boxes?: number; saved?: string[] }[]
 	rewards?: string[]
 	lead?: number
 	/** Expansions in play (pack codes): their path cards join the Valley, General and terrain sets. */
@@ -5334,7 +6023,7 @@ export function newDay(s: DaySetup): Game {
 	g.weather = [addInst(g, sky.id, 'surroundings', null, 'weather', sky.side)]
 	for (const m of s.missions) {
 		const u = addInst(g, m.id, 'surroundings', null, 'mission', m.side ?? 'A')
-		Object.assign(g.inst[u], { since: m.day ?? s.day, boxes: m.boxes ?? 0, ...(m.subject ? { subject: m.subject } : {}) })
+		Object.assign(g.inst[u], { since: m.day ?? s.day, boxes: m.boxes ?? 0, ...(m.saved?.length ? { saved: m.saved.slice() } : {}), ...(m.subject ?? (SUBJECTS[m.id]?.length === 1 ? SUBJECTS[m.id][0] : undefined) ? { subject: m.subject ?? SUBJECTS[m.id][0] } : {}) })
 		g.missions.push(u)
 	}
 	log(g, `Day ${s.day} begins at ${card(s.location).name}. Weather: ${nameOf(g, g.weather[0])}.`)
@@ -5353,8 +6042,10 @@ function afterMulligans(g: Game) {
 		if (sd) addJob(g, { title: `${nameOf(g, u)}: start of day`, eff: sd, src: u, ranger: g.lead })
 	}
 	// Rescue: "Start of the Day: [guide] 1.47": the person enters play with the mission attached
-	const m = mission(g, '01429B')
-	if (m) addJob(g, { title: nameOf(g, m.uid), eff: { text: '', pre: [], steps: [{ k: 'guide', entry: '1.47', pack: 'Core', why: `${nameOf(g, m.uid)}: start of the day (${shortDays(g, m)}; the game puts them into play)` }, { k: 'mission', act: 'bringAttach' }], auto: true }, src: m.uid, ranger: g.lead })
+	const cage = mission(g, '03377A')
+	const quake = cage && RATTLING[daysSince(g, cage)]
+	if (quake) missionEntry(g, quake, `${nameOf(g, cage.uid)}: ${shortDays(g, cage)}`, false, 'LoA')
+	for (const m of missionsUp(g)) if (RESCUE.includes(m.id) && m.side === 'B') addJob(g, { title: nameOf(g, m.uid), eff: { text: '', pre: [], steps: [{ k: 'guide', entry: m.id === '03361' ? '1.102d' : '1.47', pack: card(m.id).pack, why: `${nameOf(g, m.uid)}: start of the day (${shortDays(g, m)}; the game puts them into play)` }, { k: 'mission', act: 'bringAttach' }], auto: true }, src: m.uid, ranger: g.lead })
 }
 
 // ---------------------------------------------------------------- manual fixes
@@ -5487,14 +6178,7 @@ function manual(g: Game, m: ManualOp): string | null {
 			return null
 		}
 		case 'removeMission': {
-			g.missions = g.missions.filter((u) => u !== m.uid)
-			log(g, `Mission complete: ${nameOf(g, m.uid)}.`)
-			const { id, side, subject } = g.inst[m.uid]
-			g.completed = [...(g.completed ?? []), { id, side, ...(subject ? { subject } : {}) }]
-			for (const R of g.rangers) if (R.token === m.uid) R.token = null
-			// Rescue: the person goes back to the collection
-			if (id === '01429' && side === 'B') for (const i of Object.values(g.inst)) if (i.id === subject) removeInst(g, i.uid, 'collection')
-			delete g.inst[m.uid]
+			completeMission(g, m.uid)
 			return null
 		}
 		case 'weather': {

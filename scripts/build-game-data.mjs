@@ -124,6 +124,12 @@ const CARD_FIX = {
 	},
 	// Repellent Spores
 	'02223': { from: 'exhaust a flora.', to: 'exhaust a flora or prey.' },
+	// Legacy's General set: copies in the box (numbered x/28 on the cards), and the tokens the missions put on them
+	'03345': { qty: 4 },
+	'03346': { qty: 6 },
+	'03347': { qty: 4 },
+	'03352': { qty: 2, tokens: { n: 0, name: 'spores', per: false } },
+	'03354': { qty: 2, tokens: { n: 0, name: 'power', per: false } },
 }
 const cards = {}
 for (const [id, c] of Object.entries(db)) {
@@ -282,7 +288,8 @@ for (const [id, c] of Object.entries(db)) {
 		const r = rcFind(a.pack_code, nameA, 'location')
 		if (r?.path_deck_assembly) o.pda = r.path_deck_assembly.replace(/<f>[\s\S]*?<\/f>/g, '').replace(/<[^>]+>/g, '').trim()
 	}
-	o.qty = qty[id] ?? 1
+	o.qty = CARD_FIX[id]?.qty ?? qty[id] ?? 1
+	if (CARD_FIX[id]?.tokens) o.tokens = CARD_FIX[id].tokens
 	if (type === 'Location') o.key = slug(a.name)
 	cards[id] = o
 }

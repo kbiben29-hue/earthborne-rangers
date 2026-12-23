@@ -93,6 +93,12 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   in the surroundings. Mission `Inst` fields: `subject`, `since` (day received), `boxes` (bubbles; saved by `finishDay`), `told`, `prey`, `saved`; path
   cards have `vines` / `trails`, the location `mucus`. `heldAside()` = path cards out of their set. Entries due as the day ends: `g.ended.entries`.
   The card pictures win over game.json's text (Lure, Rescue, Thunderhead and Gathering Storm were worded differently in the data).
+- `src/engine/loamissions.ts` — Legacy missions, same idea (`LOA_MISSION_BUILT`, card ids in `LOA_CARDS`; goals, attach places, day-only flips `DAY_FLIP`, `NAMED_BOXES` and
+  `RESCUE` stay in `missions.ts`). `Inst.marks` = tokens a mission puts on cards (spores, adapters, power on the location, guidance, voice; `addMarks()`). `testsOf()` = a card's
+  tests plus the ones missions give it (`GRANTS`): use it, not `P().tests`. `challengeOf()` = challenge effects, unless a Spore Cloud replaces them. `missionsSetUp()` = what a
+  mission sets up at a location before Arrival Setup, travelled or not. `g.decks.rescue` = Buried Survey Team's rescue deck; `g.swap` = Kobo's Swap Meet; `g.dream` = the real
+  location and path decks while in Spirit Council's vision (`wakeUp()`). `Inst.saved` = which places / people the bubbles are for, kept in `CampaignMission.saved`. Collapse!'s
+  subject is the UNEXPLORED location. `completeMission()` when the game itself finishes one.
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
 - Community decks: `scripts/update-decks.mjs` → `data/community-decks.json` (published RangersDB decks: name, author, cards, likes; no write-ups; Mondays, in the
   "Update Earthborne cards" workflow). RangersDB's API refuses other sites' pages (CORS), so the game reads this file from raw.githubusercontent, or the copy
@@ -139,9 +145,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Conductor, Influential, Gratitude of the Valley, Superior Trail, Brightfruit Tree's response.
 2. Done: tracker weather per day (`WEATHER_SCHEDULE`, `weatherMode` difficulty), entries above days
    (`entriesForDay`, `dayEntries`), days 31–45. Rules audit vs the rulebook: `src/engine/rules.test.ts`.
-3. Done: title-bar entries for every box, replaced by missions where they say so (`src/engine/entries.ts`). Still by hand: Collapse!'s
-   UNEXPLORED location and rescue deck and Spirit Council's Estian Ranger cards
-   (Journey, Lure and Search arrivals: `missionsOnArrive`).
+3. Done: title-bar entries for every box, replaced by missions where they say so (`src/engine/entries.ts`). (Journey, Lure and Search arrivals: `missionsOnArrive`.)
 4. Online play with a friend (PeerJS, like Afterlife).
 5. Expansion order agreed with Kris: SoV (done, see above) → Spire in Bloom + Shadow of the Storm (in: campaign
    `expansions`, `g.packs`, `setAll()` merges sets across packs, `buildPathDeck` reads the location's `pda`
@@ -151,8 +155,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
-   (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions,
-   the printed
+   (in: see Layout; missions done, but the Heart's. Still by hand, in this order: the Heart and Prototype, their emotions, organs (Beat Regulator, Nutrient
+   Injector, Vagus Capacitor) and missions (Heart Attack 03367B, Overgrown / Jury Rigged 03369, Cardiac Therapy 03370, Clear! 03371, The Cage Crumbles; give their tests with
+   `GRANTS`); then Burdened Archelon, Sparking Circuits, Spindlescuttler Warren, Slithering Vines, Sap Applicator; the printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
    sets, missions, weather, Otherworld deck, effigies, Arcology…). Into the Maw: only its 5 Ranger cards exist.

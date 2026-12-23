@@ -5,6 +5,7 @@
 import { stratumOf } from '../data/data'
 import { LOA_BUILT, LOA_REWRITE } from './arcology'
 import { REWARD_BUILT, REWARD_REWRITE } from './legacyrewards'
+import { LOA_MISSION_BUILT, LOA_MISSION_REWRITE } from './loamissions'
 import { MISSION_BUILT } from './missions'
 import { CORE_BUILT } from './rangercards'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
@@ -198,8 +199,8 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	const key = id + side
 	// an arcology location's back is the same card again (arrival reads that side)
 	const loa = stratumOf(id) ? `${id}A` : key
-	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`] ?? REWARD_REWRITE[`${key}:${part}`]
-	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
+	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`] ?? REWARD_REWRITE[`${key}:${part}`] ?? LOA_MISSION_REWRITE[`${key}:${part}`]
+	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? LOA_MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {
@@ -228,6 +229,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	const r = get('refresh')
 	if (r !== undefined) p.refresh = effect(r)
 	p.refresh = make('refresh') ?? p.refresh
+	if (get('startOfDay') === '') p.startOfDay = undefined
 	const e = get('enters')
 	if (e !== undefined) p.enters = effect(e)
 	p.enters = make('enters') ?? p.enters

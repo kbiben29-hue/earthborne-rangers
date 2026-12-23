@@ -480,6 +480,16 @@ export function Board({
 					)}
 					<div className="loc">{tile(g.location)}</div>
 					<div className="row">{missions.map((u) => tile(u, true))}</div>
+					{g.swap && (
+						<div className="offer" title={`On offer at the swap meet (${g.swap.deck.length} left in the swappables deck). Hold a card to read it.`}>
+							<span className="zone-label">On offer · {g.swap.deck.length} more</span>
+							<div className="row">
+								{g.swap.offer.map((id, k) => (
+									<img key={`${id}${k}`} src={cardImg(id)} alt={card(id).name} data-look={id} draggable={false} />
+								))}
+							</div>
+						</div>
+					)}
 					<div className="piles">
 						<Pile label="Path" n={g.pathDeck.length} back="back-path.jpg" anchor="path-deck" onClick={() => setPanel('search')} />
 						<Pile label="Discard" n={g.pathDiscard.length} face={lastPath} anchor="path-discard" onClick={() => g.pathDiscard.length && setPileView({ title: 'Path discard', ids: g.pathDiscard.slice().reverse() })} />

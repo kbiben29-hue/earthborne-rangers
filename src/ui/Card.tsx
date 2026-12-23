@@ -77,6 +77,11 @@ export function CardTile({
 						{inst.trails} trail
 					</span>
 				)}
+				{Object.entries(inst.marks ?? {}).map(([k, n]) => (
+					<span key={k} className="badge tok" title={`${k[0].toUpperCase()}${k.slice(1)} token${n === 1 ? '' : 's'} (from a mission)`}>
+						{k === 'voice' ? '🗣 voice' : `${n} ${k}`}
+					</span>
+				))}
 				{!!inst.mucus && (
 					<span className="badge tok" title="Mucus (3 bring a Reclaimer Polyp)">
 						{inst.mucus} mucus
@@ -84,12 +89,12 @@ export function CardTile({
 				)}
 				{!!inst.prey?.length && (
 					<span className="badge tok" title={`Set aside: ${inst.prey.map((id) => card(id).name).join(', ')}`}>
-						🦌{inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5
+						{inst.id === '03374' ? '🍄' : '🦌'}{inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5
 					</span>
 				)}
 				{!!inst.saved?.length && (
-					<span className="badge tok" title={`Saved: ${inst.saved.map((id) => card(id).name).join(', ')}`}>
-						{inst.saved.length}/3 saved
+					<span className="badge tok" title={`${['03362', '03376'].includes(inst.id) ? 'Done' : 'Saved'}: ${inst.saved.map((id) => card(id).name).join(', ')}`}>
+						{inst.saved.length}/{inst.id === '03376' ? 2 : 3} {['03362', '03376'].includes(inst.id) ? 'done' : 'saved'}
 					</span>
 				)}
 				{inst.kind === 'mission' && !!inst.boxes && (

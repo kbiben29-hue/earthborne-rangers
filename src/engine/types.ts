@@ -39,6 +39,8 @@ export interface Inst {
 	vines?: number
 	trails?: number
 	mucus?: number
+	/** Tokens a mission has put on this card, by name: spores, adapters, power (on the location), guidance, voice. */
+	marks?: Record<string, number>
 	/** Missions: the location or path card it's about, the day it was received, bubbles checked on the tracker. */
 	subject?: string
 	since?: number
@@ -47,7 +49,7 @@ export interface Inst {
 	told?: boolean
 	/** Lure: prey set aside. */
 	prey?: string[]
-	/** The Fall of Spire: groups led to safety. */
+	/** The Fall of Spire: groups led to safety. Legacy: the locations or people checked off (kept on the campaign tracker). */
 	saved?: string[]
 	/** Gardener / Wanderer Spirit: when this card is cleared by progress and discarded, its progress moves to that spirit. */
 	heir?: number
@@ -238,7 +240,13 @@ export interface Game {
 	/** Progress that was on the card cleared last (A Dear Friend). */
 	cleared?: number
 	/** Cards that left a Ranger's deck for good today, or joined it (`gain`), in order. */
-	gone?: { ranger: number; id: string; gain?: boolean }[]
+	gone?: { ranger: number; id: string; gain?: boolean; /** displaced, not returned to the collection */ aside?: boolean }[]
+	/** Kobo's Swap Meet: the swappables deck, the cards on offer, and its own discard. */
+	swap?: { deck: string[]; offer: string[]; discard: string[] }
+	/** Rewards gained during the day. */
+	claimed?: string[]
+	/** Spirit Council: the real location, terrain and path decks, set aside until the Rangers wake. */
+	dream?: { loc: Inst; terrain: string; pathDeck: string[]; pathDiscard: string[]; decks?: Record<string, string[]> }
 	/** A test is waiting on what to do with its revealed challenge card: what was committed, and the answers so far. */
 	reveal?: { it: Extract<Intent, { t: 'commit' }>; picks: number[] }
 	/** Dace: this Ranger may take another test right away. */

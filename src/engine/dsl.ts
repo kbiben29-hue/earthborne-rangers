@@ -277,11 +277,17 @@ export type Step =
 	| { k: 'taleEnergy' }
 	/** Call the Scuttlebus: go on to the travel decision; 1 = whatever the location's threshold, 2 = up to two paths away as well. */
 	| { k: 'decideTravel'; bus: 0 | 1 | 2 }
+	/** On to the refresh phase (and a new round). */
+	| { k: 'refresh' }
 	/** What core missions do (missions.ts); carried out by missionStep() in engine.ts. */
 	| { k: 'mission'; act: MissionAct }
 
 export type MissionAct =
 	| 'mucus' | 'quisi' | 'keepAttached' | 'scoutReclaimers' | 'lureReclaimers' | 'moveMark' | 'addMark' | 'dropMark' | 'nip' | 'commune' | 'strain'
+	// Legacy of the Ancestors (loamissions.ts)
+	| 'lead' | 'lurk' | 'hunted' | 'homecoming' | 'dark' | 'ziggurats' | 'zigUp' | 'zigDown' | 'surge' | 'explore' | 'rescueDeck' | 'dig' | 'digDraw' | 'dugOut' | 'reburied' | 'aftershock'
+	| 'collect' | 'spread' | 'bloom' | 'distribute' | 'extract' | 'arc' | 'error' | 'council' | 'journey' | 'wake' | 'speak' | 'leadOn' | 'debris' | 'blind' | 'hold' | 'letGo'
+	| 'voice' | 'voiceMove' | 'voiceDim' | 'voiceLost' | 'overrun' | 'reclaim' | 'swapMeet' | 'swapSetup' | 'barter' | 'swapOut' | 'swapOutEach'
 	| 'track' | 'deluge' | 'sweep' | 'collapse' | 'poach' | 'provoke' | 'prowl' | 'bring' | 'bringAttach' | 'carry' | 'help' | 'storm'
 
 /** A step with an optional condition ("If X, Y" in the middle of an effect). */
@@ -335,6 +341,8 @@ export type Cond =
 	| { c: 'facedown'; min: number }
 	/** This card's presence is at least your aspect. */
 	| { c: 'presenceAspect'; aspect: Aspect }
+	/** "If you are at …": the location's name has this in it. */
+	| { c: 'at'; name: string }
 	/** That card has enough progress to clear. */
 	| { c: 'thatClears' }
 	/** The card this one is attached to. */

@@ -1,6 +1,6 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
 import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
-import { missionTitle, TODAY_ONLY } from '../engine/missions'
+import { DAY_FLIP, missionTitle, NAMED_BOXES, TODAY_ONLY } from '../engine/missions'
 import type { Game } from '../engine/types'
 
 export interface CampaignRanger {
@@ -32,6 +32,8 @@ export interface CampaignMission {
 	note: string
 	/** Bubbles checked off on the tracker. */
 	boxes: number
+	/** Which places or people those bubbles are for (Survey the Depths, Buried Survey Team, At the Source). */
+	saved?: string[]
 	/** The location or path card it's about (Journey, Lure, Search…). */
 	subject?: string
 }
@@ -212,8 +214,10 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		if (cr && !cr.deck.includes(LINGERING_INJURY)) cr.deck.push(LINGERING_INJURY)
 	}
 	// Lingering Injury removed during the day ("return this card to your collection"), cards traded with the elders and at the markets
-	for (const { ranger, id, gain } of g.gone ?? []) {
+	for (const { ranger, id, gain, aside } of g.gone ?? []) {
 		const d = n.rangers[ranger]?.deck
+		// traded at the swap meet: displaced, so it can come back at camp (an unlocked reward always can)
+		if (aside && d?.includes(id) && !/^Rewards?$/.test(card(id).set)) n.rangers[ranger].setAside.push(id)
 		if (gain) {
 			d?.push(id)
 			continue
@@ -221,6 +225,7 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		const k = d?.indexOf(id) ?? -1
 		if (k >= 0) d.splice(k, 1)
 	}
+	if (g.claimed?.length) n.rewards = [...new Set([...n.rewards, ...g.claimed])]
 	n.history.push({ day: n.day, summary: `${g.ended?.reason ?? 'Day ended.'} (${card(n.location).name})` })
 	n.day += 1
 	// the next day's weather comes from the campaign tracker
@@ -230,7 +235,9 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	delete n.under
 	// Missions completed during the day are crossed off
 	for (const d of g.completed ?? []) {
-		const k = n.missions.findIndex((x) => x.id === d.id && (x.subject ?? '') === (d.subject ?? ''))
+		const at = n.missions.findIndex((x) => x.id === d.id && (x.subject ?? '') === (d.subject ?? ''))
+		// its subject may have been named during the day
+		const k = at >= 0 ? at : n.missions.findIndex((x) => x.id === d.id && !x.subject)
 		if (k < 0) continue
 		n.missions.splice(k, 1)
 		n.events.push(`Completed: ${missionTitle(d.id, d.side, d.subject)} (day ${n.day - 1})`)
@@ -239,11 +246,13 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	for (const u of g.missions) {
 		const i = g.inst[u]
 		if (!i || TODAY_ONLY.includes(i.id)) continue
-		const m = n.missions.find((x) => x.id === i.id && (x.subject ?? '') === (i.subject ?? ''))
+		const m = n.missions.find((x) => x.id === i.id && (x.subject ?? '') === (i.subject ?? '')) ?? n.missions.find((x) => x.id === i.id && !x.subject)
 		if (!m) continue
+		if (i.subject) m.subject = i.subject
+		if (NAMED_BOXES.includes(i.id) && i.saved?.length) m.saved = i.saved.slice()
 		m.boxes = i.boxes ?? m.boxes
 		// Lure's confrontation has to be finished today: tomorrow she has to be tracked down again
-		if (i.id === '01428' || m.side === i.side) continue
+		if (DAY_FLIP.includes(i.id) || m.side === i.side) continue
 		m.side = i.side
 		m.day = i.since ?? m.day
 	}
