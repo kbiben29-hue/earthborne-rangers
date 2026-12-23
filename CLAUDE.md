@@ -24,7 +24,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   Ranger-card stats by pack + name wherever DragnCards has a picture but no text (ids differ between the two).
 - `data/challenge-deck.json` — read off the challenge card pictures (each aspect column sums to −3).
 - `scripts/build-game-data.mjs` — compacts the card db: thresholds (`{n, per}`, `{ranger}`, `{x}`),
-  keywords, icons, map links (`links: [{to, path}]`), prebuilt Rangers, copies per card.
+  `TYPE_FIX` (feature / being mixed up on DragnCards, read off the pictures), keywords, icons, map links (`links: [{to, path}]`), prebuilt Rangers, copies per card.
 - `src/data/data.ts` — typed access, `setCards(pack, set)`, `TERRAINS`, image base URL.
 - `src/engine/text.ts` — splits a card's text into parts: keywords, tests (success / "If you fail" /
   "whether you succeed or fail", `(use N token)`), challenge lines, Clear, Refresh, Start of Day, Arrival
@@ -42,7 +42,8 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   Reverb Locket), `g.calm` (presence 0 for some turns). `askOnce()` / `askNumber()` ask in the middle of a step.
 - Core path cards (end of `CORE_BUILT`): `g.reveal` = a test stopped at its challenge card (Throng of Life, Probability Compass): `commit()` puts the
   state back as it was, asks, then runs again from the start with the answers (same draw), so nothing is paid before the choice. `presence(g, uid, who)`:
-  `who` matters for the Dolewood Canoe. `Inst.waiting` = a facedown card on the location that enters play after travel (Evergreen Hall, Mount Nim);
+  `who` matters for the Dolewood Canoe. `Inst.waiting` = a facedown card on the location that enters play after travel (Evergreen Hall, Mount Nim, Cryptic Wayfinder, Decrepit
+  Station Platform; `draws` = the lead Ranger draws it); `g.waiting` keeps it out of the next path deck. `swapCard` = trading cards for good (elders, markets, Arboretum of Memory);
   The Philosopher's Garden: `veiled()` = a facedown path card on the table there. `P`, `nameOf`, `typeOf`, `traitsOf`, `textOf`, `presence`, `threshold`
   answer for it as a plain feature (`VEILED`: obstacle, presence 1, Identify); `inPlay()` still leaves it out (no printed text works), `onTable()` counts it.
   Read `textOf(g, uid)`, not `card(i.id).text`, for anything that could be facedown. `Inst.unseen` = drawn facedown: `unveil()` reads its entry and adds its
@@ -145,7 +146,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
    (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions,
-   Arboretum of Memory's swap, Cryptic Wayfinder / Station Platform's waiting card, "if this clears it" on the spirits, many reward cards; the printed
+   "if this clears it" on the spirits, many reward cards; the printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
    sets, missions, weather, Otherworld deck, effigies, Arcology…). Into the Maw: only its 5 Ranger cards exist.

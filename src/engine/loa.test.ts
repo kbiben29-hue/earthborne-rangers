@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { card, CARDS, CHALLENGE, PREBUILT, SETS, STRATA, stratumOf } from '../data/data'
-import { entriesForDay, newCampaign, underForDay } from '../campaign/campaign'
-import { apply, availableTests, canTravel, commonTargetOk, has, illuminated, keywords, nameOf, newDay, presence, putPathInPlay, testOptions, threshold, traitsOf, travelWays, tryApply, typeOf, veiled, zoneCards, type DaySetup } from './engine'
+import { entriesForDay, finishDay, newCampaign, underForDay } from '../campaign/campaign'
+import { apply, attachments, availableTests, buildPathDeck, canTravel, commonTargetOk, has, illuminated, keywords, nameOf, newDay, presence, putPathInPlay, testOptions, threshold, traitsOf, travelWays, tryApply, typeOf, veiled, zoneCards, type DaySetup } from './engine'
 import type { Game, Inst } from './types'
 
 const ranger = (k: string, name: string) => ({ name, role: PREBUILT[k].role, aspect: PREBUILT[k].aspect, deck: PREBUILT[k].deck })
@@ -426,4 +426,134 @@ test('Desert of Endless Night: whole days there leave nothing of it by hand, and
 		assert.ok(g.ended || g.round > 2, `seed ${seed}: round ${g.round}, ${g.queue[0]?.kind}`)
 	}
 	assert.ok(up > 5, `${up} turned faceup`)
+})
+
+// ---- Arboretum of Memory's swap; the cards Cryptic Wayfinder and Decrepit Station Platform leave waiting
+
+/** Performs a card's own test with a challenge card that adds 0, up to the first question it asks. */
+function perform(g: Game, src: number, energy: number): Game {
+	g = structuredClone(g)
+	for (const R of g.rangers) R.energy = { AWA: 5, FIT: 5, FOC: 5, SPI: 5 }
+	g = apply(g, { t: 'test', ranger: 0, src, test: 0 })
+	const h = g.queue[0]
+	assert.ok(h.kind === 'test')
+	g = structuredClone(g)
+	const k = g.challenge.findIndex((c) => CHALLENGE[c][h.aspect] === 0 && !CHALLENGE[c].reshuffle)
+	assert.ok(k >= 0)
+	g.challenge.unshift(...g.challenge.splice(k, 1))
+	return apply(g, { t: 'commit', energy, discards: [], extra: 0 })
+}
+/** The list being offered, after reading any entries. */
+function offered(g: Game): string[] {
+	const h = g.queue[0]
+	assert.ok(h?.kind === 'pickHand' && h.from === 'list', `${h?.kind}`)
+	return h.options.map((i) => h.cards![i])
+}
+const take = (g: Game, id: string | null) => {
+	const h = g.queue[0]
+	assert.ok(h?.kind === 'pickHand')
+	const index = id == null ? null : h.options.find((i) => h.cards![i] === id)
+	assert.notEqual(index, undefined, `${id} isn't offered`)
+	return apply(g, { t: 'pickHand', index: index! })
+}
+const count = (d: string[], id: string) => d.filter((x) => x === id).length
+const ARBORETUM = '03256'
+const swapTable = (hand: (id: string) => boolean) => {
+	const g = bare(ARBORETUM, 'cave_system')
+	const mine = g.rangers[0].deckList.find(hand)!
+	g.rangers[0].hand = [mine]
+	return { g, mine }
+}
+
+test('Arboretum of Memory: any card in hand for a starting moment or attachment, and the campaign deck changes', () => {
+	const { g, mine } = swapTable((id) => card(id).type === 'Gear')
+	const camp = newCampaign('t', setup(ARBORETUM).rangers.map((R) => ({ ...R, setAside: [] })))
+	let x = perform(g, g.location, 2)
+	assert.deepEqual(offered(x), [mine])
+	x = take(x, mine)
+	const list = offered(x)
+	const asp = card(g.rangers[0].aspectCard).aspects!
+	assert.deepEqual([...new Set(list.map((id) => card(id).type))].sort(), ['Attachment', 'Moment'])
+	for (const id of list) {
+		const c = card(id)
+		assert.ok(c.pack === 'Core' && !['Reward', 'Malady'].includes(c.set) && (!c.level || asp[c.aspect!] >= c.level), c.name)
+	}
+	const got = list.find((id) => card(id).type === 'Attachment')!
+	x = take(x, got)
+	assert.deepEqual(x.rangers[0].hand, [got])
+	assert.ok(!x.queue.some((h) => h.kind === 'manual'))
+	const after = finishDay(camp, x).rangers[0].deck
+	assert.equal(count(after, mine), count(camp.rangers[0].deck, mine) - 1)
+	assert.equal(count(after, got), count(camp.rangers[0].deck, got) + 1)
+	assert.equal(after.length, camp.rangers[0].deck.length)
+})
+test('Arboretum of Memory: you can change your mind at either question; an empty hand has nothing to trade', () => {
+	const { g, mine } = swapTable((id) => card(id).type === 'Moment')
+	const first = take(perform(g, g.location, 2), null)
+	const second = take(take(perform(g, g.location, 2), mine), null)
+	for (const x of [first, second]) {
+		assert.deepEqual(x.rangers[0].hand, [mine])
+		assert.ok(!x.gone?.length)
+	}
+	g.rangers[0].hand = []
+	const none = perform(g, g.location, 2)
+	assert.ok(!none.queue.some((h) => h.kind === 'pickHand' || h.kind === 'manual'))
+})
+test('Arboretum of Memory: Stewards of the Valley cards are offered only when the box is in the campaign', () => {
+	const { g, mine } = swapTable((id) => card(id).type === 'Gear')
+	const has2 = (x: Game) => offered(take(perform(x, x.location, 2), mine)).some((id) => card(id).pack === 'SoV')
+	assert.ok(!has2(g))
+	g.packs = [...g.packs!, 'SoV']
+	assert.ok(has2(g))
+})
+
+const go = (g: Game) => {
+	const x = travelPhase(g)
+	const way = travelWays(x).find((w) => !w.why)!
+	return apply(x, { t: 'travel', to: way.to, path: way.path, camp: false })
+}
+test('Cryptic Wayfinder: a card from the Arcology set waits facedown, and the lead Ranger draws it after you travel', () => {
+	const g = bare(byName('The Chimney'))
+	const w = put(g, 'Cryptic Wayfinder', 'along')
+	g.pathDeck = g.pathDeck.filter((id) => card(id).name !== 'Fractal Frog')
+	let x = perform(g, w, 3)
+	assert.ok(offered(x).every((id) => card(id).set === 'Arcology'))
+	const frog = byName('Fractal Frog')
+	x = take(x, frog)
+	const a = attachments(x, x.location)
+	assert.deepEqual(a.map((i) => [i.id, i.faceDown]), [[frog, true]])
+	assert.ok(!x.queue.some((h) => h.kind === 'manual'))
+	x.lead = 1
+	const n = settle(go(x))
+	assert.equal(Object.values(n.inst).filter((i) => i.id === frog && !i.faceDown).length, 1)
+	assert.equal(count([...n.pathDeck, ...n.pathDiscard], frog), 0)
+	assert.ok(n.log.some((l) => /Bryn draws Fractal Frog/.test(l)))
+})
+test('Decrepit Station Platform is a feature, and offers the Arcology and Artery sets but not itself', () => {
+	const g = bare(byName('Terminal Artery'))
+	const p = put(g, 'Decrepit Station Platform', 'along')
+	assert.equal(typeOf(g, p), 'Feature')
+	let x = perform(g, p, 1)
+	const list = offered(x)
+	assert.deepEqual([...new Set(list.map((id) => card(id).set))].sort(), ['Arcology', 'Artery'])
+	assert.ok(!list.includes(byName('Decrepit Station Platform')))
+	const bus = byName('Wild Scuttlebus')
+	x = take(x, bus)
+	assert.equal(attachments(x, x.location)[0].id, bus)
+	assert.equal(count([...x.pathDeck, ...x.pathDiscard], bus), 0)
+	const n = settle(go(x))
+	assert.equal(Object.values(n.inst).filter((i) => i.id === bus && !i.faceDown).length, 1)
+	assert.equal(count([...n.pathDeck, ...n.pathDiscard], bus), 0)
+})
+test('a waiting Artery card is never also shuffled into the next path deck', () => {
+	const bus = byName('Wild Scuttlebus')
+	for (let seed = 1; seed <= 20; seed++) {
+		const g = newDay(setup(byName('Severed Artery'), 'cave_system', seed))
+		g.waiting = [bus]
+		buildPathDeck(g, g.inst[g.location].id, 'cave_system')
+		assert.ok(!g.pathDeck.includes(bus), `seed ${seed}`)
+	}
+})
+test('cards DragnCards has as the wrong type go by their pictures', () => {
+	assert.deepEqual(['01271', '01277', '03291', '03313', '04018'].map((id) => card(id).type), ['Feature', 'Feature', 'Being', 'Feature', 'Being'])
 })

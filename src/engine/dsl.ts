@@ -85,6 +85,7 @@ export type Amount =
 	| { less: number }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
 
+type SwapType = 'Moment' | 'Gear' | 'Attachment'
 export type Step =
 	| { k: 'addTok' | 'remTok'; what: 'progress' | 'harm' | 'tokens'; amt: Amount; to: Ref }
 	| { k: 'exhaust' | 'ready' | 'discard' | 'flip' | 'shuffleIn' | 'topOfPath' | 'faceDown'; to: Ref }
@@ -212,13 +213,13 @@ export type Step =
 	// ---- Core path cards and locations (rangercards.ts)
 	/** Heart of the Swamp: it's set aside when it clears, and opens a way when you next travel. */
 	| { k: 'setAside' }
-	/** Attach a card of a set (or of a nearby pivotal location's set) facedown to the location; it enters play after you travel. */
-	| { k: 'waitCard'; from: 'nearby' | string }
-	| { k: 'putCard'; id: string }
+	/** Attach a card of a set (or of a nearby pivotal location's set) facedown to the location; it enters play after you travel (`draws`: the lead Ranger draws it). */
+	| { k: 'waitCard'; from: 'nearby' | string | string[]; draws?: boolean }
+	| { k: 'putCard'; id: string; draws?: boolean }
 	/** Draw n path cards, put 1 into play (one with ambush if there is one) and discard the rest. */
 	| { k: 'drawChoose'; n: number }
-	/** Trade a card of your deck for a starting card you meet the requirement of, for good. */
-	| { k: 'swapCard'; type: 'Moment' | 'Gear'; from: 'hand' | 'hand+discard'; to: 'hand' | 'play' }
+	/** Trade a card of your deck (`any`: of any type) for a starting card of these types you meet the requirement of, for good. */
+	| { k: 'swapCard'; type: SwapType | SwapType[]; any?: boolean; from: 'hand' | 'hand+discard'; to: 'hand' | 'play' }
 	/** Take another test after this one, dodging every path card (1 injury if it fails). */
 	| { k: 'again' }
 	/** The Whispering Fields: put 1 of n random facedown cards into play, without ambush / a random one, whose ambush injures. */

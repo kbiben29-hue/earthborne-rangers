@@ -34,7 +34,6 @@ export const LOA_REWRITE: Record<string, string> = {
 	'03335A:ab0': '',
 	// The Spiral Stairway
 	'03306A:test0': 'Move your [ranger] to this feature.',
-	// Cryptic Wayfinder / Decrepit Station Platform stay by hand (a facedown card waits on the location)
 	// Quisi Vos, Rapscallion
 	'03311A:sun': 'Either discard 1[progress] from this being, or discard 1 unique token from a machine, tech, or gear.',
 	// Gardener Spirit
@@ -84,6 +83,12 @@ export const LOA_BUILT: Record<string, () => Effect> = {
 	'03261A:refresh': built('Flip 1 path card that is not illuminated facedown. It keeps any attachments.', [{ k: 'veil', dark: true }]),
 	'03261A:arrival0': built('Draw 1 path card. It comes into play facedown along the way.', [{ k: 'drawPath', amt: { n: 1 }, faceDown: true }]),
 	'03261A:arrival1': built('Draw 1 path card. It comes into play facedown along the way.', [{ k: 'drawPath', amt: { n: 1 }, faceDown: true }]),
+	// Arboretum of Memory
+	'03256A:test0': built('Trade a card from your hand for a starting moment or attachment you meet the requirement of. Your deck changes for good.', [{ k: 'swapCard', type: ['Moment', 'Attachment'], any: true, from: 'hand', to: 'hand' }]),
+	// Cryptic Wayfinder
+	'03307A:test0': built('Attach any 1 card from the Arcology set facedown to the location. After you travel, the lead Ranger draws it.', [{ k: 'waitCard', from: 'Arcology', draws: true }]),
+	// Decrepit Station Platform
+	'03313A:test0': built('Attach any 1 card from the Arcology or Artery set facedown to the location. It enters play after you travel.', [{ k: 'waitCard', from: ['Arcology', 'Artery'] }]),
 	// Kinetic Transfer Pods
 	'03276A:test0': built('Move your [ranger] to this feature, or remove it.', [{ k: 'either', la: 'Move my Ranger token here', lb: 'Take my Ranger token off', a: [{ k: 'rangerToken', to: { r: 'self' } }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }] }]),
 	// Incendiary Lilies

@@ -34,7 +34,7 @@ export interface Inst {
 	/** Heart of the Swamp: when it's done clearing it's set aside, not discarded. */
 	aside?: boolean
 	/** Facedown on the location until the Rangers travel, then it enters play (`to`: only if they go there). */
-	waiting?: { to?: string }
+	waiting?: { to?: string; draws?: boolean }
 	/** Vine tokens (Trail of Vines) and trail tokens (Search) on a path card; mucus on the location. */
 	vines?: number
 	trails?: number

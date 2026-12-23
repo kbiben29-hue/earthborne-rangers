@@ -2047,7 +2047,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'waitCard': {
-			let set = s.from
+			let sets = [s.from].flat()
 			let to: string | undefined
 			if (s.from === 'nearby') {
 				const here = g.inst[g.location].id
@@ -2059,10 +2059,14 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 					return 'wait'
 				}
 				to = near[p[0]]
-				set = card(to).name
+				sets = [card(to).name]
 			}
-			const cards = takeable(g, set)
-			if (!cards.length) return 'ok'
+			const set = sets.join(' or ')
+			const cards = [...new Set(sets.flatMap((x) => takeable(g, x)))]
+			if (!cards.length) {
+				log(g, `${title}: no card from the ${set} set is left.`)
+				return 'ok'
+			}
 			const p = job.picks[key + 'c']
 			if (!p) {
 				g.queue.unshift({ kind: 'pickHand', title: job.title, text: to ? `Choose a card from the ${set} set. It enters play if you travel there.` : `Choose any card from the ${set} set. It enters play after you travel.`, ranger: r, key: key + 'c', from: 'list', cards, options: cards.map((_, k) => k), optional: false })
@@ -2071,12 +2075,12 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			const id = cards[p[0]]
 			takeCopy(g, id)
 			const u = addInst(g, id, 'attached', null, 'path')
-			Object.assign(g.inst[u], { attachedTo: g.location, faceDown: true, tokens: 0, waiting: to ? { to } : {} })
+			Object.assign(g.inst[u], { attachedTo: g.location, faceDown: true, tokens: 0, waiting: { ...(to ? { to } : {}), ...(s.draws ? { draws: true } : {}) } })
 			log(g, `${card(id).name} waits facedown on ${nameOf(g, g.location)}${to ? `, for ${card(to).name}` : ''}.`)
 			return 'ok'
 		}
 		case 'putCard': {
-			inline(g, () => putPathInPlay(g, s.id, r, 'meets'))
+			inline(g, () => putPathInPlay(g, s.id, r, s.draws ? 'draws' : 'meets'))
 			return 'ok'
 		}
 		case 'drawChoose': {
@@ -2099,8 +2103,10 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		}
 		case 'swapCard': {
 			const R = g.rangers[r]
-			const kind = s.type.toLowerCase()
-			const mine = [...new Set([...R.hand, ...(s.from === 'hand' ? [] : R.discard)])].filter((id) => card(id).type === s.type)
+			const types = [s.type].flat()
+			const want = types.map((t) => t.toLowerCase()).join(' or ')
+			const kind = s.any ? 'card' : want
+			const mine = [...new Set([...R.hand, ...(s.from === 'hand' ? [] : R.discard)])].filter((id) => s.any || types.some((t) => t === card(id).type))
 			if (!mine.length) {
 				log(g, `${title}: ${R.name} has no ${kind} to return.`)
 				return 'ok'
@@ -2112,14 +2118,14 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			}
 			if (p[0] < 0) return 'ok'
 			const back = mine[p[0]]
-			const cards = startingCards(g, r, s.type, back)
+			const cards = startingCards(g, r, types, back)
 			if (!cards.length) {
-				log(g, `${title}: no ${kind} in the collection to trade for.`)
+				log(g, `${title}: no starting ${want} in the collection to trade for.`)
 				return 'ok'
 			}
 			const q = job.picks[key + 'n']
 			if (!q) {
-				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `Trade ${card(back).name} for which starting ${kind}?`, ranger: r, key: key + 'n', from: 'list', cards, options: cards.map((_, k) => k), optional: true })
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `Trade ${card(back).name} for which starting ${want}?`, ranger: r, key: key + 'n', from: 'list', cards, options: cards.map((_, k) => k), optional: true })
 				return 'wait'
 			}
 			if (q[0] < 0) return 'ok'
@@ -2342,13 +2348,13 @@ function takeCopy(g: Game, id: string) {
 	pile.splice(pile.indexOf(id), 1)
 	if (inDeck) g.pathDeck = shuffle(g.pathDeck, g.rng)
 }
-const STARTING_SETS = ['Artisan', 'Forager', 'Shepherd', 'Traveler', 'Artificer', 'Conciliator', 'Explorer', 'Shaper']
-/** Starting moments / gear left in the collection that this Ranger meets the aspect requirement for (2 copies of each in the box). */
-function startingCards(g: Game, r: number, type: string, not: string): string[] {
+const STARTING_SETS = ['Artisan', 'Forager', 'Shepherd', 'Traveler', 'Tale Spinner', 'Artificer', 'Conciliator', 'Explorer', 'Shaper', 'Spirit Speaker']
+/** Starting cards of these types (core, and Stewards of the Valley when it's in the campaign) left in the collection that this Ranger meets the aspect requirement for (2 copies of each in the box). */
+function startingCards(g: Game, r: number, types: string[], not: string): string[] {
 	const R = g.rangers[r]
 	const owned = g.rangers.flatMap((x) => x.deckList)
 	return Object.values(CARDS)
-		.filter((c) => c.type === type && c.back === 'player' && c.pack === 'Core' && STARTING_SETS.includes(c.set) && c.id !== not && (!c.aspect || !c.level || R.aspects[c.aspect] >= c.level) && owned.filter((x) => x === c.id).length < 2)
+		.filter((c) => types.includes(c.type) && c.back === 'player' && (c.pack === 'Core' || (c.pack === 'SoV' && !!g.packs?.includes('SoV'))) && STARTING_SETS.includes(c.set) && c.id !== not && (!c.aspect || !c.level || R.aspects[c.aspect] >= c.level) && owned.filter((x) => x === c.id).length < 2)
 		.sort((a, b) => STARTING_SETS.indexOf(a.set) - STARTING_SETS.indexOf(b.set) || a.name.localeCompare(b.name))
 		.map((c) => c.id)
 }
@@ -4759,9 +4765,9 @@ export function buildPathDeck(g: Game, locId: string, terrain: string) {
 		}
 	}
 	// "Add 3 random cards from the Woods set to the path deck."
-	for (const mm of pda.matchAll(/Add (\d+) random cards from the ([\w' -]+?) set to the path deck/gi)) cards.push(...shuffle(setAll(g, mm[2]), g.rng).slice(0, Number(mm[1])))
+	for (const mm of pda.matchAll(/Add (\d+) random cards from the ([\w' -]+?) set to the path deck/gi)) cards.push(...shuffle(without(setAll(g, mm[2]), g.waiting), g.rng).slice(0, Number(mm[1])))
 	// "Randomly choose and shuffle only 2 cards from the Artery set into the path deck." / "Randomly shuffle 3 cards from the Woods set into the path deck."
-	for (const mm of pda.matchAll(/Randomly (?:choose and )?shuffle (?:only )?(\d+) cards? from the ([\w' -]+?) set into the path deck/gi)) cards.push(...shuffle(setAll(g, mm[2]), g.rng).slice(0, Number(mm[1])))
+	for (const mm of pda.matchAll(/Randomly (?:choose and )?shuffle (?:only )?(\d+) cards? from the ([\w' -]+?) set into the path deck/gi)) cards.push(...shuffle(without(setAll(g, mm[2]), g.waiting), g.rng).slice(0, Number(mm[1])))
 	// "Do not add X and Y to the path deck. Shuffle them together with 6 random cards from the Ravine set and 6 … This is the Otherworld deck."
 	if ((m = pda.match(/Do not add (.+?) to the path deck\. Shuffle them together with (.+?), then set them next to the path deck\. This is the ([\w' -]+?) deck/i))) {
 		const names = m[1].split(/,\s*| and /).map((x) => x.trim().toLowerCase())
@@ -4852,9 +4858,9 @@ function travel(g: Game, to: string, camp: boolean, path?: string): string | nul
 }
 /** Clear the table (rulebook, Travel), then arrive at the new location. */
 function goTo(g: Game, to: string, path: string, camp: boolean) {
-	// Mount Nim, Evergreen Hall, The Hearty Brew: the facedown cards that will enter play over there
-	const waiting = attachments(g, g.location).filter((a) => a.waiting && (!a.waiting.to || a.waiting.to === to)).map((a) => a.id)
-	g.waiting = waiting
+	// Mount Nim, Evergreen Hall, The Hearty Brew, Cryptic Wayfinder, Decrepit Station Platform: the facedown cards that will enter play over there
+	const waiting = attachments(g, g.location).filter((a) => a.waiting && (!a.waiting.to || a.waiting.to === to)).map((a) => ({ id: a.id, draws: a.waiting!.draws }))
+	g.waiting = waiting.map((w) => w.id)
 	missionsOnLeave(g, camp)
 	delete g.marsh
 	delete g.bonus
@@ -4898,7 +4904,7 @@ function goTo(g: Game, to: string, path: string, camp: boolean) {
 	buildPathDeck(g, to, path)
 	arrive(g, to, true)
 	delete g.waiting
-	for (const id of waiting) addJob(g, { title: `After you travel: ${card(id).name}`, eff: { text: '', pre: [], steps: [{ k: 'putCard', id }], auto: true }, src: null, ranger: g.lead })
+	for (const { id, draws } of waiting) addJob(g, { title: `After you travel: ${card(id).name}`, eff: { text: '', pre: [], steps: [{ k: 'putCard', id, draws }], auto: true }, src: null, ranger: g.lead })
 	fire(g, { e: 'arrive', ranger: g.lead })
 	refresh(g)
 }

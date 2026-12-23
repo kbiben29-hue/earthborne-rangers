@@ -112,12 +112,14 @@ const slug = (s) =>
 		.replace(/[^a-z0-9]+/g, '_')
 		.replace(/^_|_$/g, '')
 
+/** Feature / being mixed up on DragnCards; read off the card pictures. */
+const TYPE_FIX = { '01271': 'Feature', '03291': 'Being', '03313': 'Feature', '04018': 'Being' }
 const cards = {}
 for (const [id, c] of Object.entries(db)) {
 	const a = c.A
 	const b = c.B
 	if (!a?.name) continue
-	const type = a.type
+	const type = TYPE_FIX[id] ?? a.type
 	// two-sided cards named "Front / Back" on DragnCards
 	const [nm1, nm2] = a.name.split(' / ')
 	if (nm2 && b) b.name = nm2
