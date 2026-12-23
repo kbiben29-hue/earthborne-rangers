@@ -36,10 +36,11 @@ import {
 import { missionChoices, missionPick, missionTitle, TODAY_ONLY } from '../engine/missions'
 import { cardImg, HandCard, RulesText } from './Card'
 import { MapView } from './Board'
+import { DeckBrowser } from './Decks'
 
 // ------------------------------------------------------------------ home
 
-export function Home({ campaigns, open, create, remove, tutorial }: { campaigns: Campaign[]; open: (c: Campaign) => void; create: () => void; remove: (c: Campaign) => void; tutorial: (name: string) => void }) {
+export function Home({ campaigns, open, create, decks, remove, tutorial }: { campaigns: Campaign[]; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (name: string) => void }) {
 	const [tname, setTname] = useState('')
 	return (
 		<div className="screen home">
@@ -91,6 +92,9 @@ export function Home({ campaigns, open, create, remove, tutorial }: { campaigns:
 			</div>
 			<button className="primary big" onClick={create}>
 				New campaign
+			</button>{' '}
+			<button className="big" onClick={decks}>
+				Community decks
 			</button>
 			<p className="fine">
 				A fan project with no official standing. You need the Earthborne Rangers core box: the game shows you when to read campaign guide entries. Card data and pictures from the
@@ -108,7 +112,7 @@ function prevStep(steps: { next?: boolean; done?: boolean; target: string | null
 	return -1
 }
 
-export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name: string, rangers: CampaignRanger[], expansions: string[], guided: boolean, story?: string) => void; cancel: () => void; guideFirst?: boolean }) {
+export function NewCampaign({ done, cancel, guideFirst = false, start = [] }: { done: (name: string, rangers: CampaignRanger[], expansions: string[], guided: boolean, story?: string) => void; cancel: () => void; guideFirst?: boolean; /** Rangers already chosen (from the community decks). */ start?: CampaignRanger[] }) {
 	const [name, setName] = useState('Lure of the Valley')
 	const [guided, setGuided] = useState(guideFirst)
 	const [gk, setGk] = useState(0)
@@ -120,8 +124,14 @@ export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name:
 		if (name === 'Lure of the Valley' || name === 'Legacy of the Ancestors') setName(s ? 'Legacy of the Ancestors' : 'Lure of the Valley')
 		if (s) setExp([...new Set([...exp, s])])
 	}
-	const [rangers, setRangers] = useState<CampaignRanger[]>([])
+	const [rangers, setRangers] = useState<CampaignRanger[]>(start)
 	const [building, setBuilding] = useState(false)
+	const [browsing, setBrowsing] = useState(false)
+	// back from the community decks: show the Rangers just added
+	const toRangers = () => requestAnimationFrame(() => document.querySelector('[data-guide="rangers"]')?.scrollIntoView({ block: 'center' }))
+	useEffect(() => {
+		if (start.length) toRangers()
+	}, [])
 	const [pre, setPre] = useState('UndauntedSeeker')
 	const [pname, setPname] = useState('')
 	// the setup guide for new players
@@ -144,6 +154,19 @@ export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name:
 	useEffect(() => {
 		if (guided && gs.done) setGk(gk + 1)
 	})
+	if (browsing)
+		return (
+			<DeckBrowser
+				room={4 - rangers.length}
+				have={rangers.length}
+				back={() => (setBrowsing(false), toRangers())}
+				add={(r) => {
+					setRangers([...rangers, ...r].slice(0, 4))
+					setBrowsing(false)
+					toRangers()
+				}}
+			/>
+		)
 	if (building)
 		return (
 			<Builder
@@ -192,6 +215,7 @@ export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name:
 			<ul className="rangers-list">
 				{rangers.map((r, k) => (
 					<li key={k}>
+						<img src={cardImg(r.role)} alt="" data-look={r.role} />
 						<b>{r.name}</b> <small>{card(r.role).name}</small>
 						<button onClick={() => setRangers(rangers.filter((_, j) => j !== k))}>Remove</button>
 					</li>
@@ -219,7 +243,10 @@ export function NewCampaign({ done, cancel, guideFirst = false }: { done: (name:
 						</button>
 					</div>
 					<p className="sub">The four starter Rangers suggested in the core box, one per specialty.</p>
-					<button onClick={() => setBuilding(true)}>…or build your own Ranger</button>
+					<div className="btns">
+						<button onClick={() => (setBrowsing(true), scrollTo(0, 0))}>Pick a community deck</button>
+						<button onClick={() => setBuilding(true)}>Build your own Ranger</button>
+					</div>
 				</div>
 			)}
 			<div className="btns" data-guide="start">

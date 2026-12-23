@@ -2362,3 +2362,136 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 .hand-card.land img {
 	aspect-ratio: 1.4;
 }
+
+/* ------------------------------------------------ community decks */
+.rangers-list li img {
+	width: 34px;
+	border-radius: 4px;
+}
+.deck-tabs {
+	display: flex;
+	gap: 6px;
+	margin: 10px 0;
+}
+.deck-tabs button {
+	flex: 1;
+	min-height: 44px;
+	padding: 0.3em 0.4em;
+}
+.deck-tabs.sizes button {
+	display: grid;
+	justify-items: center;
+	line-height: 1.15;
+}
+.deck-tabs.sizes b {
+	font-size: 1.25rem;
+}
+.deck-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: 12px;
+	margin: 10px 0;
+}
+.deck-grid.n2 {
+	grid-template-columns: repeat(2, minmax(0, 200px));
+}
+.deck-grid.n3 {
+	grid-template-columns: repeat(3, minmax(0, 200px));
+}
+.deck-grid.n4 {
+	grid-template-columns: repeat(4, minmax(0, 200px));
+}
+@media (max-width: 560px) {
+	.deck-grid.n4 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.deck-tile {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	text-align: left;
+	padding: 8px;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+.deck-tile img {
+	width: 100%;
+	aspect-ratio: 0.716;
+	object-fit: cover;
+	border-radius: 7px;
+	background: var(--paper2);
+}
+.deck-meta {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	margin-top: auto;
+}
+.deck-asp {
+	display: inline-flex;
+	gap: 7px;
+}
+.deck-badge {
+	background: var(--forest);
+	color: #f4efe2;
+	border-radius: 999px;
+	padding: 2px 10px;
+	font-size: 0.78rem;
+	white-space: nowrap;
+}
+.deck-paste {
+	width: 100%;
+	font: inherit;
+	color: inherit;
+	background: #fffdf7;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	padding: 8px 10px;
+}
+.deck-file {
+	display: inline-flex;
+	align-items: center;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	padding: 0.42em 0.8em;
+	cursor: pointer;
+}
+.deck-file input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	min-height: 0;
+	opacity: 0;
+}
+.deck-file:focus-within {
+	outline: 2px solid var(--forest2);
+}
+.deck-head {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+}
+.deck-aspects {
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: 2px 14px;
+	font-weight: 700;
+	margin: 6px 0;
+}
+.deck-sheet .deck-add {
+	position: sticky;
+	bottom: calc(-20px - env(safe-area-inset-bottom));
+	background: var(--paper);
+	border-top: 1px solid var(--line);
+	padding: 6px 0 calc(12px + env(safe-area-inset-bottom));
+	margin-bottom: calc(-20px - env(safe-area-inset-bottom));
+}
+.deck-sheet .close {
+	float: right;
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	min-width: 44px;
+	min-height: 44px;
+}

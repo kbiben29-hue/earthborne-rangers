@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign } from './campaign/campaign'
+import { deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
 import { TODAY_ONLY } from './engine/missions'
 import type { Game, Intent } from './engine/types'
 import { Board } from './ui/Board'
 import { tutorialSetup } from './ui/lesson'
 import { CampaignView, Home, NewCampaign } from './ui/Screens'
+import { DeckBrowser } from './ui/Decks'
 import { useLongPress } from './ui/look'
 import { card } from './data/data'
 import { cardImg } from './ui/Card'
@@ -26,7 +27,7 @@ function LookLayer() {
 	)
 }
 
-type Screen = { s: 'home' } | { s: 'new' } | { s: 'campaign'; id: string } | { s: 'day'; id: string }
+type Screen = { s: 'home' } | { s: 'new'; rangers?: CampaignRanger[] } | { s: 'decks' } | { s: 'campaign'; id: string } | { s: 'day'; id: string }
 
 export default function App() {
 	const [campaigns, setCampaigns] = useState<Campaign[]>(() => loadAll())
@@ -109,7 +110,8 @@ export default function App() {
 		body = (
 			<NewCampaign
 				cancel={() => setScreen({ s: 'home' })}
-				guideFirst={!campaigns.some((x) => !x.tutorial)}
+				guideFirst={!screen.rangers && !campaigns.some((x) => !x.tutorial)}
+				start={screen.rangers}
 				done={(name, rangers, expansions, guided, story) => {
 					const c = { ...newCampaign(name, rangers, expansions, story), guided }
 					update(c)
@@ -117,6 +119,8 @@ export default function App() {
 				}}
 			/>
 		)
+	else if (screen.s === 'decks')
+		body = <DeckBrowser room={4} have={0} back={() => setScreen({ s: 'home' })} add={(rangers) => setScreen({ s: 'new', rangers })} />
 	else if (screen.s === 'campaign' && current)
 		body = <CampaignView c={current} update={update} startDay={startDay} resume={() => setScreen({ s: 'day', id: current.id })} back={() => setScreen({ s: 'home' })} />
 	else if (screen.s === 'day' && current?.game)
@@ -158,6 +162,7 @@ export default function App() {
 				campaigns={campaigns}
 				open={(c) => setScreen(c.tutorial ? { s: 'day', id: c.id } : { s: 'campaign', id: c.id })}
 				create={() => setScreen({ s: 'new' })}
+				decks={() => (setScreen({ s: 'decks' }), scrollTo(0, 0))}
 				tutorial={(name) => {
 					try {
 						for (const o of loadAll().filter((x) => x.tutorial)) deleteCampaign(o.id)

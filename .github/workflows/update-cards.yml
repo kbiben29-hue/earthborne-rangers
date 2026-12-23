@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/update-cards.mjs', '.github/workflows/update-cards.yml']
+    paths: ['scripts/update-cards.mjs', 'scripts/update-decks.mjs', '.github/workflows/update-cards.yml']
 
 permissions:
   contents: write
@@ -23,6 +23,10 @@ jobs:
         run: git clone --depth 1 https://github.com/harababurel/rangers-card-data /tmp/rangers-card-data
       - name: Build data/
         run: node scripts/update-cards.mjs /tmp/rangers-card-data
+      - name: Community decks (RangersDB)
+        # the card data is still saved if RangersDB is down
+        continue-on-error: true
+        run: node scripts/update-decks.mjs
       - name: Commit if anything changed
         run: |
           git config user.name "github-actions[bot]"

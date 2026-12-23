@@ -43,6 +43,10 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 - Core path cards (end of `CORE_BUILT`): `g.reveal` = a test stopped at its challenge card (Throng of Life, Probability Compass): `commit()` puts the
   state back as it was, asks, then runs again from the start with the answers (same draw), so nothing is paid before the choice. `presence(g, uid, who)`:
   `who` matters for the Dolewood Canoe. `Inst.waiting` = a facedown card on the location that enters play after travel (Evergreen Hall, Mount Nim);
+  The Philosopher's Garden: `veiled()` = a facedown path card on the table there. `P`, `nameOf`, `typeOf`, `traitsOf`, `textOf`, `presence`, `threshold`
+  answer for it as a plain feature (`VEILED`: obstacle, presence 1, Identify); `inPlay()` still leaves it out (no printed text works), `onTable()` counts it.
+  Read `textOf(g, uid)`, not `card(i.id).text`, for anything that could be facedown. `Inst.unseen` = drawn facedown: `unveil()` reads its entry and adds its
+  tokens the first time it's faceup (designer ruling: tokens stay through flips; turning faceup isn't entering play, so no ambush or "enters play").
   `g.bonus` = Dace's extra test; `g.marsh` = Heart of the Swamp set aside; `Inst.biscuits`; `g.gone` entries with `gain` = cards traded in for good
   (elders, Carbon Forge, markets), applied by `finishDay`. `emptied()` reads a card's "when there is no X on this" entry. A second Clear line is `clear1`.
 - dsl.ts `overreach()`: a card phrase that swallowed the rest of the sentence is refused, so the text is split differently or shown to do by hand;
@@ -81,6 +85,11 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   cards have `vines` / `trails`, the location `mucus`. `heldAside()` = path cards out of their set. Entries due as the day ends: `g.ended.entries`.
   The card pictures win over game.json's text (Lure, Rescue, Thunderhead and Gathering Storm were worded differently in the data).
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
+- Community decks: `scripts/update-decks.mjs` → `data/community-decks.json` (published RangersDB decks: name, author, cards, likes; no write-ups; Mondays, in the
+  "Update Earthborne cards" workflow). RangersDB's API refuses other sites' pages (CORS), so the game reads this file from raw.githubusercontent, or the copy
+  built in. `src/campaign/decks.ts`: `readList()` (card list or a copied deck page), `checkDeck()`, `suggest()` (1 Ranger: decks their authors played solo,
+  `for: 's'`; 2–4: `TEAMS` published as a set, then pairings by `fit()`). `src/ui/Decks.tsx` = the page (from Home and New campaign).
+  `STEWARDS_BY_HAND` (rangercards.ts) warns about cards still by hand: take a card off it when it's done.
 - `src/ui/` — `Board.tsx` (Holodeck-style table: felt, Ranger mats with piles, fanned hand with green glow on playable cards, click or drag to play, tap a card for its action bubble, right-click / "Look closer" to inspect; prompts float in `.tray`), `motion.ts` (cards fly between piles and zones, keyed by `data-uid` / `data-anchor`), `Screens.tsx` (home, new
   campaign, builder, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
 - `src/ui/look.ts` — `useLongPress()`: hold any card to read it (elements with `data-uid`, `data-look` = card id,
@@ -111,9 +120,8 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Next steps
 
-1. Core box Ranger cards, rewards, path cards and locations: done (`rangercards.ts`, tests in `rangercards.test.ts` / `pathcards.test.ts`),
-   except The Philosopher's Garden (facedown path cards along the way as obstacles with an Identify test): do this next, it's the last core card
-   by hand. Core weather and missions: done (`missions.ts`, tests in `missions.test.ts`); The Valley's Secrets (1.33: all its tracker entries
+1. Core box Ranger cards, rewards, path cards and locations: all done (`rangercards.ts`, tests in `rangercards.test.ts` / `pathcards.test.ts`).
+   Core weather and missions: done (`missions.ts`, tests in `missions.test.ts`); The Valley's Secrets (1.33: all its tracker entries
    written) is still up to the player, and so is what a guide entry itself tells you to do, unless its prompt says the game does it.
    Stewards of the Valley by hand: The Best Teacher, Alloy Recycler, Essays' "it does not move", Zoological
    Recorder / Compendium, A Deeper Connection's harm prevention, A Circuitous Route, Show No Fear, All is
@@ -134,7 +142,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
-   (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions, Desert of Endless Night's facedown cards,
+   (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions, Desert of Endless Night's facedown cards (close to `veiled()`: presence 2, no obstacle or test, faceup when illuminated),
    Arboretum of Memory's swap, Cryptic Wayfinder / Station Platform's waiting card, "if this clears it" on the spirits, many reward cards; the printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path

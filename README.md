@@ -93,6 +93,11 @@ Every Ranger card from [RangersDB](https://rangersdb.com), from its open data re
 [zzorba/rangers-card-data](https://github.com/zzorba/rangers-card-data), in `data/cards.json`,
 `data/by-pack/` and friends. The **Update Earthborne cards** Action refreshes it every Monday.
 
+### Community decks
+
+The published decks on [RangersDB](https://rangersdb.com) (name, author, cards and likes; each deck links to its page
+there), in `data/community-decks.json`. The same Action refreshes them every Monday.
+
 ## Legal
 
 Earthborne Rangers is © Earthborne Games. Card data comes from RangersDB and the DragnCards Earthborne
