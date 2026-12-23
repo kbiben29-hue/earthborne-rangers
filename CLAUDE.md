@@ -47,6 +47,8 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   answer for it as a plain feature (`VEILED`: obstacle, presence 1, Identify); `inPlay()` still leaves it out (no printed text works), `onTable()` counts it.
   Read `textOf(g, uid)`, not `card(i.id).text`, for anything that could be facedown. `Inst.unseen` = drawn facedown: `unveil()` reads its entry and adds its
   tokens the first time it's faceup (designer ruling: tokens stay through flips; turning faceup isn't entering play, so no ambush or "enters play").
+  Desert of Endless Night: `veiled()` says 'garden' or 'desert' (presence 2, no obstacle, no test); `lightUp()`, run with the clears, turns its illuminated
+  cards faceup. Turned faceup mid-test, a card resolves its challenge effect unless its place in `g.chal.order` has gone by (`g.chal.at`).
   `g.bonus` = Dace's extra test; `g.marsh` = Heart of the Swamp set aside; `Inst.biscuits`; `g.gone` entries with `gain` = cards traded in for good
   (elders, Carbon Forge, markets), applied by `finishDay`. `emptied()` reads a card's "when there is no X on this" entry. A second Clear line is `clear1`.
 - dsl.ts `overreach()`: a card phrase that swallowed the rest of the sentence is refused, so the text is split differently or shown to do by hand;
@@ -142,7 +144,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
-   (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions, Desert of Endless Night's facedown cards (close to `veiled()`: presence 2, no obstacle or test, faceup when illuminated),
+   (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions,
    Arboretum of Memory's swap, Cryptic Wayfinder / Station Platform's waiting card, "if this clears it" on the spirits, many reward cards; the printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path

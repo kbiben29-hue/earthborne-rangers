@@ -84,14 +84,14 @@ function suggest(g: Game, r: number): { what: string; hint: Hint; why: string } 
 				why: `Progress on the location lets you travel on. ${fat ? `Reaching past the cards in the way will fatigue you by ${fat}.` : 'Nothing is in the way, so it costs no fatigue.'}`,
 			}
 		}
-		if (veiled(g, block) && R.energy.AWA > 0) return identify(block)
+		if (veiled(g, block) === 'garden' && R.energy.AWA > 0) return identify(block)
 		// Traverse the obstacle instead
 		if (!veiled(g, block) && commonTargetOk(g, 'traverse', block)) return { what: `Traverse ${nameOf(g, block)} (it's an obstacle)`, hint: { buttons: ['traverse'], uids: [block] }, why: 'An obstacle blocks everything behind it. Add progress until it clears.' }
 	}
 	// 3b. The location has enough progress: clear any obstacle, then rest and travel.
 	if (typeof t === 'number' && loc.progress >= t) {
 		const ob = Object.values(g.inst).find((i) => (!i.faceDown || veiled(g, i.uid)) && !i.exhausted && has(g, i.uid, 'Obstacle'))
-		if (ob && veiled(g, ob.uid) && R.energy.AWA > 0) return identify(ob.uid)
+		if (ob && veiled(g, ob.uid) === 'garden' && R.energy.AWA > 0) return identify(ob.uid)
 		if (ob && !ob.faceDown && R.energy.FIT > 0 && commonTargetOk(g, 'traverse', ob.uid)) return { what: `Traverse ${nameOf(g, ob.uid)}`, hint: { buttons: ['traverse'], uids: [ob.uid] }, why: 'The location has enough progress, but a ready obstacle stops you from travelling. Clear it (or exhaust it) first.' }
 		if (!ob) return { what: 'Rest', hint: { buttons: ['rest'] }, why: `${nameOf(g, g.location)} has enough progress. Rest, and when the round ends you can travel to a new place.` }
 	}

@@ -39,20 +39,28 @@ export function parsedOf(id: string, side: 'A' | 'B' = 'A', rangers = 1): Parsed
 }
 /**
  * The Philosopher's Garden: "Treat facedown cards as features with the obstacle keyword and a presence of 1. They gain the following test: … Identify."
- * True for a facedown path card on the table there; its real name, traits, text and thresholds don't count (P, nameOf, typeOf, traitsOf, textOf, presence…).
+ * Desert of Endless Night: "Treat facedown cards as features with a presence of 2." (no obstacle, no test; lightUp() turns them faceup).
+ * Which of the two, for a facedown path card on the table there; its real name, traits, text and thresholds don't count (P, nameOf, typeOf, traitsOf, textOf, presence…).
  */
-export function veiled(g: Game, uid: number): boolean {
+export function veiled(g: Game, uid: number): 'garden' | 'desert' | null {
 	const i = g.inst[uid]
-	if (!i?.faceDown || i.kind !== 'path' || i.attachedTo != null || (i.zone !== 'along' && i.zone !== 'reach')) return false
-	return !!g.inst[g.location] && /Treat facedown cards as features with the obstacle keyword and a presence of 1/i.test(textOf(g, g.location))
+	if (!i?.faceDown || i.kind !== 'path' || i.attachedTo != null || (i.zone !== 'along' && i.zone !== 'reach')) return null
+	const t = g.inst[g.location] ? textOf(g, g.location) : ''
+	if (/Treat facedown cards as features with the obstacle keyword and a presence of 1/i.test(t)) return 'garden'
+	return /Treat facedown cards as features with a presence of 2/i.test(t) ? 'desert' : null
 }
 const VEILED = parse('Obstacle.\n<b>[AWA] + [reason]: Identify</b> flip this card faceup.')
 VEILED.tests[0].success = { text: 'Flip this card faceup.', pre: [], steps: [{ k: 'unveil' }], auto: true }
+/** At the Desert: a plain feature with nothing on it. */
+const VEILED_DARK = parse('')
 /** Facedown, and not a feature either (under another card, waiting…): it can't be interacted with. */
 const hidden = (g: Game, i: Inst) => !!i.faceDown && !veiled(g, i.uid)
-/** Every card that can be counted or chosen: the ones in play, and the Garden's facedown features. */
+/** Every card that can be counted or chosen: the ones in play, and the Garden's and the Desert's facedown features. */
 const onTable = (g: Game) => Object.values(g.inst).filter((i) => !hidden(g, i))
-export const P = (g: Game, uid: number) => veiled(g, uid) ? VEILED : parsedOf(g.inst[uid].id, g.inst[uid].side, g.rangers.length)
+export const P = (g: Game, uid: number) => {
+	const v = veiled(g, uid)
+	return v ? (v === 'garden' ? VEILED : VEILED_DARK) : parsedOf(g.inst[uid].id, g.inst[uid].side, g.rangers.length)
+}
 export const def = (g: Game, uid: number): CardDef => card(g.inst[uid].id)
 export function nameOf(g: Game, uid: number): string {
 	const i = g.inst[uid]
@@ -97,7 +105,7 @@ const textOf = (g: Game, uid: number) => {
 /** Legacy of the Ancestors: does this card give light (the illumination keyword, printed, powered or gained)? */
 export function shines(g: Game, uid: number): boolean {
 	const i = g.inst[uid]
-	if (!i || i.faceDown) return false
+	if (!i || hidden(g, i)) return false
 	if (g.lit?.includes(uid)) return true
 	if ([uid, ...mycelium(g, uid)].some((u) => P(g, u).keywords.includes('Illumination'))) return true
 	const p = textOf(g, uid).match(/Powered \[(\d+)\]: This \w+ (?:gains|loses feature and gains being, friendly, and) illumination/i)
@@ -106,12 +114,14 @@ export function shines(g: Game, uid: number): boolean {
 /** An area is illuminated if it holds a card with illumination (or something says so). */
 export function areaLit(g: Game, area: string): boolean {
 	if (!g.packs?.includes('LoA')) return false
+	// A Sudden Darkness
+	if (Object.values(g.inst).some((i) => !i.faceDown && isPathMoment(i.id) && /While this card is in play, areas cannot be illuminated/i.test(flat(i.id)))) return false
 	if (g.allLit) return true
 	const loc = g.inst[g.location]
 	// Oasis of Sunlight
 	if (loc && /All areas are illuminated unless a Ranger has fewer than 10 cards remaining/i.test(textOf(g, loc.uid)) && g.rangers.every((R) => R.deck.length >= 10)) return true
 	for (const i of Object.values(g.inst)) {
-		if (i.faceDown) continue
+		if (hidden(g, i)) continue
 		if (area === 'along' && i.kind === 'weather' && /Along the way is illuminated/i.test(textOf(g, i.uid))) return true
 		// Quisi's Lantern
 		if (i.zone === 'player' && i.tokens > 0 && area === `reach:${i.owner}` && /within reach is illuminated/i.test(textOf(g, i.uid))) return true
@@ -135,7 +145,8 @@ export function presence(g: Game, uid: number, who: number | null = g.acting ?? 
 	if (!i) return 0
 	if (g.zeroPresence?.includes(uid) || (g.calm?.[uid] ?? 0) > 0) return 0
 	const c = card(i.id)
-	const p = veiled(g, uid) ? 1 : i.side === 'B' && c.B?.presence != null ? c.B.presence : c.presence
+	const v = veiled(g, uid)
+	const p = v ? (v === 'garden' ? 1 : 2) : i.side === 'B' && c.B?.presence != null ? c.B.presence : c.presence
 	let n = typeof p === 'number' ? p : p === 'X' && /number of \[harm\]/.test(c.text || '') ? i.harm : 0
 	// The Whispering Fields; Cloudhive Swarm
 	if (p === 'X' && /twice the number of facedown cards attached to this/i.test(c.text || '')) n = 2 * attachments(g, uid).filter((a) => a.faceDown).length
@@ -448,7 +459,7 @@ function drawPathCard(g: Game, r: number, why = 'draws', down = false) {
  * Turns a facedown card faceup where it is. Designer ruling: that isn't entering play (no ambush, no "enters play"), it stays in its area
  * and keeps its tokens; one nobody has seen yet gets its starting tokens and its guide entry is read.
  */
-function unveil(g: Game, uid: number, job: Job) {
+function unveil(g: Game, uid: number, job: Pick<Job, 'ranger' | 'target' | 'effort'>) {
 	const i = g.inst[uid]
 	if (!i?.faceDown) return
 	i.faceDown = false
@@ -464,6 +475,9 @@ function unveil(g: Game, uid: number, job: Job) {
 	const end = g.jobs.findIndex((j) => j.sys === 'finishTest')
 	const order = activeCards(g, job.ranger, job.target)
 	if (end < 0 || !order.includes(uid)) return
+	// … unless its place in the order has already gone by
+	const was = g.chal?.order ?? []
+	if (g.chal?.at != null && was.includes(uid) && was.indexOf(uid) < was.indexOf(g.chal.at)) return
 	for (const sym of g.chal?.icons ?? []) {
 		const eff = P(g, uid).challenge[sym]
 		if (!eff) continue
@@ -471,6 +485,15 @@ function unveil(g: Game, uid: number, job: Job) {
 		const j: NewJob = { title: `${nameOf(g, uid)} ${SYM_LABEL[sym]}`, eff, src: uid, ranger: job.ranger, effort: job.effort, target: job.target, chal: true, cid: g.next++ }
 		addJob(g, j)
 		g.jobs.splice(after >= 0 ? after : g.jobs.findIndex((x) => x.sys === 'finishTest'), 0, g.jobs.pop()!)
+	}
+}
+/** Desert of Endless Night: "If a facedown card is illuminated, flip it faceup." Checked with the clears. */
+function lightUp(g: Game) {
+	for (const i of Object.values(g.inst)) {
+		if (veiled(g, i.uid) !== 'desert' || !illuminated(g, i.uid)) continue
+		const test = g.jobs.find((j) => j.sys === 'finishTest')
+		log(g, 'Light reaches a facedown card.')
+		unveil(g, i.uid, { ranger: test?.ranger ?? g.acting ?? g.lead, target: test?.target ?? null, effort: g.lastTest?.effort ?? 0 })
 	}
 }
 /** Sends the player to a card's own guide entry, or the one a mission has them read instead. */
@@ -847,6 +870,8 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 		case 'lit': {
 			const u = c.who === 'self' ? job.src : c.who === 'that' ? (job.that?.[0] ?? job.target) : c.who === 'location' ? g.location : null
 			const ok = c.who === 'reach' ? areaLit(g, `reach:${job.ranger}`) : c.who === 'along' ? areaLit(g, 'along') : u != null && illuminated(g, u)
+			// "If this predator is illuminated … discard 1[progress] from it" (Snapping Maw)
+			if (c.who === 'self' && u != null && !job.that) job.that = [u]
 			return c.negate ? !ok : ok
 		}
 		case 'powered':
@@ -2240,9 +2265,9 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		}
 		case 'veil': {
 			// "Flip 1 path card facedown. It keeps any attachments.": tokens stay on it too (designer ruling)
-			const c = inPlay(g).filter((i) => i.kind === 'path' && i.attachedTo == null && (i.zone === 'along' || i.zone === 'reach')).map((i) => i.uid)
+			const c = inPlay(g).filter((i) => i.kind === 'path' && i.attachedTo == null && (i.zone === 'along' || i.zone === 'reach') && !(s.dark && illuminated(g, i.uid))).map((i) => i.uid)
 			if (!c.length) return 'ok'
-			const p = c.length === 1 ? c : choose(g, job, key, c, 1, 'Choose the path card that turns facedown. It becomes an obstacle until someone identifies it.')
+			const p = c.length === 1 ? c : choose(g, job, key, c, 1, s.dark ? 'Choose the path card that turns facedown. It is a feature with presence 2 until light reaches it.' : 'Choose the path card that turns facedown. It becomes an obstacle until someone identifies it.')
 			if (!p) return 'wait'
 			log(g, `${nameOf(g, p[0])} turns facedown.`)
 			g.inst[p[0]].faceDown = true
@@ -2619,6 +2644,7 @@ function runJobs(g: Game) {
 				g.jobs.shift()
 				continue
 			}
+			if (job.chal && job.src != null && g.chal) g.chal.at = job.src
 			job.stage = 'pre'
 			job.i = 0
 		}
@@ -4091,6 +4117,7 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	}
 	// Group tests: each Ranger who committed effort also resolves challenge effects within reach.
 	const active = [...new Set([...activeCards(g, r, pr.target), ...helpers.flatMap((h) => activeCards(g, h, null))])]
+	g.chal.order = active
 	for (const sym of icons2) for (const u of active) {
 		const own = P(g, u).challenge[sym]
 		// Mycelial: the challenge effects of the other mycelial cards too (the same effect counts once)
@@ -4279,6 +4306,7 @@ function clearEntry(g: Game, i: Inst, own: string | undefined, how: string, eff:
  */
 function checkClears(g: Game) {
 	if (g.ended) return
+	lightUp(g)
 	missionGoals(g)
 	for (const i of Object.values(g.inst)) {
 		// Crimson Guardian: "When there is no power on this being, discard it."

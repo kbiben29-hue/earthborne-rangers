@@ -20,7 +20,7 @@ export interface Inst {
 	owner: number | null
 	attachedTo: number | null
 	faceDown?: boolean
-	/** Came into play facedown (The Philosopher's Garden): nobody has seen it yet. */
+	/** Came into play facedown (The Philosopher's Garden, Desert of Endless Night): nobody has seen it yet. */
 	unseen?: boolean
 	/** Ranger card: whose deck it goes back to. */
 	deckOf?: number
@@ -221,8 +221,8 @@ export interface Game {
 	progressTo?: number | null
 	/** Presence 0 for this many more turns, by card (Guardian, One With Nature). */
 	calm?: Record<number, number>
-	/** Challenge effects of this test: asked about cancelling, resolved; and the icons being resolved. */
-	chal?: { asked: number[]; done: number[]; icons?: Sym[] }
+	/** Challenge effects of this test: asked about cancelling, resolved; the icons being resolved; the active cards in order, and the one that resolved last. */
+	chal?: { asked: number[]; done: number[]; icons?: Sym[]; order?: number[]; at?: number }
 	/** Progress that was on the card cleared last (A Dear Friend). */
 	cleared?: number
 	/** Cards that left a Ranger's deck for good today, or joined it (`gain`), in order. */

@@ -1,10 +1,10 @@
 // Legacy of the Ancestors: the way down and back up, the arcology's path decks and weather, locked paths, illumination, power.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { card, CARDS, PREBUILT, SETS, STRATA, stratumOf } from '../data/data'
+import { card, CARDS, CHALLENGE, PREBUILT, SETS, STRATA, stratumOf } from '../data/data'
 import { entriesForDay, newCampaign, underForDay } from '../campaign/campaign'
-import { apply, availableTests, canTravel, commonTargetOk, has, illuminated, keywords, newDay, presence, putPathInPlay, testOptions, traitsOf, travelWays, tryApply, typeOf, zoneCards, type DaySetup } from './engine'
-import type { Game } from './types'
+import { apply, availableTests, canTravel, commonTargetOk, has, illuminated, keywords, nameOf, newDay, presence, putPathInPlay, testOptions, threshold, traitsOf, travelWays, tryApply, typeOf, veiled, zoneCards, type DaySetup } from './engine'
+import type { Game, Inst } from './types'
 
 const ranger = (k: string, name: string) => ({ name, role: PREBUILT[k].role, aspect: PREBUILT[k].aspect, deck: PREBUILT[k].deck })
 const byName = (n: string, pack = 'LoA') => Object.values(CARDS).find((c) => c.name === n && c.pack === pack)!.id
@@ -294,4 +294,136 @@ test('days at every arcology location play out, one path after another', () => {
 			}
 			assert.ok(g.round >= 1 && (g.ended || g.round > 1), `${card(id).name} seed ${seed}: round ${g.round}, ${g.queue[0]?.kind}`)
 		}
+})
+
+// ---- Desert of Endless Night
+
+const DESERT = byName('Desert of Endless Night')
+const LIGHT = 'Prismatic Mushrooms'
+const TALPID = 'Timid Talpid'
+/** A card turned facedown on a clean table. */
+const down = (g: Game, name: string, area: 'reach' | 'along' = 'along', extra: Partial<Inst> = {}) => {
+	const u = put(g, name, area)
+	Object.assign(g.inst[u], { faceDown: true, ...extra })
+	return u
+}
+test("Desert of Endless Night: each Ranger's first card arrives facedown along the way, and light turns it faceup", () => {
+	let dark = 0
+	for (let seed = 1; seed <= 12; seed++) {
+		const g = settle(newDay(setup(DESERT, 'cave_system', seed)))
+		assert.ok(g.log.some((l) => /a path card facedown \(along the way\)/.test(l)))
+		for (const i of Object.values(g.inst)) if (i.faceDown && i.zone === 'along') {
+			dark++
+			assert.ok(i.unseen && nameOf(g, i.uid) === 'Facedown card' && !illuminated(g, i.uid))
+		}
+	}
+	assert.ok(dark > 8, `${dark} facedown`)
+})
+test('Desert of Endless Night: a facedown card is a feature with presence 2, no obstacle, no test', () => {
+	const g = bare(DESERT, 'cave_system')
+	const u = down(g, 'Vengeful Stalactites', 'along', { progress: 9, harm: 9 })
+	assert.deepEqual([typeOf(g, u), presence(g, u), keywords(g, u), traitsOf(g, u), threshold(g, u, 'prog'), threshold(g, u, 'harm')], ['Feature', 2, [], [], null, null])
+	assert.ok(!availableTests(g, 0).some((t) => t.src === u))
+	assert.ok(commonTargetOk(g, 'traverse', u) && !commonTargetOk(g, 'connect', u))
+	g.inst[g.location].progress = 99
+	assert.equal(canTravel(g), null)
+	assert.ok(nudge(g).inst[u].faceDown, 'it never clears')
+	const l = down(g, LIGHT)
+	assert.ok(!illuminated(g, l) && nudge(g).inst[l].faceDown, 'a facedown light gives none')
+})
+test('Desert of Endless Night: a facedown card turns faceup once its area is illuminated, with its tokens and entry the first time', () => {
+	const g = bare(DESERT, 'cave_system')
+	const far = down(g, TALPID, 'reach')
+	const u = down(g, 'Flowsteel Controls', 'along', { unseen: true, tokens: 0, progress: 1 })
+	put(g, LIGHT, 'along')
+	const n = nudge(g)
+	assert.deepEqual([n.inst[u].faceDown, n.inst[u].unseen, n.inst[u].tokens, n.inst[u].progress, n.inst[u].zone], [false, undefined, 1, 1, 'along'])
+	assert.equal(n.inst[far].faceDown, true)
+	assert.deepEqual(n.queue.map((h) => h.kind === 'guide' && h.entry), ['146'])
+	// enough progress: it clears as soon as it's seen
+	const c = bare(DESERT, 'cave_system')
+	const t = down(c, TALPID, 'along', { progress: 30 })
+	put(c, LIGHT, 'along')
+	assert.ok(!settle(nudge(c)).inst[t])
+})
+test('Desert of Endless Night: light given to the facedown card itself turns it faceup; A Sudden Darkness keeps it dark', () => {
+	const g = bare(DESERT, 'cave_system')
+	const u = down(g, TALPID)
+	g.lit = [u]
+	assert.equal(nudge(g).inst[u].faceDown, false)
+	const m = g.next++
+	g.inst[m] = { ...structuredClone(g.inst[u]), uid: m, id: byName('A Sudden Darkness', 'MoP'), faceDown: false, zone: 'surroundings', kept: true }
+	assert.ok(!illuminated(g, u) && nudge(g).inst[u].faceDown)
+})
+/** Ranger 0 takes a Remember test whose challenge card has that symbol. */
+const remember = (g: Game, sym: 'sun' | 'mountain' | 'crest') => {
+	g.rangers[0].energy = { AWA: 5, FIT: 5, FOC: 5, SPI: 5 }
+	const k = g.challenge.findIndex((c) => CHALLENGE[c].symbol === sym)
+	g.challenge.unshift(...g.challenge.splice(k, 1))
+	return settle(apply(apply(g, { t: 'test', ranger: 0, src: null, test: 'remember' }), { t: 'commit', energy: 1, discards: [], extra: 0 }))
+}
+test("Desert of Endless Night: Glitterain's light during a test turns cards faceup, and they resolve their own effect after it", () => {
+	const g = bare(DESERT, 'cave_system')
+	Object.assign(g.inst[g.weather[0]], { id: byName('Glitterain'), side: 'A' })
+	const maw = down(g, 'Snapping Maw', 'along', { progress: 2 })
+	const n = remember(g, 'mountain')
+	assert.deepEqual([n.inst[maw].faceDown, n.inst[maw].progress], [false, 1])
+	assert.ok(!illuminated(n, maw), 'it stays faceup in the dark')
+})
+test("Desert of Endless Night: a card lit after its turn in the challenge order doesn't resolve its effect", () => {
+	const g = bare(DESERT, 'cave_system')
+	const a = down(g, 'Humming Circuits', 'along', { tokens: 2 })
+	const b = put(g, 'Humming Circuits', 'along')
+	g.inst[b].tokens = 0
+	const c = put(g, 'Sparking Circuits', 'reach')
+	const n = remember(g, 'sun') // c powers b, whose light reaches a
+	assert.equal(n.inst[a].faceDown, false)
+	assert.deepEqual([a, b, c].map((u) => n.inst[u].tokens), [2, 1, 2])
+})
+test('Desert of Endless Night: Refresh turns a card that is not illuminated facedown, keeping attachments and tokens', () => {
+	let g = bare(DESERT, 'cave_system')
+	const lit = put(g, TALPID, 'along')
+	put(g, LIGHT, 'along')
+	const one = put(g, TALPID, 'reach')
+	const two = put(g, 'Sparking Circuits', 'reach')
+	Object.assign(g.inst[two], { owner: 1, tokens: 0 })
+	g.inst[one].progress = 1
+	for (let k = 0; k < 40 && !(g.queue[0]?.kind === 'choose' && /turns facedown/.test(g.queue[0].text)); k++) {
+		const h = g.queue[0]
+		if (h?.kind === 'travel') g = apply(g, { t: 'stay' })
+		else if (h) g = settle(g)
+		else g = apply(g, { t: 'rest', ranger: g.rangers.findIndex((R) => !R.rested) })
+	}
+	const h = g.queue[0]
+	assert.ok(h?.kind === 'choose')
+	assert.deepEqual([...h.options].sort(), [one, two].sort())
+	assert.ok(!h.options.includes(lit))
+	g = apply(g, { t: 'choose', uids: [one] })
+	assert.ok(g.inst[one].faceDown && !g.inst[one].unseen && g.inst[one].progress === 1 && g.inst[one].zone === 'reach')
+})
+test('Desert of Endless Night: whole days there leave nothing of it by hand, and no lit card stays facedown', () => {
+	let up = 0
+	for (let seed = 1; seed <= 16; seed++) {
+		let g = newDay(setup(DESERT, seed % 2 ? 'cave_system' : 'flooded_ruins', seed))
+		for (let k = 0; k < 200 && !g.ended; k++) {
+			const h = g.queue[0]
+			if (h?.kind === 'manual') assert.ok(!/Desert of Endless|facedown/i.test(h.title + h.text), h.text)
+			if (h?.kind === 'travel') g = apply(g, { t: 'stay' })
+			else if (h?.kind === 'test') g = apply(g, { t: 'commit', energy: 1, discards: [], extra: 0 })
+			else if (h?.kind === 'equip') g = apply(g, { t: 'manual', op: { op: 'discard', uid: zoneCards(g, 'player', h.ranger).find((i) => i.kind === 'ranger')!.uid } })
+			else if (h) {
+				const n = settle(g)
+				if (n === g) break
+				g = n
+			} else {
+				const r = g.rangers.findIndex((R) => !R.rested)
+				if (r < 0) break
+				g = apply(g, { t: 'rest', ranger: r })
+			}
+			if (!g.queue.length) for (const i of Object.values(g.inst)) assert.ok(!(veiled(g, i.uid) && illuminated(g, i.uid)), `seed ${seed}`)
+		}
+		up += g.log.filter((l) => /turned faceup/.test(l)).length
+		assert.ok(g.ended || g.round > 2, `seed ${seed}: round ${g.round}, ${g.queue[0]?.kind}`)
+	}
+	assert.ok(up > 5, `${up} turned faceup`)
 })

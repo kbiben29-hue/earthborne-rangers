@@ -236,8 +236,8 @@ export type Step =
 	| { k: 'guardian'; act: 'exhaust' | 'discard' }
 	/** Stoneweaver Bridge: a path card stays exhausted this refresh. */
 	| { k: 'holdExhausted' }
-	/** The Philosopher's Garden: turn 1 path card facedown / turn this one faceup again. */
-	| { k: 'veil' }
+	/** The Philosopher's Garden: turn 1 path card facedown (`dark`, Desert of Endless Night: one that isn't illuminated) / turn this one faceup again. */
+	| { k: 'veil'; dark?: boolean }
 	| { k: 'unveil' }
 	/** Biscuit Basket: equip it / move a biscuit to a human or your role. */
 	| { k: 'equipMission' }

@@ -1551,11 +1551,12 @@ function Viewer({
 			<img className={`big ${c.type === 'Location' ? 'land' : ''}`} src={inst.faceDown ? imgUrl(c.back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(inst.id, inst.side)} alt={shownName(g, inst)} />
 			<h3>{shownName(g, inst)}</h3>
 			<p className="sub">
-				{veiled(g, inst.uid) ? `Feature · obstacle · presence ${presence(g, inst.uid, me)}` : inst.faceDown ? 'You can’t see what it is' : `${typeOf(g, inst.uid)}${c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence ${presence(g, inst.uid, me)}`}
+				{veiled(g, inst.uid) ? `Feature${veiled(g, inst.uid) === 'garden' ? ' · obstacle' : ''} · presence ${presence(g, inst.uid, me)}` : inst.faceDown ? 'You can’t see what it is' : `${typeOf(g, inst.uid)}${c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence ${presence(g, inst.uid, me)}`}
 				{inst.exhausted ? ' · exhausted' : ''}
 			</p>
 			{!inst.faceDown && <RulesText text={text} />}
-			{veiled(g, inst.uid) && <RulesText text={'Nobody can tell what this is. Succeed at its <b>[AWA] + [reason]: Identify</b> test to turn it faceup.'} />}
+			{veiled(g, inst.uid) === 'desert' && <RulesText text={'Nobody can tell what this is. It turns faceup as soon as its area is illuminated.'} />}
+			{veiled(g, inst.uid) === 'garden' && <RulesText text={'Nobody can tell what this is. Succeed at its <b>[AWA] + [reason]: Identify</b> test to turn it faceup.'} />}
 			{fat > 0 && g.phase === 'turns' && <p className="warn">Interacting with this fatigues {R.name} by {fat} (cards in the way).</p>}
 			{(tests.length > 0 || commons.length > 0) && g.phase === 'turns' && (
 				<div className="btns">

@@ -80,6 +80,10 @@ export const LOA_BUILT: Record<string, () => Effect> = {
 	]),
 	// Terminal Artery
 	'03254A:refresh': built('Randomly choose 1 of the remaining cards from the Artery set and shuffle it into the path deck.', [{ k: 'restOfSet', set: 'Artery' }]),
+	// Desert of Endless Night (its facedown cards: veiled() and lightUp() in engine.ts)
+	'03261A:refresh': built('Flip 1 path card that is not illuminated facedown. It keeps any attachments.', [{ k: 'veil', dark: true }]),
+	'03261A:arrival0': built('Draw 1 path card. It comes into play facedown along the way.', [{ k: 'drawPath', amt: { n: 1 }, faceDown: true }]),
+	'03261A:arrival1': built('Draw 1 path card. It comes into play facedown along the way.', [{ k: 'drawPath', amt: { n: 1 }, faceDown: true }]),
 	// Kinetic Transfer Pods
 	'03276A:test0': built('Move your [ranger] to this feature, or remove it.', [{ k: 'either', la: 'Move my Ranger token here', lb: 'Take my Ranger token off', a: [{ k: 'rangerToken', to: { r: 'self' } }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }] }]),
 	// Incendiary Lilies
