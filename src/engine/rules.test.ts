@@ -3,9 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, PREBUILT } from '../data/data'
 import { entriesForDay, finishDay, newCampaign, prebuiltRanger } from '../campaign/campaign'
-import { apply, newDay, type DaySetup } from './engine'
+import { apply, newDay, othersCard, P, tryApply, type DaySetup } from './engine'
 import { effect } from './dsl'
-import type { Game, Job } from './types'
+import type { Game, Inst, Job } from './types'
 
 const ranger = (k: string, name: string) => ({ name, role: PREBUILT[k].role, aspect: PREBUILT[k].aspect, deck: PREBUILT[k].deck })
 const byName = (n: string) => Object.values(CARDS).find((c) => c.name === n)!.id
@@ -98,4 +98,28 @@ test('Campaign tracker: entries above days and the difficulty weather', () => {
 	assert.equal(hard.weather, '01375')
 	const tracker = finishDay({ ...c, day: 3 }, through(newDay(setup())))
 	assert.equal(tracker.weather, '01374', 'day 4 is Downpour on the tracker')
+})
+
+test("Another Ranger's gear, role and what's attached to them are theirs alone; a companion within their reach is open to everyone", () => {
+	const g = structuredClone(through(newDay(setup({ rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')] }))))
+	const gear = Object.values(CARDS).find((c) => c.pack === 'Core' && c.type === 'Gear' && /<b>Exhaust:<\/b>/.test(c.text ?? ''))!.id
+	const put = (id: string, zone: Inst['zone'], attachedTo: number | null = null) => {
+		const uid = g.next++
+		g.inst[uid] = { uid, id, side: 'A', exhausted: false, progress: 1, harm: 0, tokens: 3, zone, owner: 0, attachedTo, kind: 'ranger', deckOf: 0 }
+		return uid
+	}
+	const tool = put(gear, 'player')
+	const onRole = put(gear, 'attached', g.rangers[0].roleUid)
+	const hawk = put(byName('Riri the Sparrow Hawk'), 'reach')
+	const line = (u: number) => P(g, u).abilities.findIndex((a) => a.kind === 'exhaust')
+	const use = (r: number, u: number) => tryApply(g, { t: 'ability', ranger: r, uid: u, line: line(u) })
+	for (const u of [tool, onRole]) {
+		assert.ok(line(u) >= 0)
+		const no = use(1, u)
+		assert.match(no.err!, /Only the Ranger it belongs to/)
+		assert.ok(!no.g.inst[u].exhausted)
+		assert.equal(use(0, u).err, null)
+	}
+	assert.ok(othersCard(g, 1, g.rangers[0].roleUid) && !othersCard(g, 0, g.rangers[0].roleUid))
+	assert.equal(use(1, hawk).err, null)
 })

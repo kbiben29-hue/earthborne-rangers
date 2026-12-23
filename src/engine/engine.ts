@@ -4507,11 +4507,18 @@ function playFromLocket(g: Game, it: Extract<Intent, { t: 'ability' }>, i: Inst)
 	addJob(g, SYS('endTurn', it.ranger))
 	return null
 }
+/** Another Ranger's gear, role, or an attachment on them: only that Ranger can use it (their cards within reach are open to everyone). */
+export function othersCard(g: Game, r: number, uid: number): boolean {
+	const i = g.inst[uid]
+	const at = i?.attachedTo != null ? g.inst[i.attachedTo] : i
+	return !!at && i.kind !== 'path' && at.zone === 'player' && at.owner != null && at.owner !== r
+}
 function ability(g: Game, it: Extract<Intent, { t: 'ability' }>): string | null {
 	const i = g.inst[it.uid]
 	if (!i) return 'That card is gone.'
 	const ab = P(g, it.uid).abilities[it.line]
 	if (!ab) return 'No such ability.'
+	if (othersCard(g, it.ranger, it.uid)) return `Only the Ranger it belongs to can use ${nameOf(g, it.uid)}.`
 	if (g.queue.length && g.queue[0].kind !== 'test') return 'Finish the current step first.'
 	if (ab.kind === 'exhaust') {
 		if (i.exhausted) return `${nameOf(g, it.uid)} is already exhausted.`

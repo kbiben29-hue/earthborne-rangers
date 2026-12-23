@@ -27,6 +27,7 @@ import {
 	testOptions,
 	tokenEffort,
 	typeOf,
+	othersCard,
 	veiled,
 	zoneCards,
 } from '../engine/engine'
@@ -259,7 +260,7 @@ export function Board({
 		P(g, uid).abilities.forEach((a, i) => {
 			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.text)) return
 			const inst = g.inst[uid]
-			if (inst.exhausted || (inst.zone === 'player' && inst.owner !== me && inst.kind !== 'path')) return
+			if (inst.exhausted || othersCard(g, me, uid)) return
 			out.push({ label: a.text.replace(/^Exhaust(?: \(use [^)]*\))?:\s*/i, '').slice(0, 42), run: () => dispatch({ t: 'ability', ranger: me, uid, line: i }) })
 		})
 		return out
@@ -1544,7 +1545,7 @@ function Viewer({
 		dispatch({ t: 'manual', op: o })
 	}
 	const fat = between(g, me, inst.uid).filter((u) => !has(g, u, 'Friendly')).reduce((s, u) => s + presence(g, u), 0)
-	const abilities = p.abilities.map((a, i) => ({ l: a.text, i, kind: a.kind })).filter((a) => a.kind === 'exhaust' && !(p.abilities[a.i].timing && !/^Before your first turn/i.test(p.abilities[a.i].timing!)) && !/^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.l))
+	const abilities = p.abilities.map((a, i) => ({ l: a.text, i, kind: a.kind })).filter((a) => a.kind === 'exhaust' && !othersCard(g, me, inst.uid) && !(p.abilities[a.i].timing && !/^Before your first turn/i.test(p.abilities[a.i].timing!)) && !/^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.l))
 	return (
 		<div className="panel viewer">
 			<button className="close" onClick={close}>×</button>
