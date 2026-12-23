@@ -29,7 +29,7 @@ export function CardTile({
 	const tokens = g.rangers.map((r, k) => (r.token === inst.uid ? k : -1)).filter((k) => k >= 0)
 	const c = card(inst.id)
 	const landscape = c.type === 'Location'
-	const kind = (inst.side === 'B' && c.B?.tokens) || c.tokens
+	const kind = inst.faceDown ? undefined : (inst.side === 'B' && c.B?.tokens) || c.tokens
 	// Legacy of the Ancestors: what gives light, and what stands in it
 	const lit = !inst.faceDown && (inst.zone === 'reach' || inst.zone === 'along' || inst.kind === 'location') && illuminated(g, inst.uid)
 	const lamp = lit && shines(g, inst.uid)

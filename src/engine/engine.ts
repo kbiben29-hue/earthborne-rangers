@@ -37,11 +37,27 @@ export function parsedOf(id: string, side: 'A' | 'B' = 'A', rangers = 1): Parsed
 	}
 	return p
 }
-export const P = (g: Game, uid: number) => parsedOf(g.inst[uid].id, g.inst[uid].side, g.rangers.length)
+/**
+ * The Philosopher's Garden: "Treat facedown cards as features with the obstacle keyword and a presence of 1. They gain the following test: … Identify."
+ * True for a facedown path card on the table there; its real name, traits, text and thresholds don't count (P, nameOf, typeOf, traitsOf, textOf, presence…).
+ */
+export function veiled(g: Game, uid: number): boolean {
+	const i = g.inst[uid]
+	if (!i?.faceDown || i.kind !== 'path' || i.attachedTo != null || (i.zone !== 'along' && i.zone !== 'reach')) return false
+	return !!g.inst[g.location] && /Treat facedown cards as features with the obstacle keyword and a presence of 1/i.test(textOf(g, g.location))
+}
+const VEILED = parse('Obstacle.\n<b>[AWA] + [reason]: Identify</b> flip this card faceup.')
+VEILED.tests[0].success = { text: 'Flip this card faceup.', pre: [], steps: [{ k: 'unveil' }], auto: true }
+/** Facedown, and not a feature either (under another card, waiting…): it can't be interacted with. */
+const hidden = (g: Game, i: Inst) => !!i.faceDown && !veiled(g, i.uid)
+/** Every card that can be counted or chosen: the ones in play, and the Garden's facedown features. */
+const onTable = (g: Game) => Object.values(g.inst).filter((i) => !hidden(g, i))
+export const P = (g: Game, uid: number) => veiled(g, uid) ? VEILED : parsedOf(g.inst[uid].id, g.inst[uid].side, g.rangers.length)
 export const def = (g: Game, uid: number): CardDef => card(g.inst[uid].id)
 export function nameOf(g: Game, uid: number): string {
 	const i = g.inst[uid]
 	if (!i) return 'a card'
+	if (veiled(g, uid)) return 'Facedown card'
 	const c = card(i.id)
 	if (i.kind === 'mission') return missionTitle(i.id, i.side, i.subject)
 	return i.side === 'B' && c.B ? c.B.name : c.name
@@ -49,7 +65,7 @@ export function nameOf(g: Game, uid: number): string {
 export function traitsOf(g: Game, uid: number): string[] {
 	const i = g.inst[uid]
 	const c = card(i.id)
-	let tr = ((i.side === 'B' && c.B?.traits) || c.traits || '')
+	let tr = (veiled(g, uid) ? '' : (i.side === 'B' && c.B?.traits) || c.traits || '')
 		.toLowerCase()
 		.split('/')
 		.map((t) => t.trim())
@@ -74,6 +90,7 @@ export function mycelium(g: Game, uid: number): number[] {
 }
 const textOf = (g: Game, uid: number) => {
 	const i = g.inst[uid]
+	if (veiled(g, uid)) return ''
 	const c = card(i.id)
 	return ((i.side === 'B' && c.B ? c.B.text : c.text) || '').replace(/<f>[\s\S]*?<\/f>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
 }
@@ -105,6 +122,7 @@ export function areaLit(g: Game, area: string): boolean {
 export const illuminated = (g: Game, uid: number) => !!g.inst[uid] && areaLit(g, areaOf(g, uid))
 export function typeOf(g: Game, uid: number): string {
 	const i = g.inst[uid]
+	if (veiled(g, uid)) return 'Feature'
 	const c = card(i.id)
 	// The Slumbering Foreman wakes: "loses feature and gains being"
 	const w = c.pack === 'LoA' ? textOf(g, uid).match(/Powered \[(\d+)\]: This \w+ loses feature and gains being/i) : null
@@ -117,7 +135,7 @@ export function presence(g: Game, uid: number, who: number | null = g.acting ?? 
 	if (!i) return 0
 	if (g.zeroPresence?.includes(uid) || (g.calm?.[uid] ?? 0) > 0) return 0
 	const c = card(i.id)
-	const p = i.side === 'B' && c.B?.presence != null ? c.B.presence : c.presence
+	const p = veiled(g, uid) ? 1 : i.side === 'B' && c.B?.presence != null ? c.B.presence : c.presence
 	let n = typeof p === 'number' ? p : p === 'X' && /number of \[harm\]/.test(c.text || '') ? i.harm : 0
 	// The Whispering Fields; Cloudhive Swarm
 	if (p === 'X' && /twice the number of facedown cards attached to this/i.test(c.text || '')) n = 2 * attachments(g, uid).filter((a) => a.faceDown).length
@@ -142,6 +160,7 @@ export function presence(g: Game, uid: number, who: number | null = g.acting ?? 
 	return Math.max(0, n)
 }
 export function keywords(g: Game, uid: number): string[] {
+	const i0 = g.inst[uid]
 	const out = P(g, uid).keywords.map((k) => k.split(' ')[0])
 	// "The attached being gains friendly." (That Which Connects Us)
 	for (const a of attachments(g, uid)) {
@@ -149,7 +168,7 @@ export function keywords(g: Game, uid: number): string[] {
 		if (m) out.push(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase())
 	}
 	// Rescue: "The subject of this mission gains Persistent."
-	if (rescued(g, uid)) out.push('Persistent')
+	if (!i0.faceDown && rescued(g, uid)) out.push('Persistent')
 	if (!g.packs?.includes('LoA')) return out
 	const i = g.inst[uid]
 	const t = textOf(g, uid)
@@ -175,6 +194,7 @@ export const has = (g: Game, uid: number, kw: string) => keywords(g, uid).includ
 const nRangers = (g: Game) => g.rangers.length
 export function threshold(g: Game, uid: number, what: 'prog' | 'harm'): number | 'ranger' | null {
 	const i = g.inst[uid]
+	if (veiled(g, uid)) return null
 	const c = card(i.id)
 	const t = (i.side === 'B' && c.B?.[what]) || c[what]
 	if (!t) return null
@@ -385,7 +405,7 @@ function sideDeck(g: Game, name: string): string[] | null {
 	const k = Object.keys(g.decks ?? {}).find((x) => x.toLowerCase() === name.toLowerCase())
 	return k ? g.decks![k] : null
 }
-function drawPathCard(g: Game, r: number, why = 'draws') {
+function drawPathCard(g: Game, r: number, why = 'draws', down = false) {
 	// "When you would draw 1 path card, if your [ranger] is on this location/feature and there are cards remaining in the Spire deck, (you may) draw 1 card from the Spire deck instead."
 	const tok = g.rangers[r].token
 	for (const u of [g.location, ...(tok != null ? [tok] : [])]) {
@@ -413,7 +433,45 @@ function drawPathCard(g: Game, r: number, why = 'draws') {
 		log(g, `${rangerName(g, r)} would draw a path card: it goes facedown under ${nameOf(g, fields.uid)}.`)
 		return
 	}
+	if (down && !isPathMoment(id)) {
+		// "It comes into play facedown along the way.": nobody sees what it is, so nothing printed on it happens
+		const u = addInst(g, id, 'along', null, 'path')
+		Object.assign(g.inst[u], { faceDown: true, unseen: true, tokens: 0 })
+		log(g, `${rangerName(g, r)} ${why} a path card facedown (along the way).`)
+		missionsOnEnter(g, u, r)
+		fire(g, { e: 'enters', ranger: r, uid: u, words: [] })
+		return
+	}
 	putPathInPlay(g, id, r, why)
+}
+/**
+ * Turns a facedown card faceup where it is. Designer ruling: that isn't entering play (no ambush, no "enters play"), it stays in its area
+ * and keeps its tokens; one nobody has seen yet gets its starting tokens and its guide entry is read.
+ */
+function unveil(g: Game, uid: number, job: Job) {
+	const i = g.inst[uid]
+	if (!i?.faceDown) return
+	i.faceDown = false
+	const c = card(i.id)
+	log(g, `The facedown card is turned faceup: ${nameOf(g, uid)}.`)
+	if (i.unseen) {
+		delete i.unseen
+		i.tokens += startTokens(g, i.id, i.side)
+		const e = P(g, uid).guide
+		if (e) readEntry(g, i.id, e, `${c.name} was turned faceup`)
+	}
+	// Challenge effects come after the test's own effect: this card is active by then, in its usual place in the order
+	const end = g.jobs.findIndex((j) => j.sys === 'finishTest')
+	const order = activeCards(g, job.ranger, job.target)
+	if (end < 0 || !order.includes(uid)) return
+	for (const sym of g.chal?.icons ?? []) {
+		const eff = P(g, uid).challenge[sym]
+		if (!eff) continue
+		const after = g.jobs.findIndex((j) => j.chal && j.src != null && order.indexOf(j.src) > order.indexOf(uid))
+		const j: NewJob = { title: `${nameOf(g, uid)} ${SYM_LABEL[sym]}`, eff, src: uid, ranger: job.ranger, effort: job.effort, target: job.target, chal: true, cid: g.next++ }
+		addJob(g, j)
+		g.jobs.splice(after >= 0 ? after : g.jobs.findIndex((x) => x.sys === 'finishTest'), 0, g.jobs.pop()!)
+	}
 }
 /** Sends the player to a card's own guide entry, or the one a mission has them read instead. */
 function readEntry(g: Game, id: string, entry: string, why: string) {
@@ -479,7 +537,7 @@ export function between(g: Game, r: number, target: number | null): number[] {
 	if (tz.zone !== 'player') out = [...out, ...roleAttached.filter((u) => u !== target)]
 	// The Chimney: "When you interact with this location, dodge all illuminated cards."
 	if (t.kind === 'location' && /dodge all illuminated cards/i.test(textOf(g, target))) out = out.filter((u) => !illuminated(g, u))
-	return out.filter((u) => u !== target && u !== tz.uid && !g.inst[u].exhausted && !g.inst[u].faceDown && !(g.dodge ?? []).includes(u))
+	return out.filter((u) => u !== target && u !== tz.uid && !g.inst[u].exhausted && !hidden(g, g.inst[u]) && !(g.dodge ?? []).includes(u))
 }
 export function blockedBy(g: Game, r: number, target: number | null): number | null {
 	// Spiderpad Gloves: "During your turn, you may treat obstacles as if they did not have the obstacle keyword."
@@ -520,7 +578,7 @@ export function activeCards(g: Game, r: number, target: number | null): number[]
 		withAtt.push(i)
 		for (const a of attachments(g, i.uid)) if (!a.faceDown && a.kind !== 'ranger' && !withAtt.includes(a)) withAtt.push(a)
 	}
-	return [...new Set(withAtt.filter((i) => !i.faceDown && (!i.exhausted || i.kind === 'weather' || i.kind === 'mission' || i.kind === 'location')).map((i) => i.uid))]
+	return [...new Set(withAtt.filter((i) => !hidden(g, i) && (!i.exhausted || i.kind === 'weather' || i.kind === 'mission' || i.kind === 'location')).map((i) => i.uid))]
 }
 
 // ---------------------------------------------------------------- matching cards
@@ -542,7 +600,7 @@ function wordMatch(g: Game, uid: number, w: string): boolean {
 }
 export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 'ranger' | 'target' | 'that'> | null, scope?: number[]): boolean {
 	const i = g.inst[uid]
-	if (!i || i.faceDown) return false
+	if (!i || hidden(g, i)) return false
 	if (i.kind === 'role' || i.kind === 'weather' || i.kind === 'mission') return false
 	if (i.kind === 'location' && !(f.words ?? []).some((w) => /location/.test(w))) return false
 	if (f.notSelf && job && uid === job.src) return false
@@ -578,7 +636,7 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 }
 function candidates(g: Game, f: Filter, job: Job): number[] {
 	const scope = f.active ? activeCards(g, job.ranger, job.target) : undefined
-	return inPlay(g)
+	return onTable(g)
 		.map((i) => i.uid)
 		.filter((u) => matches(g, u, f, job, scope))
 }
@@ -984,7 +1042,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'drawPath':
-			for (let k = 0; k < amount(g, s.amt, job); k++) drawPathCard(g, r)
+			for (let k = 0; k < amount(g, s.amt, job); k++) drawPathCard(g, r, 'draws', s.faceDown)
 			return 'ok'
 		case 'scoutPath': {
 			const n = scouted(g, job, key, amount(g, s.amt, job))
@@ -2180,6 +2238,19 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			})
 			return 'ok'
 		}
+		case 'veil': {
+			// "Flip 1 path card facedown. It keeps any attachments.": tokens stay on it too (designer ruling)
+			const c = inPlay(g).filter((i) => i.kind === 'path' && i.attachedTo == null && (i.zone === 'along' || i.zone === 'reach')).map((i) => i.uid)
+			if (!c.length) return 'ok'
+			const p = c.length === 1 ? c : choose(g, job, key, c, 1, 'Choose the path card that turns facedown. It becomes an obstacle until someone identifies it.')
+			if (!p) return 'wait'
+			log(g, `${nameOf(g, p[0])} turns facedown.`)
+			g.inst[p[0]].faceDown = true
+			return 'ok'
+		}
+		case 'unveil':
+			if (job.src != null) unveil(g, job.src, job)
+			return 'ok'
 		case 'holdExhausted': {
 			const c = candidates(g, { path: true, exhausted: true }, job)
 			if (!c.length) return 'ok'
@@ -3241,7 +3312,7 @@ function offerPrevention(g: Game, ev: Ev, hurt: Step): boolean {
 	for (const x of steps)
 		if (x.k === 'remTok' && 'n' in x.amt) {
 			const need = x.amt.n
-			const pool = x.to.r === 'self' ? [o.src!] : x.to.r === 'choose' ? inPlay(g).filter((i) => matches(g, i.uid, (x.to as { f: Filter }).f, null)).map((i) => i.uid) : []
+			const pool = x.to.r === 'self' ? [o.src!] : x.to.r === 'choose' ? onTable(g).filter((i) => matches(g, i.uid, (x.to as { f: Filter }).f, null)).map((i) => i.uid) : []
 			if (!pool.some((u) => (g.inst[u]?.[x.what] ?? 0) >= need)) return false
 		}
 	const j = offerJob(g, { ...o, a: { ...o.a, effect: { text: o.a.effect.text, pre: [], steps: [...steps, { k: 'note', text: `${card(o.id).name} prevents it.` }], auto: true } } }, ev, [], [hurt])
@@ -3311,7 +3382,7 @@ export function baseTests(g: Game, r: number) {
 export const isSpirit = (g: Game, uid: number) => !!g.inst[uid] && P(g, uid).keywords.includes('Spirit')
 export function availableTests(g: Game, r: number): TestChoice[] {
 	const out: TestChoice[] = baseTests(g, r).map((t) => ({ src: null, test: t.key, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: t.targets || null }))
-	for (const i of inPlay(g)) {
+	for (const i of onTable(g)) {
 		if (g.rangers[r].spiritspeak && !isSpirit(g, i.uid)) continue
 		if (i.zone === 'player' && i.owner !== r) continue
 		if (i.zone === 'attached' && i.attachedTo != null && g.inst[i.attachedTo]?.zone === 'player' && g.inst[i.attachedTo]?.owner !== r) continue
@@ -3324,7 +3395,7 @@ export function availableTests(g: Game, r: number): TestChoice[] {
 const testOpen = (g: Game, uid: number) => !(/While at a non-pivotal location this mission gains the following test/i.test(textOf(g, uid)) && card(g.inst[g.location].id).pivotal) && !shut(g, uid)
 const shut = (g: Game, uid: number) => /If this \w+ is illuminated, it [\w ]*gains the following test/i.test(textOf(g, uid)) && !illuminated(g, uid)
 export function commonTargetOk(g: Game, key: string, uid: number): boolean {
-	if (!g.inst[uid] || g.inst[uid].faceDown) return false
+	if (!g.inst[uid] || hidden(g, g.inst[uid])) return false
 	const ty = typeOf(g, uid)
 	if (key === 'influence') return ty === 'Feature' || ty === 'Being'
 	if (key === 'commune') return isSpirit(g, uid)
@@ -3383,7 +3454,7 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	let less = 0
 	if (typeof it.test === 'number' && it.src != null) {
 		const rd = P(g, it.src).tests[it.test].raw.match(/Reduce the difficulty of this test by 1 for each (\w+) in play/i)
-		if (rd) less = inPlay(g).filter((i) => matches(g, i.uid, { words: [rd[1].toLowerCase()] }, null)).length
+		if (rd) less = onTable(g).filter((i) => matches(g, i.uid, { words: [rd[1].toLowerCase()] }, null)).length
 		const lt = P(g, it.src).tests[it.test].raw.match(/If this \w+ is illuminated, decrease the difficulty of this test by (\d+)/i)
 		if (lt && illuminated(g, it.src)) less += Number(lt[1])
 	}
@@ -3914,6 +3985,7 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	const diff = it.diff ?? pr.diff
 	/** Challenge icons to resolve: the card's, and one more with Throng of Life. */
 	const icons2: Sym[] = [ch.symbol]
+	g.chal.icons = icons2
 	if (before) {
 		const rv = before.reveal ?? { it, picks: [] }
 		const opts = revealOptions(g, ch, mod)
@@ -4086,8 +4158,8 @@ function common(g: Game, key: string, r: number, target: number | null, effort: 
 function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n: number) {
 	const i = g.inst[uid]
 	if (!i || n <= 0) return
-	if (what === 'progress' && /maximum of 1\[progress\] per test/i.test(card(i.id).text || '')) n = Math.min(n, 1)
-	if (what === 'harm' && card(i.id).pack === 'Core' && /maximum of 1 ?\[harm\] per test/i.test(card(i.id).text || '')) n = Math.min(n, 1)
+	if (what === 'progress' && /maximum of 1\[progress\] per test/i.test(textOf(g, uid))) n = Math.min(n, 1)
+	if (what === 'harm' && card(i.id).pack === 'Core' && /maximum of 1 ?\[harm\] per test/i.test(textOf(g, uid))) n = Math.min(n, 1)
 	const lt = card(i.id).pack === 'LoA' ? textOf(g, uid) : ''
 	if (what === 'progress' && lt) {
 		const pass = (Object.keys(PASSAGES) as Passage[]).find((k) => PASSAGES[k].card === i.id)
@@ -4109,10 +4181,10 @@ function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n
 	i[what] += n
 	if (what === 'progress') g.progressTo = uid
 	if (what === 'harm' && i.kind === 'path') harmed(g, uid)
-	const label = what === 'tokens' ? (card(i.id).tokens?.name ?? 'token').toLowerCase() : what
+	const label = what === 'tokens' ? ((!i.faceDown && card(i.id).tokens?.name) || 'token').toLowerCase() : what
 	log(g, `${n} ${label} added to ${nameOf(g, uid)}.`)
 	// Cloudhive: "After adding 1 or more [harm] to this feature, add 1 bee to each Cloudhive Swarm in play."
-	if (what === 'harm' && i.kind === 'path' && /After adding 1 or more \[harm\] to this feature, add 1 bee to each Cloudhive Swarm/i.test(flat(i.id)))
+	if (what === 'harm' && i.kind === 'path' && !i.faceDown && /After adding 1 or more \[harm\] to this feature, add 1 bee to each Cloudhive Swarm/i.test(flat(i.id)))
 		for (const s of inPlay(g)) if (nameOf(g, s.uid) === 'Cloudhive Swarm') addTokens(g, s.uid, 'tokens', 1)
 }
 /** The last token left a card that reads an entry then: "When there is no damage on this feature: [guide] 95", "Have 0 biscuits on this gear: [guide] 1.02". */
@@ -4466,7 +4538,7 @@ export function canTravel(g: Game): string | null {
 	const t = threshold(g, g.location, 'prog')
 	if (t === null) return `${nameOf(g, g.location)} has no progress threshold; a card or the campaign guide tells you when you can leave.`
 	if (typeof t === 'number' && loc.progress < t) return `${nameOf(g, g.location)} needs ${t} progress to travel (has ${loc.progress}).`
-	const ob = inPlay(g).find((i) => !i.exhausted && has(g, i.uid, 'Obstacle'))
+	const ob = onTable(g).find((i) => !i.exhausted && has(g, i.uid, 'Obstacle'))
 	if (ob) return `${nameOf(g, ob.uid)} (obstacle) prevents travel.`
 	return null
 }
@@ -4831,7 +4903,7 @@ function readyAll(g: Game) {
 	for (const i of Object.values(g.inst)) {
 		if (i.uid === hold) continue
 		if (i.attachedTo != null && /attached to this \w+ do not ready/i.test(card(g.inst[i.attachedTo]?.id ?? i.id).text || '')) continue
-		if (i.exhausted && /(?:This gear|It) does not ready during the refresh phase/i.test(flat(i.id))) continue
+		if (i.exhausted && !i.faceDown && /(?:This gear|It) does not ready during the refresh phase/i.test(flat(i.id))) continue
 		if (i.exhausted) {
 			// "Use 1 hum: When the attached being would ready, it remains exhausted." (Hush Little Critter, Slow Time)
 			const hold = attachments(g, i.uid).find((a) => /Use 1 \w+: When the attached (?:card|being|predator) would ready, it remains exhausted/i.test(flat(a.id)) && a.tokens > 0)

@@ -89,7 +89,7 @@ export type Step =
 	| { k: 'addTok' | 'remTok'; what: 'progress' | 'harm' | 'tokens'; amt: Amount; to: Ref }
 	| { k: 'exhaust' | 'ready' | 'discard' | 'flip' | 'shuffleIn' | 'topOfPath' | 'faceDown'; to: Ref }
 	| { k: 'move'; to: Ref; area?: 'reach' | 'along' | 'other' | 'sameAsThat'; ranger?: 'other'; noAmbush?: boolean }
-	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who }
+	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who; /** drawPath: it comes into play facedown along the way (The Philosopher's Garden). */ faceDown?: boolean }
 	| { k: 'fatiguesYou'; from: Ref }
 	| { k: 'rangerToken'; to: Ref | { r: 'roleToken' }; each?: boolean }
 	| { k: 'guide'; entry: string; /** which box's guide, if not the card's own */ pack?: string; /** what sent you there (default: the card's name) */ why?: string }
@@ -236,6 +236,9 @@ export type Step =
 	| { k: 'guardian'; act: 'exhaust' | 'discard' }
 	/** Stoneweaver Bridge: a path card stays exhausted this refresh. */
 	| { k: 'holdExhausted' }
+	/** The Philosopher's Garden: turn 1 path card facedown / turn this one faceup again. */
+	| { k: 'veil' }
+	| { k: 'unveil' }
 	/** Biscuit Basket: equip it / move a biscuit to a human or your role. */
 	| { k: 'equipMission' }
 	| { k: 'biscuit'; to: 'human' | 'role' }

@@ -208,6 +208,8 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		const b = make(sym)
 		if (b) p.challenge[sym] = b
 	}
+	// The Philosopher's Garden: Identify is its facedown cards' test, not its own
+	if (key === '01389A') p.tests = []
 	p.tests.forEach((t, k) => {
 		const s = get(`test${k}`)
 		if (s !== undefined) t.success = effect(s)

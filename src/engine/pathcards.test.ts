@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { card, CARDS, CHALLENGE, PREBUILT, setCards } from '../data/data'
 import { finishDay, newCampaign } from '../campaign/campaign'
-import { apply, attachments, canTakeTurn, has, newDay, presence, putPathInPlay, testOptions, travelWays, tryApply, zoneCards, type DaySetup } from './engine'
+import { apply, attachments, availableTests, canTakeTurn, canTravel, commonTargetOk, has, nameOf, newDay, presence, putPathInPlay, testOptions, threshold, traitsOf, travelWays, tryApply, typeOf, zoneCards, type DaySetup } from './engine'
 import type { Game, Inst, Intent } from './types'
 
 const ranger = (k: string, name: string) => ({ name, role: PREBUILT[k].role, aspect: PREBUILT[k].aspect, deck: PREBUILT[k].deck })
@@ -554,4 +554,130 @@ test('The Tenebrae takes 1 effort from tests in its area', () => {
 	const doe = put(g, DOE, 'along')
 	g = perform(g, null, 'connect', 3, {}, { target: doe })
 	assert.equal(g.lastTest!.effort, 2)
+})
+
+// ---- The Philosopher's Garden
+
+const GARDEN = '01389'
+/** The Garden with one facedown card along the way. */
+function garden(id: string, extra: Partial<Inst> = {}, n = 1) {
+	const g = table(n, GARDEN)
+	return { g, u: put(g, id, 'along', { faceDown: true, ...extra }) }
+}
+test("Philosopher's Garden: the lead Ranger's card arrives facedown, unseen; the next Ranger's is an ordinary one", () => {
+	for (let seed = 1; seed < 12; seed++) {
+		const guides: string[] = []
+		const g0 = newDay({ ...setup(2, GARDEN), seed })
+		const g = run(g0, { guides })
+		const cards = Object.values(g.inst).filter((i) => i.kind === 'path')
+		assert.equal(cards.filter((i) => i.faceDown && i.zone === 'along' && i.unseen).length, 1)
+		const down = cards.find((i) => i.faceDown)!
+		assert.equal(nameOf(g, down.uid), 'Facedown card')
+		assert.equal(down.tokens, 0)
+		if (!cards.some((i) => !i.faceDown && i.id === down.id)) assert.ok(!g.log.some((l) => l.includes(card(down.id).name)), 'the log gives it away')
+		assert.ok(guides.includes('17'))
+	}
+})
+test("Philosopher's Garden: a facedown card is a feature with obstacle and presence 1, and nothing printed on it counts", () => {
+	const { g, u } = garden(WOLHUND, { progress: 9, harm: 9 })
+	assert.deepEqual([typeOf(g, u), presence(g, u), has(g, u, 'Obstacle'), threshold(g, u, 'prog'), threshold(g, u, 'harm')], ['Feature', 1, true, null, null])
+	assert.deepEqual(traitsOf(g, u), [])
+	assert.deepEqual(availableTests(g, 0).filter((t) => t.src != null).map((t) => [t.src, t.name, t.aspect, t.approach, t.diff]), [[u, 'Identify', 'AWA', 'reason', 1]])
+	assert.ok(commonTargetOk(g, 'traverse', u) && !commonTargetOk(g, 'connect', u) && !commonTargetOk(g, 'avoid', u))
+	assert.match(tryApply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location }).err!, /Facedown card \(obstacle\)/)
+	g.inst[g.location].progress = 99
+	assert.match(canTravel(g)!, /Facedown card \(obstacle\)/)
+	// it never clears, and progress stays on it
+	const after = perform(g, null, 'traverse', 2, {}, { target: u })
+	assert.ok(after.inst[u].faceDown && after.inst[u].progress === 11)
+	// exhausted, it's out of the way
+	g.inst[u].exhausted = true
+	assert.equal(canTravel(g), null)
+	assert.equal(tryApply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location }).err, null)
+})
+test("Philosopher's Garden: Identify turns it faceup where it is, with its tokens and entry the first time; no ambush", () => {
+	const velox = by('Bloodbeckoned Velox')
+	let { g, u } = garden(velox, { unseen: true, progress: 1 })
+	g = perform(g, u, 0, 1)
+	assert.deepEqual([g.inst[u].faceDown, g.inst[u].zone, g.inst[u].progress, g.inst[u].unseen], [false, 'along', 1, undefined])
+	assert.equal(g.rangers[0].fatigue.length, 0)
+	assert.equal(typeOf(g, u), 'Being')
+	const hy = by('Hy Pimpot, Chef')
+	for (const unseen of [true, false]) {
+		const a = garden(hy, { unseen })
+		const guides: string[] = []
+		perform(a.g, a.u, 0, 1, { guides })
+		assert.deepEqual(guides, unseen ? ['47'] : [])
+	}
+	const bees = by('Cloudhive Swarm')
+	const b = garden(bees, { unseen: true, tokens: 0 })
+	const n = card(bees).tokens!
+	assert.equal(perform(b.g, b.u, 0, 1).inst[b.u].tokens, n.n)
+	// failing leaves it facedown
+	const f = garden(DOE)
+	let x = apply(f.g, { t: 'test', ranger: 0, src: f.u, test: 0 })
+	x = run(apply(stack(x, (c) => c.AWA < 0), commit(1)))
+	assert.ok(!x.lastTest!.success && x.inst[f.u].faceDown)
+})
+test("Philosopher's Garden: a card with enough progress clears once it's identified", () => {
+	let { g, u } = garden(DOE, { progress: 20 })
+	g = perform(g, u, 0, 1)
+	assert.ok(!g.inst[u] && g.pathDiscard.includes(DOE))
+})
+test("Philosopher's Garden: the card just identified is active for that test's challenge icon; a facedown one never is", () => {
+	const worm = by('Hydraworm') // crest: exhaust it, 1 injury
+	const a = garden(worm)
+	const g = perform(a.g, a.u, 0, 1, {}, { sym: 'crest' })
+	assert.ok(!g.inst[a.u].faceDown)
+	assert.deepEqual([g.inst[a.u].exhausted, g.rangers[0].injuries], [true, 1])
+	const b = garden(worm)
+	const h = perform(b.g, null, 'remember', 1, {}, { sym: 'crest' })
+	assert.deepEqual([h.inst[b.u].exhausted, h.rangers[0].injuries], [false, 0])
+})
+test("Philosopher's Garden: Refresh turns a card of your choice facedown, keeping attachments and tokens; travelling discards it", () => {
+	let g = table(1, GARDEN)
+	const doe = put(g, DOE, 'along', { progress: 1 })
+	const hund = put(g, WOLHUND, 'reach')
+	const att = put(g, by('Trail Markers'), 'attached', { attachedTo: doe })
+	g.pathDeck.unshift(KELPWEED)
+	g = apply(g, { t: 'rest', ranger: 0 })
+	for (let k = 0; k < 20 && g.queue.length && g.queue[0].kind !== 'choose'; k++) g = g.queue[0].kind === 'travel' ? apply(g, { t: 'stay' }) : run(g)
+	const h = g.queue[0]
+	assert.ok(h.kind === 'choose')
+	assert.deepEqual([...h.options].sort(), [doe, hund].sort())
+	g = run(apply(g, { t: 'choose', uids: [doe] }))
+	assert.ok(g.inst[doe].faceDown && !g.inst[doe].unseen && g.inst[doe].progress === 1 && g.inst[doe].zone === 'along')
+	assert.equal(g.inst[att].attachedTo, doe)
+	assert.ok(!g.inst[hund].faceDown)
+	const { g: t, u } = garden(by('Quisi Vos, Rascal'))
+	const there = run(apply(travelPhase(t), { t: 'travel', to: '01385', camp: false }))
+	assert.ok(!there.inst[u])
+})
+test("Philosopher's Garden: whole days there play out with nothing left by hand, and facedown cards get identified", () => {
+	let seen = 0
+	for (let seed = 1; seed <= 16; seed++) {
+		let g = newDay({ ...setup(1 + (seed % 2), GARDEN), seed, terrain: seed % 3 ? 'old_growth' : 'woods' })
+		for (let k = 0; k < 160 && !g.ended; k++) {
+			const h = g.queue[0]
+			if (h?.kind === 'manual') assert.ok(!/Garden|facedown|Identify/i.test(h.title + h.text), h.text)
+			if (h?.kind === 'manual') g = apply(g, { t: 'manualDone' })
+			else if (h?.kind === 'test') g = apply(g, commit(1))
+			else if (h?.kind === 'travel') g = apply(g, { t: 'stay' })
+			else if (h?.kind === 'equip') g = apply(g, { t: 'manual', op: { op: 'discard', uid: zoneCards(g, 'player', h.ranger).find((i) => i.kind === 'ranger')!.uid } })
+			else if (h) {
+				const n = run(g)
+				assert.ok(n !== g, h.kind)
+				g = n
+			} else {
+				const r = g.rangers.findIndex((_, i) => canTakeTurn(g, i) == null)
+				if (r < 0) break
+				const t = k % 3 && g.rangers[r].energy.AWA ? availableTests(g, r).find((x) => x.name === 'Identify' && x.src != null) : undefined
+				const res = t ? tryApply(g, { t: 'test', ranger: r, src: t.src, test: t.test }) : null
+				if (res && !res.err) seen++
+				g = res && !res.err ? res.g : apply(g, { t: 'rest', ranger: r })
+			}
+		}
+		assert.ok(g.ended || g.round > 2, `seed ${seed}: round ${g.round}, ${g.queue[0]?.kind}`)
+	}
+	assert.ok(seen > 20, `${seen} tests`)
 })

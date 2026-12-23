@@ -27,6 +27,7 @@ import {
 	testOptions,
 	tokenEffort,
 	typeOf,
+	veiled,
 	zoneCards,
 } from '../engine/engine'
 
@@ -1220,8 +1221,8 @@ function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 
 								else setSel((x) => (x.includes(u) ? x.filter((y) => y !== u) : x.length < head.max ? [...x, u] : x))
 							}}
 						>
-							<img src={cardImg(g.inst[u].id, g.inst[u].side)} alt="" />
-							{nameOf(g, u)}
+							<img src={g.inst[u].faceDown ? imgUrl(card(g.inst[u].id).back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(g.inst[u].id, g.inst[u].side)} alt="" />
+							{shownName(g, g.inst[u])}
 						</button>
 					</li>
 				))}
@@ -1550,10 +1551,11 @@ function Viewer({
 			<img className={`big ${c.type === 'Location' ? 'land' : ''}`} src={inst.faceDown ? imgUrl(c.back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(inst.id, inst.side)} alt={shownName(g, inst)} />
 			<h3>{shownName(g, inst)}</h3>
 			<p className="sub">
-				{inst.faceDown ? 'You can’t see what it is' : `${typeOf(g, inst.uid)}${c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence ${presence(g, inst.uid, me)}`}
+				{veiled(g, inst.uid) ? `Feature · obstacle · presence ${presence(g, inst.uid, me)}` : inst.faceDown ? 'You can’t see what it is' : `${typeOf(g, inst.uid)}${c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence ${presence(g, inst.uid, me)}`}
 				{inst.exhausted ? ' · exhausted' : ''}
 			</p>
 			{!inst.faceDown && <RulesText text={text} />}
+			{veiled(g, inst.uid) && <RulesText text={'Nobody can tell what this is. Succeed at its <b>[AWA] + [reason]: Identify</b> test to turn it faceup.'} />}
 			{fat > 0 && g.phase === 'turns' && <p className="warn">Interacting with this fatigues {R.name} by {fat} (cards in the way).</p>}
 			{(tests.length > 0 || commons.length > 0) && g.phase === 'turns' && (
 				<div className="btns">
@@ -1592,14 +1594,14 @@ function Viewer({
 						<button onClick={() => keep({ op: 'tokens', uid: inst.uid, what: 'harm', delta: 1 })}>+</button>
 					</span>
 					<span>
-						{c.tokens?.name ?? 'Tokens'} <button onClick={() => keep({ op: 'tokens', uid: inst.uid, what: 'tokens', delta: -1 })}>−</button>
+						{(!inst.faceDown && c.tokens?.name) || 'Tokens'} <button onClick={() => keep({ op: 'tokens', uid: inst.uid, what: 'tokens', delta: -1 })}>−</button>
 						<b>{inst.tokens}</b>
 						<button onClick={() => keep({ op: 'tokens', uid: inst.uid, what: 'tokens', delta: 1 })}>+</button>
 					</span>
 				</div>
 				<div className="btns">
 					<button onClick={() => keep({ op: 'exhaust', uid: inst.uid })}>{inst.exhausted ? 'Ready' : 'Exhaust'}</button>
-					{c.B && <button onClick={() => keep({ op: 'flip', uid: inst.uid })}>Flip</button>}
+					{c.B && !inst.faceDown && <button onClick={() => keep({ op: 'flip', uid: inst.uid })}>Flip</button>}
 					{(inst.kind === 'path' || inst.kind === 'ranger') && (
 						<>
 							<button onClick={() => op({ op: 'move', uid: inst.uid, zone: 'along' })}>Move along the way</button>

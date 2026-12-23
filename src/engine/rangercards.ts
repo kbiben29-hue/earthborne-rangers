@@ -276,6 +276,9 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	'01382A:test0': eff('Attach a card from a nearby pivotal location\u2019s set facedown to this location. It enters play if you travel there.', { k: 'waitCard', from: 'nearby' }),
 	'01382B:arrival0': eff('Draw 2 path cards, put 1 into play and discard the other.', { k: 'drawChoose', n: 2 }),
 	'01382B:arrival1': eff('Draw 2 path cards, put 1 into play and discard the other.', { k: 'drawChoose', n: 2 }),
+	// The Philosopher's Garden (its facedown cards: veiled() in engine.ts)
+	'01389A:refresh': eff('Flip 1 path card facedown. It keeps any attachments.', { k: 'veil' }),
+	'01389B:arrival0': eff('Draw 1 path card. It comes into play facedown along the way.', { k: 'drawPath', amt: one, faceDown: true }),
 	// Stoneweaver Bridge, Headwaters Station
 	'01387A:refresh': eff('You may choose a path card to remain exhausted.', { k: 'holdExhausted' }),
 	'01396A:test0': eff('Heal all of your injuries and soothe all of your fatigue.', { k: 'heal', amt: { n: 9 } }, { k: 'soothe', amt: { n: 999 } }, { k: 'guide', entry: '23.1', when: { c: 'effortAtLeast', n: 8 } }),
@@ -300,3 +303,5 @@ export function attachesTo(text: string): Filter {
 	if (what === 'location or feature') return { words: ['location', 'feature'] }
 	return { words: [what] }
 }
+/** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
+export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'Zoological Recorder', 'Zoological Compendium', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Spirit of the Verdessa', 'Atrox Spirit', 'Irix Spirit', 'Lutrinal Spirit', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Needle Moss', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley', 'Superior Trail', 'Brightfruit Tree'])

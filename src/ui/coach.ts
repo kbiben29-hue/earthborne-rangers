@@ -1,7 +1,7 @@
 // Tutorial coach: explains what's happening in plain words and makes a good move glow.
 // All wording is our own summary of the rules, not text from the rulebook.
 import { card } from '../data/data'
-import { availableTests, between, canTakeTurn, canTravel, commonTargetOk, costOf, has, inPlay, nameOf, presence, threshold, traitsOf, typeOf, zoneCards } from '../engine/engine'
+import { availableTests, between, canTakeTurn, canTravel, commonTargetOk, costOf, has, inPlay, nameOf, presence, threshold, traitsOf, typeOf, veiled, zoneCards } from '../engine/engine'
 import type { Game } from '../engine/types'
 
 export interface Hint {
@@ -51,6 +51,8 @@ export const INTRO: { title: string; body: string }[] = [
 /** Cards the game still leaves partly to the player: not good tutorial suggestions. */
 const BY_HAND = new Set(['Reverb Locket', 'Perfect Recall', 'Functional Replica', 'Paratrepsis Whistle', 'Root Snare', 'Harmonize', 'Sky Whip', 'Local Fare'])
 
+const identify = (u: number) => ({ what: 'Identify the facedown card', hint: { buttons: ['Identify'], uids: [u] }, why: 'In the Philosopher’s Garden a facedown card is an obstacle: nothing behind it can be reached, and it stops you from travelling. Identify (Awareness + reason) turns it faceup.' })
+
 /** A sensible move for Ranger r right now. */
 function suggest(g: Game, r: number): { what: string; hint: Hint; why: string } {
 	const R = g.rangers[r]
@@ -82,13 +84,15 @@ function suggest(g: Game, r: number): { what: string; hint: Hint; why: string } 
 				why: `Progress on the location lets you travel on. ${fat ? `Reaching past the cards in the way will fatigue you by ${fat}.` : 'Nothing is in the way, so it costs no fatigue.'}`,
 			}
 		}
+		if (veiled(g, block) && R.energy.AWA > 0) return identify(block)
 		// Traverse the obstacle instead
-		if (commonTargetOk(g, 'traverse', block)) return { what: `Traverse ${nameOf(g, block)} (it's an obstacle)`, hint: { buttons: ['traverse'], uids: [block] }, why: 'An obstacle blocks everything behind it. Add progress until it clears.' }
+		if (!veiled(g, block) && commonTargetOk(g, 'traverse', block)) return { what: `Traverse ${nameOf(g, block)} (it's an obstacle)`, hint: { buttons: ['traverse'], uids: [block] }, why: 'An obstacle blocks everything behind it. Add progress until it clears.' }
 	}
 	// 3b. The location has enough progress: clear any obstacle, then rest and travel.
 	if (typeof t === 'number' && loc.progress >= t) {
-		const ob = inPlay(g).find((i) => !i.exhausted && has(g, i.uid, 'Obstacle'))
-		if (ob && R.energy.FIT > 0 && commonTargetOk(g, 'traverse', ob.uid)) return { what: `Traverse ${nameOf(g, ob.uid)}`, hint: { buttons: ['traverse'], uids: [ob.uid] }, why: 'The location has enough progress, but a ready obstacle stops you from travelling. Clear it (or exhaust it) first.' }
+		const ob = Object.values(g.inst).find((i) => (!i.faceDown || veiled(g, i.uid)) && !i.exhausted && has(g, i.uid, 'Obstacle'))
+		if (ob && veiled(g, ob.uid) && R.energy.AWA > 0) return identify(ob.uid)
+		if (ob && !ob.faceDown && R.energy.FIT > 0 && commonTargetOk(g, 'traverse', ob.uid)) return { what: `Traverse ${nameOf(g, ob.uid)}`, hint: { buttons: ['traverse'], uids: [ob.uid] }, why: 'The location has enough progress, but a ready obstacle stops you from travelling. Clear it (or exhaust it) first.' }
 		if (!ob) return { what: 'Rest', hint: { buttons: ['rest'] }, why: `${nameOf(g, g.location)} has enough progress. Rest, and when the round ends you can travel to a new place.` }
 	}
 	// 4. Connect with a friendly-looking being for progress.
