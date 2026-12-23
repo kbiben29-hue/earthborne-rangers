@@ -293,7 +293,7 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 }
 
 /** Response moments that are offered on the test screen (or as something happens): not playable at any other time. */
-export const AT_ITS_MOMENT = new Set(['01019', '01029', '01039', '01048', '01049', '01064', '01070', '01074', '01084', '01087', '01221'])
+export const AT_ITS_MOMENT = new Set(['01019', '01029', '01039', '01048', '01049', '01064', '01070', '01074', '01084', '01087', '01221', '02220'])
 /** What an attachment may go on, from its first lines ("Attach to a Ranger's equipped tech"). */
 export function attachesTo(text: string): Filter {
 	const m = text.match(/Attach to (?:an?|any|one of your|your)(?: Ranger[’']s)?(?: equipped)? (location or feature|path card|[\w]+)/i)

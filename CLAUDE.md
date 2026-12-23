@@ -77,6 +77,12 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   `leave` (Arcology Threshold, Sinkhole and Spiral Stairway travel at once, dropping the rest of the test), `travelWays()` (every way out with `why` it's
   closed; Elevated Passage, Kinetic Transfer Pods), `goTo()`, `g.open` passages, `g.skies` (Valley / arcology weather, swapped on crossing; by day in
   `UNDER_SCHEDULE`, taken from DragnCards' tracker), the Arcology set and Arcology Moments below ground.
+- `src/engine/legacyrewards.ts` — Legacy reward cards (02201–02229), all built: `REWARD_BUILT` / `REWARD_REWRITE`, keys like `REWRITE`; its header lists the
+  ones that act in the middle of something and the engine.ts function that does it. The printed cards win over both data sources (`CARD_FIX` in
+  `build-game-data.mjs`). `g.testFatigue` / `g.testCleared` = fatigue suffered by each Ranger and types of card cleared this test; `g.unfriendly` = friendly
+  lost for some turns; `g.bus` = Call the Scuttlebus (asked in `startTravelPhase()`, then `decideTravel()`); `Inst.heir` = "if this clears it, … move its
+  [progress] to this being" (Gardener / Wanderer Spirit; done in `clearDone()`); a Shapeshifter's shape is a facedown path card attached to it.
+  `addTokens()` for progress a Ranger adds goes through `hammock()`. `commonTargetOk(…, r)`: pass the Ranger (Mycelial Incense).
 - `src/engine/entries.ts` — which campaign guide entry to read: `entryFor()` (a mission's "use [guide] n instead of the normal entries",
   table `REPLACE`; used on entering play, arrival and clears whose entry is the card's own) and `arrivalEntry()` (a mission's "Arrive at X:
   [guide] n", on travel). A card's own entry is its `[guide] n` line, added by `build-game-data.mjs` from `guide_entry`.
@@ -146,7 +152,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
    (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions,
-   "if this clears it" on the spirits, many reward cards; the printed
+   the printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
    sets, missions, weather, Otherworld deck, effigies, Arcology…). Into the Maw: only its 5 Ranger cards exist.

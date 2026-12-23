@@ -114,6 +114,17 @@ const slug = (s) =>
 
 /** Feature / being mixed up on DragnCards; read off the card pictures. */
 const TYPE_FIX = { '01271': 'Feature', '03291': 'Being', '03313': 'Feature', '04018': 'Being' }
+/** Legacy rewards whose printed card differs from both data sources; read off the card pictures. */
+const CARD_FIX = {
+	// A Frog this Way Comes
+	'02203': { cost: 'X' },
+	// Quisi's Lantern
+	'02221': {
+		text: 'Deployed: Each card within reach gains illumination. Increase the presence of each card within reach by 1. This gear gains the following ability:\n<b>Exhaust (use 1 gleam):</b> When you perform a test, dodge each card within reach.',
+	},
+	// Repellent Spores
+	'02223': { from: 'exhaust a flora.', to: 'exhaust a flora or prey.' },
+}
 const cards = {}
 for (const [id, c] of Object.entries(db)) {
 	const a = c.A
@@ -169,7 +180,8 @@ for (const [id, c] of Object.entries(db)) {
 	let text = a.cardBack === 'player' && rdb[id]?.name === a.name && rdb[id].text ? clean(rdb[id].text) : clean(a.text)
 	// DragnCards sometimes leaves out a card's challenge effects (Sitka Doe, Prowling Wolhund…): add them from the earthborne.build data
 	const rcAny = rcFind(a.pack_code, nameA, type)
-	if (rcAny && text) {
+	// (not the reward's for the path card of the same name: Archivist Spirit)
+	if (rcAny && text && !(a.cardBack === 'path' && rcAny.category_id === 'ranger')) {
 		const fix = (t) => String(t).replace(/<hr>/g, '\n').replace(/(\d) \[(harm|progress)\]/g, '$1[$2]')
 		for (const sym of ['sun', 'mountain', 'crest'])
 			if (rcAny[`${sym}_challenge`] && !text.includes(`[${sym}]`)) {
@@ -187,6 +199,9 @@ for (const [id, c] of Object.entries(db)) {
 	}
 	// "[spi]" → "[SPI]"
 	text = text.replace(/\[(awa|fit|foc|spi)\]/g, (m, k) => `[${k.toUpperCase()}]`)
+	const fixed = CARD_FIX[id]
+	if (fixed?.text) text = fixed.text
+	if (fixed?.from) text = text.replace(fixed.from, fixed.to)
 	if (text) o.text = text
 	const kw = keywords(text)
 	if (kw.length) o.kw = kw
@@ -209,7 +224,7 @@ for (const [id, c] of Object.entries(db)) {
 		}
 	}
 	if (a.reveal) o.area = a.reveal === 'within_reach' ? 'reach' : 'along'
-	if (a.cost != null && a.cost !== '') o.cost = num(a.cost)
+	if (a.cost != null && a.cost !== '') o.cost = fixed?.cost ?? num(a.cost)
 	if (a.sphere_name && a.sphere_name !== 'Role') {
 		o.aspect = a.sphere_name
 		if (a.sphere_cost != null && a.sphere_cost !== '') o.level = Number(a.sphere_cost)

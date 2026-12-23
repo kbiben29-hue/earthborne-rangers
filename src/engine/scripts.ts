@@ -4,6 +4,7 @@
 // enters, arrival0…  A few effects that need special steps are built in code below.
 import { stratumOf } from '../data/data'
 import { LOA_BUILT, LOA_REWRITE } from './arcology'
+import { REWARD_BUILT, REWARD_REWRITE } from './legacyrewards'
 import { MISSION_BUILT } from './missions'
 import { CORE_BUILT } from './rangercards'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
@@ -197,8 +198,8 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	const key = id + side
 	// an arcology location's back is the same card again (arrival reads that side)
 	const loa = stratumOf(id) ? `${id}A` : key
-	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`]
-	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
+	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`] ?? REWARD_REWRITE[`${key}:${part}`]
+	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {
@@ -240,12 +241,12 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		if (t !== undefined) a.effect = effect(t)
 		// handled by the engine where it happens: nothing to offer
 		if (t === '') a.timing = undefined
-		const b = BUILT[`${key}:ab${k}`] ?? CORE_BUILT[`${key}:ab${k}`]
+		const b = BUILT[`${key}:ab${k}`] ?? REWARD_BUILT[`${key}:ab${k}`] ?? CORE_BUILT[`${key}:ab${k}`]
 		if (b) a.effect = b()
 	})
 	const pl = get('play')
 	if (pl !== undefined) p.choice = effect(pl)
-	const pb = BUILT[`${key}:play`] ?? CORE_BUILT[`${key}:play`]
+	const pb = BUILT[`${key}:play`] ?? REWARD_BUILT[`${key}:play`] ?? CORE_BUILT[`${key}:play`]
 	if (pb) p.choice = pb()
 	// "Discard this gear from play to …": something to do with it, like an Exhaust ability
 	const use = CORE_BUILT[`${key}:use`]?.()

@@ -15,6 +15,7 @@ import {
 	canTakeTurn,
 	canTravel, travelWays,
 	commonTargetOk,
+	freeTest,
 	costOf,
 	equipLimit,
 	equipUsed,
@@ -255,7 +256,7 @@ export function Board({
 		if (!idle || !g.inst[uid]) return out
 		for (const t of availableTests(g, me).filter((t) => t.src === uid))
 			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: uid, test: t.test, useRole }) })
-		for (const t of baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, uid)))
+		for (const t of baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, uid, me)))
 			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: uid, useRole }) })
 		P(g, uid).abilities.forEach((a, i) => {
 			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.text)) return
@@ -265,7 +266,7 @@ export function Board({
 		})
 		return out
 	}
-	const usable = (uid: number) => idle && myTurnOk && cardActions(uid).some((a) => !a.aspect || R.energy[a.aspect] > 0)
+	const usable = (uid: number) => idle && myTurnOk && cardActions(uid).some((a) => !a.aspect || R.energy[a.aspect] > 0 || freeTest(g, uid))
 
 	const tap = (uid: number, e: React.MouseEvent) => {
 		if (choosing && choosing.max === 1 && choosing.options.includes(uid)) {
@@ -402,7 +403,7 @@ export function Board({
 		setSel(null)
 		setPick({
 			why: `${t.name}: tap a ${t.targets}`,
-			ok: (uid) => commonTargetOk(g, key, uid),
+			ok: (uid) => commonTargetOk(g, key, uid, me),
 			done: (uid) => dispatch({ t: 'test', ranger: me, src: null, test: key, target: uid, useRole }),
 		})
 	}
@@ -541,7 +542,7 @@ export function Board({
 						<span className="acts">
 							{R.spiritspeak && <span className="spirit-tag" title="Spiritspeaking: Spirit Speaker tests replace the common tests until your role readies">✧ Spiritspeaking</span>}
 							{baseTests(g, me).map((t) => (
-								<button key={t.key} data-act={t.key} className={`act act-${t.aspect} ${coachBtn(t.key)}`} disabled={!myTurnOk || R.energy[t.aspect] < 1} onClick={() => startCommon(t.key)} title={t.text}>
+								<button key={t.key} data-act={t.key} className={`act act-${t.aspect} ${coachBtn(t.key)}`} disabled={!myTurnOk || (R.energy[t.aspect] < 1 && !(t.targets && Object.values(g.inst).some((i) => freeTest(g, i.uid))))} onClick={() => startCommon(t.key)} title={t.text}>
 									<b>{t.aspect}</b>
 									{t.name}
 								</button>
@@ -691,7 +692,7 @@ export function Board({
 					{cardActions(bubble.uid).map((a, k) => (
 						<button
 							key={k}
-							disabled={(!!a.aspect && R.energy[a.aspect] < 1) || !myTurnOk}
+							disabled={(!!a.aspect && R.energy[a.aspect] < 1 && !freeTest(g, bubble.uid)) || !myTurnOk}
 							onClick={() => {
 								setBubble(null)
 								a.run()
@@ -996,7 +997,8 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	const iconsOf = (i: number) => iconsFor(g, head.ranger, R.hand[i], head.approach, pool) + (vers.includes(i) ? 1 : 0)
 	const icons = disc.reduce((s, i) => s + iconsOf(i), 0)
 	const tok = tokenEffort(g, head.ranger, head.target)
-	const minE = head.group && helpEnergy > 0 ? 0 : 1
+	const free = xsOn.some((x) => x.free)
+	const minE = free || (head.group && helpEnergy > 0) ? 0 : 1
 	const total = Math.max(0, Math.min(energy, max) + icons + tok + extra + boosts.length + helpEnergy + helpIcons + xsOn.reduce((n, x) => n + x.effort, 0) + opt.mods.reduce((n, m) => n + m.effort, 0))
 	const dodges = (dodgeRole ? 1 : 0) + xsOn.reduce((n, x) => n + x.dodge, 0) + resp.reduce((n, h) => n + (opt.responses.find((x) => x.hand === h && x.kind === 'dodge')?.n ?? 0), 0)
 	const hurting = opt.inWay.filter((u) => !has(g, u, 'Friendly')).sort((a, b) => presence(g, b) - presence(g, a))
@@ -1155,7 +1157,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 			<div className="btns">
 				<button
 					className="primary commit-btn"
-					disabled={Math.min(energy, max) + helpEnergy < 1}
+					disabled={!free && Math.min(energy, max) + helpEnergy < 1}
 					onClick={() =>
 						dispatch({
 							t: 'commit',
@@ -1538,7 +1540,7 @@ function Viewer({
 	const text = side ? side.text : c.text
 	const p = P(g, inst.uid)
 	const tests = availableTests(g, me).filter((t) => t.src === inst.uid)
-	const commons = baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, inst.uid))
+	const commons = baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, inst.uid, me))
 	const R = g.rangers[me]
 	const op = (o: ManualOp) => dispatch({ t: 'manual', op: o })
 	const keep = (o: ManualOp) => {
@@ -1562,12 +1564,12 @@ function Viewer({
 			{(tests.length > 0 || commons.length > 0) && g.phase === 'turns' && (
 				<div className="btns">
 					{tests.map((t) => (
-						<button key={String(t.test)} className="primary" disabled={!turnOk || R.energy[t.aspect] < 1} onClick={() => dispatch({ t: 'test', ranger: me, src: inst.uid, test: t.test, useRole })}>
+						<button key={String(t.test)} className="primary" disabled={!turnOk || (R.energy[t.aspect] < 1 && !freeTest(g, inst.uid))} onClick={() => dispatch({ t: 'test', ranger: me, src: inst.uid, test: t.test, useRole })}>
 							{t.name} <small className={`asp-${t.aspect}`}>{t.aspect}</small> [{t.diff === 'X' ? `X=${Math.max(1, presence(g, inst.uid))}` : t.diff}]
 						</button>
 					))}
 					{commons.map((t) => (
-						<button key={t.key} disabled={!turnOk || R.energy[t.aspect] < 1} onClick={() => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: inst.uid, useRole })}>
+						<button key={t.key} disabled={!turnOk || (R.energy[t.aspect] < 1 && !freeTest(g, inst.uid))} onClick={() => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: inst.uid, useRole })}>
 							{t.name} <small className={`asp-${t.aspect}`}>{t.aspect}</small>
 						</button>
 					))}

@@ -36,8 +36,6 @@ export const LOA_REWRITE: Record<string, string> = {
 	'03306A:test0': 'Move your [ranger] to this feature.',
 	// Quisi Vos, Rapscallion
 	'03311A:sun': 'Either discard 1[progress] from this being, or discard 1 unique token from a machine, tech, or gear.',
-	// Gardener Spirit
-	'03316A:mountain': 'If there is a flora in another area, move this being to that area.',
 	// New Growth
 	'03321A:test0': 'Gain [FOC] energy equal to your effort. Add an equal number of [progress] to this flora.',
 	// The Grovetender
@@ -116,6 +114,19 @@ export const LOA_BUILT: Record<string, () => Effect> = {
 		{ k: 'searchPath', f: { words: ['flora'] }, then: 'play', alsoDiscard: true, when: { c: 'exists', f: { words: ['flora'] }, negate: true, bind: false } },
 		{ k: 'ready', to: { r: 'highest', f: { words: ['flora'] } } },
 		{ k: 'attach', what: { r: 'self' }, to: { r: 'highest', f: { words: ['flora'] } } },
+	]),
+	// Gardener Spirit, Wanderer Spirit: the progress follows once the card they tended is discarded (heir: clearDone() in engine.ts)
+	'03316A:test0': built("Add [progress] to a flora equal to your effort. If this clears it, its [progress] moves to this being when it's discarded.", [{ k: 'addTok', what: 'progress', amt: { effort: true }, to: { r: 'choose', f: { words: ['flora'] } } }, { k: 'heir' }]),
+	'03337A:test0': built("Add [progress] to a ruin equal to your effort. If this clears it, its [progress] moves to this being when it's discarded.", [{ k: 'addTok', what: 'progress', amt: { effort: true }, to: { r: 'choose', f: { words: ['ruin'] } } }, { k: 'heir' }]),
+	'03316A:mountain': built('Move this being to another area with a flora.', [
+		{ k: 'chooseSome', f: { words: ['flora'], otherArea: true }, amt: { n: 1 }, min: 1 },
+		{ k: 'move', to: { r: 'self' }, area: 'sameAsThat', when: { c: 'thatIs', f: {} } },
+	]),
+	'03337A:mountain': built('This being loses friendly until the end of the next turn.', [{ k: 'unfriendly', turns: 2 }]),
+	// Kal Iver, Proficient Ranger
+	'03330A:sun': built('Add 3[progress] to the feature with the most [progress]. If this clears it, add 1 edge to this being.', [
+		{ k: 'addTok', what: 'progress', amt: { n: 3 }, to: { r: 'mostProgress', f: { words: ['feature'] } } },
+		{ k: 'addTok', what: 'tokens', amt: { n: 1 }, to: { r: 'self' }, when: { c: 'thatClears' } },
 	]),
 	// Snarling Roots
 	'03294A:mountain': built('Move all [progress] and [harm] from this feature to each other flora.', [

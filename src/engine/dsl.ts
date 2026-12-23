@@ -38,6 +38,14 @@ export interface Filter {
 	sameArea?: boolean
 	/** Presence at most n ("beings with 2 or fewer presence"). */
 	maxPresence?: number
+	/** In the same area as the card just chosen ("that"). */
+	nearThat?: boolean
+	/** In another area than the card whose effect it is, where cards can stand (within reach, along the way). */
+	otherArea?: boolean
+	/** Has tokens of its own (power, charges…): "add 1 unique token to a machine". */
+	hasTokens?: boolean
+	/** Path cards may discard it (Rebreather: "This gear cannot be discarded … by path card effects"). */
+	discardable?: boolean
 	/** Doesn't have this trait ("a non-human being"). */
 	not?: string
 }
@@ -57,6 +65,10 @@ export type Ref =
 	| { r: 'lastProgress' }
 	/** "the machine with the least power" */
 	| { r: 'leastTok'; f: Filter }
+	/** "the feature with the most [progress]": it becomes "that" */
+	| { r: 'mostProgress'; f: Filter }
+	/** One card in play. */
+	| { r: 'card'; uid: number }
 export type Amount =
 	| { n: number }
 	| { effort: true; per?: number; mult?: number; min?: number }
@@ -81,6 +93,10 @@ export type Amount =
 	| { upTo: number }
 	/** Total presence of the matching cards. */
 	| { sumPresence: Filter }
+	/** Cards in your fatigue stack. */
+	| { myFatigue: true }
+	/** Progress on this card, up to n. */
+	| { progressSelf: number }
 	/** This many, less the number just chosen. */
 	| { less: number }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
@@ -88,7 +104,7 @@ export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
 type SwapType = 'Moment' | 'Gear' | 'Attachment'
 export type Step =
 	| { k: 'addTok' | 'remTok'; what: 'progress' | 'harm' | 'tokens'; amt: Amount; to: Ref }
-	| { k: 'exhaust' | 'ready' | 'discard' | 'flip' | 'shuffleIn' | 'topOfPath' | 'faceDown'; to: Ref }
+	| { k: 'exhaust' | 'ready' | 'discard' | 'flip' | 'shuffleIn' | 'topOfPath' | 'bottomOfPath' | 'faceDown'; to: Ref }
 	| { k: 'move'; to: Ref; area?: 'reach' | 'along' | 'other' | 'sameAsThat'; ranger?: 'other'; noAmbush?: boolean }
 	| { k: 'fatigue' | 'injury' | 'soothe' | 'heal' | 'drawRanger' | 'drawPath' | 'scoutPath' | 'scoutRanger' | 'scoutChallenge'; amt: Amount; who?: Who; /** drawPath: it comes into play facedown along the way (The Philosopher's Garden). */ faceDown?: boolean }
 	| { k: 'fatiguesYou'; from: Ref }
@@ -130,7 +146,7 @@ export type Step =
 	| { k: 'gearToHand' }
 	/** Resolve that card's challenge effect. */
 	| { k: 'resolveChallenge'; sym: 'sun' | 'mountain' | 'crest' }
-	| { k: 'moveTok'; what: 'progress' | 'harm'; from: Ref; to: Ref; n?: number }
+	| { k: 'moveTok'; what: 'progress' | 'harm'; from: Ref; to: Ref; n?: number; amt?: Amount }
 	| { k: 'fromDiscard'; id: string }
 	| { k: 'extraPath'; n: number }
 	| { k: 'endRound' }
@@ -178,7 +194,7 @@ export type Step =
 	/** Choose a number up to max; later steps use it as "same". */
 	| { k: 'number'; max: Amount; min?: number; all?: boolean; text: string }
 	/** Choose up to that many cards: they become "that". */
-	| { k: 'chooseSome'; f: Filter; amt: Amount; min?: number }
+	| { k: 'chooseSome'; f: Filter; amt: Amount; min?: number; text?: string }
 	/** "Exhaust (use X …)": choose X and use that many of this card's tokens. */
 	| { k: 'spendX' }
 	/** Hand out the amount just counted, as progress on cards or fatigue soothed. */
@@ -243,6 +259,24 @@ export type Step =
 	/** Biscuit Basket: equip it / move a biscuit to a human or your role. */
 	| { k: 'equipMission' }
 	| { k: 'biscuit'; to: 'human' | 'role' }
+	// ---- Legacy of the Ancestors (arcology.ts, legacyrewards.ts)
+	/** "If this clears that flora, when you discard it, move all [progress] from it to this being." */
+	| { k: 'heir' }
+	/** This card loses friendly for this many turns, this one included. */
+	| { k: 'unfriendly'; turns: number }
+	/** The Shapeshifter: attach a non-human being from the path discard facedown / shuffle it into the path deck for its effect. */
+	| { k: 'takeShape' }
+	| { k: 'dropShape' }
+	/** Gus the Mole: the top path card's presence as progress on a card in play of its type. */
+	| { k: 'topCard' }
+	/** The fatigue you suffered this test goes to the bottom of your deck. */
+	| { k: 'testFatigueUnder' }
+	/** Place as many cards as just counted from your hand on top of your fatigue stack. */
+	| { k: 'restack' }
+	/** 1 energy matching the card just played, if it's a tale. */
+	| { k: 'taleEnergy' }
+	/** Call the Scuttlebus: go on to the travel decision; 1 = whatever the location's threshold, 2 = up to two paths away as well. */
+	| { k: 'decideTravel'; bus: 0 | 1 | 2 }
 	/** What core missions do (missions.ts); carried out by missionStep() in engine.ts. */
 	| { k: 'mission'; act: MissionAct }
 
@@ -301,6 +335,12 @@ export type Cond =
 	| { c: 'facedown'; min: number }
 	/** This card's presence is at least your aspect. */
 	| { c: 'presenceAspect'; aspect: Aspect }
+	/** That card has enough progress to clear. */
+	| { c: 'thatClears' }
+	/** The card this one is attached to. */
+	| { c: 'hostIs'; f: Filter }
+	/** The test cleared a card of this type. */
+	| { c: 'testCleared'; type: 'Being' | 'Feature' }
 	/** More tokens on this card than the presence of the card it's attached to. */
 	| { c: 'overHost' }
 

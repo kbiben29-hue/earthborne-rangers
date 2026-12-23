@@ -11,7 +11,7 @@ export type Ev =
 	| { e: 'arrive'; ranger: number }
 	| { e: 'travel'; ranger: number }
 	| { e: 'rest'; ranger: number }
-	| { e: 'play'; ranger: number; type: string; target: number | null }
+	| { e: 'play'; ranger: number; type: string; target: number | null; id: string }
 	| { e: 'enters'; ranger: number; uid: number; words: string[] }
 	| { e: 'wouldInjury'; ranger: number }
 	| { e: 'wouldFatigue'; ranger: number; n: number }

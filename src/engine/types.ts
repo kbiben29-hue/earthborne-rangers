@@ -49,6 +49,8 @@ export interface Inst {
 	prey?: string[]
 	/** The Fall of Spire: groups led to safety. */
 	saved?: string[]
+	/** Gardener / Wanderer Spirit: when this card is cleared by progress and discarded, its progress moves to that spirit. */
+	heir?: number
 	/** Infusion Canteen: the aspect chosen when it was played. */
 	aspect?: Aspect
 }
@@ -108,6 +110,8 @@ export interface Job {
 	lastAmt?: number
 	/** Number of this challenge effect, so it is cancelled / counted only once. */
 	cid?: number
+	/** The card that was just played ("After you play a moment or attachment"). */
+	played?: string
 	/** Answer kept while another question is asked in the middle of the effect. */
 	was?: boolean
 }
@@ -217,6 +221,14 @@ export interface Game {
 	dodge?: number[]
 	zeroPresence?: number[]
 	fatiguedThisTest?: number
+	/** Fatigue suffered during the current test, by Ranger. */
+	testFatigue?: Record<number, number>
+	/** Types of the cards cleared during the current test. */
+	testCleared?: string[]
+	/** Not friendly for this many more turns, by card (Wanderer Spirit). */
+	unfriendly?: Record<number, number>
+	/** Call the Scuttlebus was played: travel whatever the progress threshold (2: up to two paths away). */
+	bus?: 1 | 2
 	/** Card that last got progress during the current test. */
 	progressTo?: number | null
 	/** Presence 0 for this many more turns, by card (Guardian, One With Nature). */
