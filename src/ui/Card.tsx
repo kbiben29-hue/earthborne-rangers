@@ -1,4 +1,5 @@
 import { card, IMG_BASE, type CardDef } from '../data/data'
+import { MISSION_TOKENS } from '../engine/loamissions'
 import type { Game, Inst } from '../engine/types'
 import { illuminated, nameOf, shines, threshold } from '../engine/engine'
 
@@ -9,6 +10,11 @@ export const cardImg = (id: string, side: 'A' | 'B' = 'A') => {
 }
 
 /** A card picture with its tokens. */
+/** What a card's tokens are called when the card itself doesn't have any (missions, the ziggurats). */
+const tokenWord = (i: Inst) => {
+	const name = MISSION_TOKENS[i.id + i.side]
+	return name ? { name } : undefined
+}
 export function CardTile({
 	g,
 	inst,
@@ -29,7 +35,7 @@ export function CardTile({
 	const tokens = g.rangers.map((r, k) => (r.token === inst.uid ? k : -1)).filter((k) => k >= 0)
 	const c = card(inst.id)
 	const landscape = c.type === 'Location'
-	const kind = inst.faceDown ? undefined : (inst.side === 'B' && c.B?.tokens) || c.tokens
+	const kind = inst.faceDown ? undefined : (inst.side === 'B' && c.B?.tokens) || c.tokens || tokenWord(inst)
 	// Legacy of the Ancestors: what gives light, and what stands in it
 	const lit = !inst.faceDown && (inst.zone === 'reach' || inst.zone === 'along' || inst.kind === 'location') && illuminated(g, inst.uid)
 	const lamp = lit && shines(g, inst.uid)
@@ -77,6 +83,13 @@ export function CardTile({
 						{inst.trails} trail
 					</span>
 				)}
+				{Object.entries(inst.marks ?? {}).map(([k, n]) =>
+					n ? (
+						<span key={k} className="badge tok" title={`${k[0].toUpperCase()}${k.slice(1)} (a mission’s tokens)`}>
+							{k === 'voice' ? '🗣 voice' : `${n} ${k}`}
+						</span>
+					) : null,
+				)}
 				{!!inst.mucus && (
 					<span className="badge tok" title="Mucus (3 bring a Reclaimer Polyp)">
 						{inst.mucus} mucus
@@ -84,7 +97,7 @@ export function CardTile({
 				)}
 				{!!inst.prey?.length && (
 					<span className="badge tok" title={`Set aside: ${inst.prey.map((id) => card(id).name).join(', ')}`}>
-						🦌{inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5
+						{inst.id === '03365' ? `${inst.prey.length}/3 tested` : `${inst.id === '03374' ? '🌿' : '🦌'}${inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5`}
 					</span>
 				)}
 				{!!inst.saved?.length && (

@@ -86,7 +86,7 @@ export default function App() {
 			terrain: c.terrain,
 			weather: c.weather,
 			weatherSide: c.weatherSide,
-			missions: c.missions.map((m) => ({ id: m.id, side: m.side, subject: m.subject, day: m.day, boxes: m.boxes })),
+			missions: c.missions.map((m) => ({ id: m.id, side: m.side, subject: m.subject, day: m.day, boxes: m.boxes, checked: m.checked, place: m.place })),
 			rewards: c.rewards,
 			lead: c.lead,
 			packs: c.expansions ?? [],

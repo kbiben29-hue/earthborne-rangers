@@ -283,6 +283,9 @@ export type Step =
 export type MissionAct =
 	| 'mucus' | 'quisi' | 'keepAttached' | 'scoutReclaimers' | 'lureReclaimers' | 'moveMark' | 'addMark' | 'dropMark' | 'nip' | 'commune' | 'strain'
 	| 'track' | 'deluge' | 'sweep' | 'collapse' | 'poach' | 'provoke' | 'prowl' | 'bring' | 'bringAttach' | 'carry' | 'help' | 'storm'
+	// Legacy of the Ancestors (loamissions.ts); legacyStep() in engine.ts
+	| 'lurk' | 'rebuild' | 'surge' | 'unexplored' | 'dig' | 'unearth' | 'aftershock' | 'reunion' | 'collect' | 'spread' | 'bloom' | 'cloud' | 'puff' | 'choke' | 'alarm' | 'arc' | 'slip'
+	| 'overload' | 'counsel' | 'lead' | 'dream' | 'wake' | 'notYet' | 'lieInWait' | 'holdOn' | 'voice' | 'chase' | 'fade' | 'lose' | 'strangle' | 'debris'
 
 /** A step with an optional condition ("If X, Y" in the middle of an effect). */
 export type StepWhen = Step & { when?: Cond }

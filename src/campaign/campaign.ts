@@ -1,5 +1,6 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
 import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
+import { SAME_LINE } from '../engine/loamissions'
 import { missionTitle, TODAY_ONLY } from '../engine/missions'
 import type { Game } from '../engine/types'
 
@@ -34,6 +35,9 @@ export interface CampaignMission {
 	boxes: number
 	/** The location or path card it's about (Journey, Lure, Search…). */
 	subject?: string
+	/** Which bubbles, where each has a name; the UNEXPLORED location (Collapse!). */
+	checked?: string[]
+	place?: string
 }
 export interface Campaign {
 	v: 1
@@ -242,8 +246,11 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		const m = n.missions.find((x) => x.id === i.id && (x.subject ?? '') === (i.subject ?? ''))
 		if (!m) continue
 		m.boxes = i.boxes ?? m.boxes
-		// Lure's confrontation has to be finished today: tomorrow she has to be tracked down again
-		if (i.id === '01428' || m.side === i.side) continue
+		if (i.checked) m.checked = i.checked
+		else delete m.checked
+		if (i.place) m.place = i.place
+		// Lure's confrontation (the Spirit Council, the scuttlebus, the voice…) has to be finished today: tomorrow it starts over
+		if (SAME_LINE.includes(i.id) || m.side === i.side) continue
 		m.side = i.side
 		m.day = i.since ?? m.day
 	}

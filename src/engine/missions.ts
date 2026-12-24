@@ -4,6 +4,7 @@
 // Only entry numbers here, never the guide's text.
 import { card, CARDS, type CardDef } from '../data/data'
 import type { Effect, StepWhen } from './dsl'
+import { DEPTHS, SAME_LINE, SCUTTLEBUS } from './loamissions'
 
 const eff = (text: string, ...steps: StepWhen[]) => (): Effect => ({ text, pre: [], steps, auto: true })
 const self = { r: 'self' } as const
@@ -78,12 +79,15 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 // ------------------------------------------------------------------ objectives and entries
 
 export interface Goal {
-	what: 'progress' | 'tokens' | 'rangers'
+	/** boxes: bubbles checked off; power: on the location; fungi: in play; prey: cards set aside with it. */
+	what: 'progress' | 'tokens' | 'rangers' | 'boxes' | 'power' | 'fungi' | 'prey'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
 	plus?: number
 	entry: string
+	/** Whose guide it's in (default: the core box's). */
+	pack?: string
 	/** The entry has you empty the card and check off a bubble: it can be met again. */
 	bubble?: boolean
 	/** The next side starts right away (Search → Rescue). */
@@ -99,13 +103,25 @@ export const GOALS: Record<string, Goal> = {
 	'01424B': { what: 'progress', n: 1, per: true, plus: 2, entry: '1.23' }, // Washed Away
 	'01425A': { what: 'progress', n: 2, entry: '1.24', bubble: true }, // Worm Food
 	'01429A': { what: 'tokens', n: 4, per: true, entry: '1.45', flips: true }, // Search
+	'03361A': { what: 'tokens', n: 4, per: true, entry: '1.102', pack: 'LoA', flips: true }, // Search Below
+	'03362A': { what: 'tokens', n: 3, entry: '1.106', pack: 'LoA', bubble: true }, // Survey the Depths
+	'03362B': { what: 'power', n: 4, per: true, entry: '1.109', pack: 'LoA' }, // Power Up
+	'03363B': { what: 'boxes', n: 3, entry: '1.111', pack: 'LoA' }, // Buried Survey Team
+	'03364A': { what: 'tokens', n: 1, per: true, plus: 2, entry: '1.112', pack: 'LoA' }, // Breathe Easier
+	'03364B': { what: 'tokens', n: 1, per: true, plus: 2, entry: '1.112', pack: 'LoA' },
+	'03365B': { what: 'prey', n: 3, entry: '1.114', pack: 'LoA' }, // Spore Specimens: path cards attached
+	'03366A': { what: 'tokens', n: 1, per: true, plus: 1, entry: '1.115', pack: 'LoA', bubble: true }, // Artificial Adaptation
+	'03366B': { what: 'progress', n: 1, per: true, plus: 1, entry: '1.116', pack: 'LoA' }, // Assembly Required
+	'03368A': { what: 'rangers', n: 0, entry: '1.118', pack: 'LoA' }, // Contact Nal
+	'03375A': { what: 'fungi', n: 1, per: true, plus: 2, entry: '1.136', pack: 'LoA', flips: true }, // Mycelial Networking
 }
 /** "End of the Day: If you haven't completed this mission: [guide] …" */
-export const END_OF_DAY: Record<string, string> = { '01424B': '1.22', '01425B': '1.28', '01427B': '1.31' }
+export const END_OF_DAY: Record<string, string> = { '01424B': '1.22', '01425B': '1.28', '01427B': '1.31', '03368B': '1.120a', '03372A': '1.130', '03372B': '1.130' }
 /** Missions that can be attached to a feature entering play at these locations. */
 export const ATTACH_AT: Record<string, string[]> = {
 	'01420A': ['01394', '01390', '01402'], // Sensor Network: The Plummet, The High Basin, Mound of the Navigator
 	'01425A': ['01404', '01407'], // Worm Food: The Greenbridge, The Frowning Gate
+	'03362A': DEPTHS, // Survey the Depths
 }
 /** The three groups to save in The Fall of Spire: Dace, Mora, Tollin. */
 export const SPIRE_GROUPS = ['01361', '01362', '01363']
@@ -115,9 +131,11 @@ export const SUBJECTS: Record<string, string[]> = {
 	'01414': ['01385', '01393', '01397', '01410', '01408', '01378'], // Journey
 	'01428': ['01327', '01326', '01328'], // Lure / Confront: Quiet, Umbra, Ol' Bloody Clicker
 	'01429': ['01338', '01348', '01371'], // Search / Rescue: Lunn, Vira, Kasende
+	'03361': ['03309'], // Search Below / Return to Base Camp: Silaro
+	'03374': [SCUTTLEBUS], // One Thousand Legs / Before the Mandibles
 }
-/** Helping Hand isn't written on the campaign tracker: it lasts until the day ends. */
-export const TODAY_ONLY = ['01415', '01416']
+/** Helping Hand and Following a Lead aren't written on the campaign tracker: they last until the day ends. */
+export const TODAY_ONLY = ['01415', '01416', '03359']
 export const shortName = (id: string) => card(id).name.replace(/,.*$/, '')
 export const missionTitle = (id: string, side: 'A' | 'B' = 'A', subject?: string) => {
 	const c = card(id)
@@ -136,7 +154,7 @@ export function missionChoices(packs: string[]): { key: string; label: string; p
 	const missions = Object.values(CARDS).filter((c: CardDef) => c.type === 'Mission' && packs.includes(c.pack))
 	for (const c of missions) {
 		if (c.id === TODAY_ONLY[1]) continue // the second copy of Helping Hand
-		const sides: ('A' | 'B')[] = c.B && c.B.name !== c.name && c.B.type !== 'Gear' && c.id !== '01428' ? ['A', 'B'] : ['A']
+		const sides: ('A' | 'B')[] = c.B && c.B.name !== c.name && c.B.type !== 'Gear' && !SAME_LINE.includes(c.id) ? ['A', 'B'] : ['A']
 		for (const side of sides) for (const subject of SUBJECTS[c.id] ?? [undefined]) add({ id: c.id, side, subject })
 	}
 	return out

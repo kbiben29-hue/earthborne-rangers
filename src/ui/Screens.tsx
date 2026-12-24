@@ -657,7 +657,7 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 							<div>
 								<b>{missionTitle(m.id, m.side, m.subject)}</b> <small>since day {m.day}</small>
 								<div className="tools">
-									Bubbles <button onClick={() => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, boxes: Math.max(0, x.boxes - 1) } : x)) })}>−</button>
+									Bubbles <button onClick={() => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, boxes: Math.max(0, x.boxes - 1), ...(x.checked ? { checked: x.checked.slice(0, Math.max(0, x.boxes - 1)) } : {}) } : x)) })}>−</button>
 									<b>{m.boxes}</b>
 									<button onClick={() => set({ missions: c.missions.map((x, j) => (j === k ? { ...x, boxes: x.boxes + 1 } : x)) })}>+</button>
 								</div>

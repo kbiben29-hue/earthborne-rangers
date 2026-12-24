@@ -283,6 +283,8 @@ for (const [id, c] of Object.entries(db)) {
 		if (r?.path_deck_assembly) o.pda = r.path_deck_assembly.replace(/<f>[\s\S]*?<\/f>/g, '').replace(/<[^>]+>/g, '').trim()
 	}
 	o.qty = qty[id] ?? 1
+	// copies of a path card the prebuilt decks don't hold (Shifting Rubble, Crimson Guardian…)
+	if (o.back === 'path' && !qty[id]) o.qty = rcBy[`${PACK[a.pack_code] ?? a.pack_code}:${norm(nameA)}`]?.find((c) => norm(c.set_id) === norm(a.set ?? ''))?.quantity ?? 1
 	if (type === 'Location') o.key = slug(a.name)
 	cards[id] = o
 }

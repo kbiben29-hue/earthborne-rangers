@@ -450,6 +450,17 @@ img.big.land {
 
 .badge.tok {
 	background: #5d5a52;
+	/* the word fits its pill, however small the card is */
+	flex: 0 0 auto;
+	width: max-content;
+	max-width: none;
+}
+@media (max-width: 700px) {
+	.badge.tok {
+		font-size: 0.55rem;
+		padding: 1px 4px;
+		margin-left: -3px;
+	}
 }
 .badge.ranger {
 	border: 2px solid #fff;

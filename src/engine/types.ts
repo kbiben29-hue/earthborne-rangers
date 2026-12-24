@@ -5,6 +5,8 @@ import type { Sym } from './text'
 /** Where a card in play sits. */
 export type Zone = 'surroundings' | 'along' | 'reach' | 'player' | 'attached'
 
+export type Mark = 'spore' | 'adapter' | 'guidance' | 'voice'
+
 /** A card in play. */
 export interface Inst {
 	uid: number
@@ -39,13 +41,19 @@ export interface Inst {
 	vines?: number
 	trails?: number
 	mucus?: number
+	/** Other mission tokens on a card: spores, adapters, guidance, the voice. */
+	marks?: Partial<Record<Mark, number>>
 	/** Missions: the location or path card it's about, the day it was received, bubbles checked on the tracker. */
 	subject?: string
 	since?: number
 	boxes?: number
+	/** Which ones, where each bubble has a name (a location, a person, a component). */
+	checked?: string[]
+	/** Collapse! / Buried Survey Team: the location marked UNEXPLORED on the tracker. */
+	place?: string
 	/** Missions: its objective was met and the entry given. */
 	told?: boolean
-	/** Lure: prey set aside. */
+	/** Cards set aside with it: Lure's prey, One Thousand Legs' camouflage, Spore Specimens' tested cards. */
 	prey?: string[]
 	/** The Fall of Spire: groups led to safety. */
 	saved?: string[]
@@ -251,6 +259,8 @@ export interface Game {
 	hold?: number
 	/** Extra path cards the lead Ranger draws next round. */
 	extraPath?: number
+	/** Spirit Council: what the vision of Greenbriar Knoll set aside, and the reward spirits lent for it. */
+	dream?: { location: Inst; pathDeck: string[]; pathDiscard: string[]; lent: { ranger: number; id: string }[] }
 	/** The path moment being resolved (Moments on the Path). */
 	moment?: number | null
 }

@@ -2,6 +2,7 @@
 // (read when it enters play / on arrival, and usually again when it clears); some missions send you to another
 // entry instead (rulebook, Campaign Guide Icon). Only numbers here, never the guide's text.
 import { card } from '../data/data'
+import { TEAM } from './loamissions'
 
 /** Where the entry is read from: the card sending you there, for the prompt and the right guide. */
 export interface EntryUse {
@@ -15,7 +16,7 @@ interface Replace {
 	/** The entry read instead. */
 	entry: string
 	/** Which cards' entries it replaces. */
-	on: (id: string, at: string | undefined) => boolean
+	on: (id: string, at: string | undefined, place?: string) => boolean
 	/** Only when the card clears this way (otherwise: always). */
 	clearedBy?: 'harm'
 }
@@ -35,6 +36,7 @@ const REPLACE: Record<string, Replace> = {
 	'01424A': { entry: '1.19', on: ids('01368') }, // Lost Brother: Aell
 	'01427B': { entry: '93', on: (id) => card(id).pack === 'Core' && card(id).set === 'Spire' }, // The Fall of Spire: the Spire set
 	'03362B': { entry: '1.108', on: ids('01398') }, // Power Up: The Concordant Ziggurats
+	'03363B': { entry: '1.110', on: (id, _, place) => id === place || TEAM.includes(id) }, // Buried Survey Team: the UNEXPLORED location, the people in the rescue deck
 	'03368B': { entry: '1.119', on: (id) => card(id).type === 'Being' }, // Spirit Council: every being
 	'03369A': { entry: '1.121', on: ids('03257', '03326') }, // Overgrown: Verdant Sphere, Familiar Verdessian
 	'03376A': { entry: '1.138', on: ids('03265', '03269') }, // At the Source: The Cistern, The Rootway
@@ -44,10 +46,10 @@ const REPLACE: Record<string, Replace> = {
 }
 
 /** The entry to read for a card whose own entry is `entry`, with these missions in play at location `at`. */
-export function entryFor(missions: { id: string; side: 'A' | 'B' }[], at: string | undefined, id: string, entry: string, cleared?: string): EntryUse {
+export function entryFor(missions: { id: string; side: 'A' | 'B'; place?: string }[], at: string | undefined, id: string, entry: string, cleared?: string): EntryUse {
 	for (const m of missions) {
 		const r = REPLACE[m.id + m.side]
-		if (!r || (r.clearedBy && r.clearedBy !== cleared) || !r.on(id, at)) continue
+		if (!r || (r.clearedBy && r.clearedBy !== cleared) || !r.on(id, at, m.place)) continue
 		const c = card(m.id)
 		return { entry: r.entry, pack: c.pack, by: m.side === 'B' && c.B ? c.B.name : c.name }
 	}

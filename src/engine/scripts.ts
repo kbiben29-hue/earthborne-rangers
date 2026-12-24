@@ -2,9 +2,10 @@
 // effect is rewritten here in plain sentences the reader understands, with the same meaning.
 // Keys: card id + side + part. Parts: sun, mountain, crest, test0, test0fail, clear, refresh,
 // enters, arrival0…  A few effects that need special steps are built in code below.
-import { stratumOf } from '../data/data'
+import { card, stratumOf } from '../data/data'
 import { LOA_BUILT, LOA_REWRITE } from './arcology'
 import { REWARD_BUILT, REWARD_REWRITE } from './legacyrewards'
+import { LEGACY_BUILT, LEGACY_REWRITE } from './loamissions'
 import { MISSION_BUILT } from './missions'
 import { CORE_BUILT } from './rangercards'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
@@ -198,8 +199,8 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	const key = id + side
 	// an arcology location's back is the same card again (arrival reads that side)
 	const loa = stratumOf(id) ? `${id}A` : key
-	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`] ?? REWARD_REWRITE[`${key}:${part}`]
-	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
+	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`] ?? LEGACY_REWRITE[`${key}:${part}`] ?? REWARD_REWRITE[`${key}:${part}`]
+	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? LEGACY_BUILT[`${key}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {
@@ -208,6 +209,11 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		}
 		const b = make(sym)
 		if (b) p.challenge[sym] = b
+	}
+	// Legacy missions: the engine watches for their moments itself (loamissions.ts)
+	if (card(id).type === 'Mission' && card(id).pack === 'LoA') {
+		p.startOfDay = undefined
+		for (const a of p.abilities) a.timing = undefined
 	}
 	// The Philosopher's Garden: Identify is its facedown cards' test, not its own
 	if (key === '01389A') p.tests = []

@@ -93,6 +93,12 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   in the surroundings. Mission `Inst` fields: `subject`, `since` (day received), `boxes` (bubbles; saved by `finishDay`), `told`, `prey`, `saved`; path
   cards have `vines` / `trails`, the location `mucus`. `heldAside()` = path cards out of their set. Entries due as the day ends: `g.ended.entries`.
   The card pictures win over game.json's text (Lure, Rescue, Thunderhead and Gathering Storm were worded differently in the data).
+- Legacy missions: `src/engine/loamissions.ts` (`LEGACY_BUILT` steps, entry numbers, card ids, `MISSION_TOKENS` = what their tokens are called) + the
+  `legacy*` functions in engine.ts, called from the core `missions*` hooks (`legacyOnEnter / OnClear / SubjectClears / Goal / Step / Morning`, `missionSites()`
+  on arrival or at the start of the day there, `missionsOnRoad()` while travelling). `Inst.marks` = mission tokens on other cards (spore, adapter, guidance, voice);
+  `Inst.checked` = named bubbles, `Inst.place` = the UNEXPLORED location (both saved on the tracker). `givesTest()` = tests other cards get from a mission: listed on
+  that card with key `m<mission uid>.<n>`. `g.decks.rescue` = rescue deck. `g.dream` = Spirit Council's vision (location and path deck set aside; `wakeUp()` puts them
+  back, also when the day ends). `SAME_LINE` = missions whose other side isn't written on the tracker. Tests: `loamissions.test.ts`.
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
 - Community decks: `scripts/update-decks.mjs` → `data/community-decks.json` (published RangersDB decks: name, author, cards, likes; no write-ups; Mondays, in the
   "Update Earthborne cards" workflow). RangersDB's API refuses other sites' pages (CORS), so the game reads this file from raw.githubusercontent, or the copy
@@ -151,8 +157,10 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
-   (in: see Layout; still by hand: its missions' special rules, the Heart and Prototype and their emotions,
-   the printed
+   (in: see Layout; missions done except the ones below. **Next job:** the heart chapter, all together:
+   To the Heart of It / Heart Attack, Overgrown, Cardiac Therapy, Clear!, The Cage Crumbles (03367, 03369A, 03370, 03371), the Heart and Prototype
+   (03355, 03356: attached challenge cards, flipping), the organs and the emotions (03348–03351). After that: Kobo's Swap Meet (03360B, swappables deck);
+   path cards with a step by hand: Burdened Archelon, Slithering Vines ⚜, Spindlescuttler Warren, Sparking Circuits ⚜, Sap Applicator. The printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
    sets, missions, weather, Otherworld deck, effigies, Arcology…). Into the Maw: only its 5 Ranger cards exist.
