@@ -329,9 +329,13 @@ test('Accommodation: tokens the Mulcher lets go of gather on the mission; helpin
 	const mu = put(g, MULCHER, 'reach')
 	g.rangers[0].token = mu
 	const guides = guidesOf()
+	const first = m0(g).uid
 	g = perform(g, mu, 0, 3, { guides })
-	assert.equal(g.rangers[0].token, m0(g).uid)
 	assert.ok(guides.includes('1.40'))
+	assert.ok(!g.inst[first], 'the entry completes it')
+	g = on('01418')
+	put(g, MULCHER, 'reach')
+	g.rangers[0].token = m0(g).uid
 	g = apply(g, { t: 'manual', op: { op: 'flip', uid: m0(g).uid } })
 	assert.equal(g.rangers[0].token, null)
 	const g2 = guidesOf()
@@ -412,7 +416,7 @@ test('Search → Rescue: trail tokens, the person joins you, is carried, and is 
 	assert.equal(g.inst[lunn.uid]?.progress, 0, 'progress does not clear him')
 	const g2 = guidesOf()
 	g = fill(g, lunn.uid, 'harm', { guides: g2 })
-	assert.deepEqual(g2, ['1.48'])
+	assert.deepEqual(g2, ['1.48a'])
 	assert.equal(g.inst[lunn.uid].attachedTo, g.rangers[0].roleUid)
 	assert.equal(g.inst[lunn.uid].faceDown, true)
 	assert.equal(equipLimit(g, 0), 2)

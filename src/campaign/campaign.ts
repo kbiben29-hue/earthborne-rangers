@@ -1,6 +1,6 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
 import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
-import { entryDoes, optionsOf, type Do, type When } from '../engine/guide'
+import { entryDoes, optionsOf, type Do, type When, sameEvent } from '../engine/guide'
 import { SAME_LINE } from '../engine/loamissions'
 import { missionTitle, TODAY_ONLY } from '../engine/missions'
 import type { Game } from '../engine/types'
@@ -284,6 +284,7 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	// Events and entries the guide has you write down, where the game carried out the entry
 	const T = g.tracker
 	if (T) {
+		if (T.erase?.length) n.events = n.events.filter((e) => !T.erase!.some((x) => sameEvent(e, x)))
 		n.events.push(...T.events.map((e) => `${e} (day ${n.day - 1})`))
 		if (T.cross.length) for (const d of Object.keys(n.dayEntries ?? {})) n.dayEntries![Number(d)] = n.dayEntries![Number(d)].filter((e) => !T.cross.some((x) => e.startsWith(x)))
 		if (T.rewards?.length) n.rewards = [...new Set([...n.rewards, ...T.rewards])]

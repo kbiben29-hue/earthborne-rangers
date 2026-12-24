@@ -2,6 +2,7 @@
 // page (readAtCamp() in campaign.ts). Never the guide's text: only effects, in the order the entry gives them.
 // Choice labels are our own words. An entry that isn't here is still followed by hand.
 import { card } from '../data/data'
+import type { Step } from './dsl'
 import type { Prompt } from './types'
 import { missionTitle, type MissionPick } from './missions'
 
@@ -28,7 +29,7 @@ export type When =
 	| { at: string }
 	| { inPlay: string }
 	/** This card is being cleared right now (that way, if it matters); otherwise it has just entered play. */
-	| { cleared: string; by?: 'progress' | 'harm' }
+	| { cleared: string; by?: 'progress' | 'harm' | 'ranger' }
 	/** Helping Hand is attached to this person. */
 	| { helping: string }
 	/** Both copies of Helping Hand are with someone. */
@@ -36,6 +37,15 @@ export type When =
 	/** A Ranger has the Biscuit Basket equipped. */
 	| { basket: true }
 	| { not: When }
+	| { all: When[] }
+	/** The card that sent you to the entry (older saves: it's in play). */
+	| { of: string }
+	/** The Rangers' location has this trait. */
+	| { place: string }
+	/** A card of this name is in the path discard. */
+	| { discarded: string }
+	/** More fatigue between all Rangers than this many for each. */
+	| { tired: number }
 
 export type Do =
 	| ({ do: 'gain' } & MissionPick)
@@ -79,6 +89,31 @@ export type Do =
 	| { do: 'calm'; n: number }
 	/** The next predator of the path deck, within reach of a Ranger the players choose. */
 	| { do: 'bringNext' }
+	/** 1 energy of a type each Ranger chooses. */
+	| { do: 'energy' }
+	/** Rising Waters is over: every location it hasn't checked off is written down as flooded. */
+	| { do: 'flooded' }
+	/** This location's FLOODED comes off the tracker. */
+	| { do: 'dry' }
+	/** Completed, in play or not ("if you don't have it, gain it and immediately complete it"). */
+	| { do: 'settle'; id: string; side: 'A' | 'B'; subject?: string }
+	/** Today's path deck is put together again, after a mission that changes it. */
+	| { do: 'newPath' }
+	/** Back to its set once it has finished clearing, not the path discard. */
+	| { do: 'home'; id: string }
+	/** This card moves between along the way and within reach. */
+	| { do: 'shift'; id: string }
+	/** A Flood goes on a card the players choose, if they like. */
+	| { do: 'floodOn' }
+	/** Another weather card, chosen by the players, with as many tokens as the last. */
+	| { do: 'newWeather' }
+	/** The players may shuffle 1 card of the challenge discard back into the deck. */
+	| { do: 'returnBeat' }
+	/** Each Ranger refills a tech, or takes a tech gear from their deck into play. */
+	| { do: 'tech' }
+	| { do: 'dropFatigue' }
+	/** Card steps (dsl.ts), with how the prompt words them. */
+	| { do: 'steps'; steps: Step[]; says: string }
 	/** Out of its set for the rest of the campaign (`goneForGood()` reads it off the tracker). */
 	| { do: 'forGood'; id: string }
 	/** The Helping Hand on this card goes back to the collection. */
@@ -90,13 +125,13 @@ export type Do =
 	/** Progress on this card (the last of them to enter play). */
 	| { do: 'progress'; id: string; n: number }
 	/** From the path deck into play in the same area as someone else; their own entry isn't read. */
-	| { do: 'beside'; id: string; who: string }
+	| { do: 'beside'; id: string; who: string; /** From the box if need be. */ any?: boolean }
 	/** Everything attached to this card but its mission is discarded. */
 	| { do: 'strip'; id: string }
 	/** Each Ranger may trade a gear from their hand for a starting gear (`search`: after searching their deck for one). */
-	| { do: 'trade'; search?: boolean; who: string }
-	/** Travel at once, past any obstacle, or stay: Lakeshore = across White Sky Lake, River = anywhere on a river, Swift = up to 3 paths. */
-	| { do: 'ride'; on: 'lake' | 'river' | 'swift' }
+	| { do: 'trade'; search?: boolean; who: string; /** Fatigue soothed by a Ranger who doesn't. */ or?: number }
+	/** Travel at once, past any obstacle, or stay: Lakeshore = across White Sky Lake, River = anywhere on a river, Swift = up to 3 paths, Ben = up to 2. */
+	| { do: 'ride'; on: 'lake' | 'river' | 'swift' | 'ben' }
 	/** The Ranger the players choose rides this stilt-horse: on their role, without its progress. */
 	| { do: 'mount'; id: string }
 	/** The dancing partner's own notable event and reward, or else the Harvest Crown. */
@@ -138,7 +173,7 @@ export interface Night {
 }
 export interface GuideOption {
 	label: string
-	/** The card shown for it. */
+	/** The card shown for it ('here' = the location). */
 	card: string
 	not?: When
 	then: Do[]
@@ -285,6 +320,19 @@ const HORSE = '01366'
 const TOLLIN = '01363'
 const MULCH = '01418' // Accommodation; B = Intervention
 const ARCOLOGY = '01430'
+const QUISI = '01316'
+const REN = '01317'
+const SIL = '01318'
+const SINKHOLE = '01320'
+const OURA = '01321'
+const CALYPSA = '01323'
+const TYKOR = '01324'
+const ROUND = '01331'
+const ROILING = '01369'
+const WELLERS = '01372'
+const MULCHER = '01265'
+const ACCEPTED = 'ACCEPTED SNACKS'
+const HOUSED = 'FOUND TALA A HOME'
 const [MURTOK, HALE, ABEL] = ['01349', '01353', '01364']
 const KORDO_FOUND = "FOUND KORDO'S QUARRY"
 /** Dancer's Round (67): what each partner is remembered for, and their reward. */
@@ -312,8 +360,18 @@ const ways = (list: Way[]): Do[] => {
 	return first[0] ? [{ do: 'if', when: first[0], then: [go], else: ways(rest) }] : [go]
 }
 /** Someone's (or something's) own entry: which part to read as it enters play, is cleared by progress (or Ranger tokens), or by harm. */
-const signpost = (id: string, enters: Way[], cleared: Way[], harm?: string): Do[] =>
-	ways(harm ? [[{ cleared: id, by: 'harm' }, harm]] : []).concat({ do: 'if', when: { cleared: id, by: harm ? 'progress' : undefined }, then: ways(cleared), else: harm ? [{ do: 'if', when: { cleared: id }, then: [], else: ways(enters) }] : ways(enters) })
+const signpost = (id: string, enters: Way[], cleared: Way[], harm?: string | Way[], by: 'progress' | 'ranger' = 'progress'): Do[] =>
+	(typeof harm === 'string' ? ways([[{ cleared: id, by: 'harm' }, harm]]) : harm ? [{ do: 'if', when: { cleared: id, by: 'harm' }, then: ways(harm) } as Do] : []).concat({ do: 'if', when: { cleared: id, by: harm ? by : undefined }, then: ways(cleared), else: harm ? [{ do: 'if', when: { cleared: id }, then: [], else: ways(enters) }] : ways(enters) })
+/** One entry for several people (91–93): which part, by whose card sent you there and how it was cleared. */
+const crowd = (list: { id: string; enters?: string; cleared?: string; harm?: string }[], other: Way[] = []): Do[] =>
+	ways([
+		...list.flatMap(({ id, enters, cleared, harm }): Way[] => [
+			...(harm ? [[{ all: [{ of: id }, { cleared: id, by: 'harm' }] }, harm] as Way] : []),
+			...(cleared ? [[{ all: [{ of: id }, { cleared: id }] }, cleared] as Way] : []),
+			...(enters ? [[{ of: id }, enters] as Way] : []),
+		]),
+		...other,
+	])
 const DAY_ENDS: Do[] = [{ do: 'endDay' }]
 const rest = (n: number): Do[] => (n ? [{ do: 'soothe', n }] : [])
 /** They have cleared: without their progress they stay, otherwise they go home once this is done. */
@@ -347,6 +405,36 @@ const worry = (elder: string, label: string, mission: string, subject: string, n
 ]
 /** What they needed is done, as they're cleared. */
 const thanks = (id: string): Do[] => [{ do: 'reward', id: PARTNERS[id][1] }, { do: 'helped', id }, { do: 'event', text: PARTNERS[id][0] }]
+/** 94.7–94.9: rescued by you, carried off just in time, or found by Kal. */
+const rescueDue = (subject: string, name: string): Do[] => [
+	{
+		do: 'if',
+		when: { done: { id: SEARCH, side: 'B', subject } },
+		then: [{ do: 'energy' }],
+		else: [
+			{
+				do: 'if',
+				when: { on: { id: SEARCH, side: 'B', subject } },
+				then: [{ do: 'complete', id: SEARCH, side: 'B', subject }, { do: 'event', text: `HELPED RESCUE ${name}` }],
+				else: [{ do: 'settle', id: SEARCH, side: 'A', subject }, { do: 'event', text: `KAL RESCUED ${name}` }],
+			},
+		],
+	},
+]
+/** Basket back in the box, whichever side is up; it's written down as Biscuit Delivery. */
+const DELIVERED: Do[] = [{ do: 'complete', id: BISCUITS, side: 'B' }, { do: 'complete', id: BISCUITS, side: 'A' }]
+/** Added in The Fall of Spire for someone you'd got on with. */
+const known = (event: string, id: string): Do[] => [{ do: 'if', when: { event }, then: [{ do: 'progress', id, n: 2 }] }]
+const group = (id: string, name: string): Do[] => [{ do: 'event', text: `${name}'S GROUP SAVED` }, { do: 'home', id }]
+const stay = (id: string): Do[] => [
+	{
+		do: 'choose',
+		options: [
+			{ label: 'Ask him to stay', card: id, then: [{ do: 'keep', id }, { do: 'shift', id }] },
+			{ label: 'Say goodbye', card: 'here', then: rest(2) },
+		],
+	},
+]
 const allFound: When = { has: { id: ARCOLOGY, side: 'A', what: 'boxes', min: 3 } }
 
 /** By guide (pack of the box), then entry. */
@@ -800,15 +888,299 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		'69.3': [],
 		'69.4': worry(ABEL, 'Lure Ol’ Bloody Clicker away', LURED, CLICKER, 2),
 		'69.5': DAY_ENDS,
+		// ---- Biscuit Delivery: the basket (missionsOnLeave() in engine.ts flips the mission), White Sky fed, and out on your own
+		'1.01': [],
+		'1.02': [...DELIVERED, { do: 'soothe', n: 2 }, { do: 'go', entry: '1.03' }],
+		'1.02a': [...DELIVERED, { do: 'soothe', n: 2 }, { do: 'go', entry: '1.03' }],
+		'1.03': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Carry on exploring', card: CALYPSA, then: [] },
+					{ label: 'End the day here and make camp', card: 'here', then: [{ do: 'endDay', camp: 'here' }] },
+				],
+			},
+		],
+		'1.07a': [journey(SPIRE), { do: 'above', entry: '94.3', days: 4 }],
+		// The mulcher, understood or beaten
+		'1.40': [{ do: 'complete', id: MULCH, side: 'A' }, { do: 'event', text: 'UNDERSTOOD THE MULCHER' }, { do: 'soothe', n: 2 }],
+		'1.41': [{ do: 'complete', id: MULCH, side: 'B' }, { do: 'forGood', id: MULCHER }, { do: 'soothe', n: 2 }],
+		// Rescue, cleared by harm: the mission's own step asks who carries them
+		'1.48': ways([[{ on: { id: SEARCH, side: 'B', subject: LUNN } }, '1.48a'], [{ on: { id: SEARCH, side: 'B', subject: VIRA } }, '1.48b'], [null, '1.48c']]),
+		'1.48a': [],
+		'1.48b': [],
+		'1.48c': [],
+		// Arcology Archaeology (its bubble is checked off by the game)
+		'1.49': [],
+		// ---- More locations
+		'2': [],
+		'29': [],
+		'30': [visit(KASENDE, '30.1')],
+		'30.1': [],
+		'31': [],
+		'32': [],
+		'33': [],
+		'34': [],
+		'34.1': [], // DRAWS
+		'35': [],
+		'36': [],
+		'37': [],
+		'38': [],
+		// ---- People and features, on from 69. Jaris
+		'70': signpost(JARIS, [[{ event: PARTNERS[JARIS][0] }, '70.1'], [null, '70.2']], [[{ helping: JARIS }, '70.3'], [{ event: PARTNERS[JARIS][0] }, '70.4'], [null, '70.5']], '70.6'),
+		'70.1': [],
+		'70.2': [],
+		'70.3': keepOn(JARIS, 2),
+		'70.4': offer(JARIS, 'Go up Greenbriar Knoll with Jaris', 2),
+		'70.5': offer(JARIS, 'Go up Greenbriar Knoll with Jaris', 2),
+		'70.6': DAY_ENDS,
+		// Ol’ Bloody Clicker, The Roiling
+		'71': signpost(CLICKER, [[{ inPlay: ROUND }, '71.1'], [null, '71.2']], []),
+		'71.1': [{ do: 'discard', id: ROUND }],
+		'71.2': [],
+		'72': signpost(ROILING, [[null, '72.1']], [[null, '72.2']]),
+		'72.1': [],
+		'72.2': [],
+		// Read without being sent there: only the first time (the event is our own wording, to remember it)
+		'73': [{ do: 'if', when: { event: 'STRAYED INTO THE FOG' }, then: [], else: [{ do: 'weather', id: '01376' }, { do: 'event', text: 'STRAYED INTO THE FOG' }] }],
+		// Aell
+		'74': signpost(
+			AELL,
+			[[{ on: { id: WORMS, side: 'B' } }, '74.1'], [{ on: { id: REMOVE, side: 'A' } }, '1.19'], [null, '74.3']],
+			[[{ on: WASHED_AWAY }, '74.4'], [null, '74.5']],
+			[[{ on: WASHED_AWAY }, '1.22'], [{ on: { id: WORMS, side: 'B' } }, '74.6'], [null, '74.7']],
+		),
+		'74.1': [],
+		'74.3': [],
+		'74.4': [{ do: 'floodOn' }, { do: 'keep', id: AELL }],
+		'74.5': [{ do: 'newWeather' }],
+		'74.6': [{ do: 'event', text: 'AELL LOST' }, { do: 'forGood', id: AELL }],
+		'74.7': DAY_ENDS,
+		'75': [],
+		// Kasende (our reading of 76.1: Worm Food is only given once)
+		'76': signpost(
+			KASENDE,
+			[[{ on: { id: REMOVE, side: 'A' } }, '76.1'], [{ event: PARTNERS[KASENDE][0] }, '76.2'], [null, '76.3']],
+			[[{ on: { id: WORMS, side: 'B' } }, '76.4'], [{ discarded: 'Hydraworm' }, '76.5'], [{ helping: KASENDE }, '76.6'], [{ event: PARTNERS[KASENDE][0] }, '76.7'], [null, '76.8']],
+			[[{ on: { id: WORMS, side: 'B' } }, '1.28'], [null, '76.9']],
+		),
+		'76.1': [{ do: 'if', when: { met: { id: WORMS } }, then: [], else: [{ do: 'gain', id: WORMS, side: 'A' }] }],
+		'76.2': [],
+		'76.3': [],
+		'76.4': [
+			{ do: 'steps', steps: [{ k: 'chooseSome', f: { words: ['being'], ready: true }, amt: { n: 3 }, text: 'Exhaust up to 3 beings.' }, { k: 'exhaust', to: { r: 'that' } }], says: 'lets you exhaust up to 3 beings' },
+			{ do: 'keep', id: KASENDE },
+		],
+		'76.5': [{ do: 'steps', steps: [{ k: 'discard', to: { r: 'choose', f: { words: ['hydraworm'] } } }], says: 'discards a Hydraworm in play' }, ...thanks(KASENDE)],
+		'76.6': keepOn(KASENDE, 2),
+		'76.7': offer(KASENDE, 'Hunt hydraworms with Kasende at Michael’s Bog', 2),
+		'76.8': offer(KASENDE, 'Hunt hydraworms with Kasende at Michael’s Bog', 2),
+		'76.9': DAY_ENDS,
+		// Elder Cormak Wellers
+		'77': signpost(WELLERS, [[{ done: { id: SEARCH, side: 'B', subject: KASENDE } }, '77.1'], [null, '77.2']], [[{ met: { id: SEARCH, subject: KASENDE } }, '77.3'], [null, '77.4']], '77.5'),
+		'77.1': [],
+		'77.2': [],
+		'77.3': [],
+		'77.4': worry(WELLERS, 'Look for Kasende', SEARCH, KASENDE, 0, [{ do: 'above', entry: '94.9', days: 3 }]),
+		'77.5': DAY_ENDS,
+		// Arcology Sinkhole
+		'78': signpost(SINKHOLE, [[null, '78.1']], [[{ on: { id: ARCOLOGY } }, '78.2'], [null, '78.3']]),
+		'78.1': [],
+		'78.2': [{ do: 'steps', steps: [{ k: 'eachRanger', steps: [{ k: 'recycle', n: 2, upTo: true }] }], says: 'lets each Ranger shuffle up to 2 cards from their discard into their deck' }],
+		'78.3': [{ do: 'tech' }],
+		'79': [],
+		// Quisi and Oura Vos (our reading of 80.2: a Helping Hand on Oura goes back too)
+		'80': signpost(QUISI, [[{ basket: true }, '80.1'], [{ inPlay: OURA }, '80.2'], [null, '80.3']], [[null, '80.5']], '80.6'),
+		'80.1': [],
+		'80.2': [{ do: 'reward', id: '01228' }, { do: 'event', text: ACCEPTED }, { do: 'if', when: { helping: OURA }, then: [{ do: 'helped', id: OURA }] }, { do: 'discard', id: OURA }, { do: 'discard', id: QUISI }, { do: 'soothe', n: 2 }],
+		'80.3': [],
+		'80.4': [], // DRAWS
+		'80.5': rest(2),
+		'80.6': DAY_ENDS,
+		'81': signpost(OURA, [[{ inPlay: QUISI }, '80.2'], [{ event: ACCEPTED }, '81.1'], [null, '81.2']], [[{ helping: OURA }, '81.3'], [{ event: ACCEPTED }, '81.4'], [null, '81.5']], '81.6'),
+		'81.1': [],
+		'81.2': [],
+		'81.3': keepOn(OURA, 2),
+		'81.4': offer(OURA, 'Help Oura find Quisi', 2),
+		'81.5': offer(OURA, 'Help Oura find Quisi', 2),
+		'81.6': DAY_ENDS,
+		// Sil Belai
+		'82': signpost(
+			SIL,
+			[[{ event: PARTNERS[SIL][0] }, '82.1'], [null, '82.2']],
+			[[{ all: [{ helping: SIL }, { place: 'mountain' }] }, '82.3'], [{ helping: SIL }, '82.4'], [{ event: PARTNERS[SIL][0] }, '82.5'], [null, '82.6']],
+			'82.7',
+		),
+		'82.1': [],
+		'82.2': [],
+		'82.3': thanks(SIL),
+		'82.4': keepOn(SIL, 2),
+		'82.5': offer(SIL, 'Take Sil to a mountain', 2),
+		'82.6': offer(SIL, 'Take Sil to a mountain', 2),
+		'82.7': DAY_ENDS,
+		// Ren Kobo
+		'83': signpost(REN, [[null, '83.1']], [[null, '83.2']], '83.3'),
+		'83.1': [],
+		'83.2': [{ do: 'trade', who: REN, or: 2 }],
+		'83.3': DAY_ENDS,
+		// Tala: 84.7–84.10 are places that don't suit her, 84.11 is Tumbledown (setAll() moves her there)
+		'84': signpost(TALA, [[{ event: HOUSED }, '84.1'], [null, '84.2']], [[{ helping: TALA }, '84.3'], [{ event: HOUSED }, '84.4'], [null, '84.5']], '84.6'),
+		'84.1': [],
+		'84.2': [],
+		'84.3': keepOn(TALA, 2),
+		'84.4': rest(2),
+		'84.5': offer(TALA, 'Help Tala find a home', 2),
+		'84.6': DAY_ENDS,
+		'84.7': [],
+		'84.8': [],
+		'84.9': [],
+		'84.10': [],
+		'84.11': favour(TALA, '01216', HOUSED),
+		// Calypsa's contest: how tired are you?
+		'85': signpost(CALYPSA, [[null, '85.1']], [[{ helping: CALYPSA }, '85.2'], [null, '85.3']], '85.4'),
+		'85.1': [],
+		'85.2': [{ do: 'if', when: { tired: 4 }, then: [{ do: 'reward', id: '01231' }] }, { do: 'helped', id: CALYPSA }],
+		'85.3': [
+			{ do: 'steps', steps: [{ k: 'exhaust', to: { r: 'choose', f: { words: ['being'], not: 'human', ready: true } } }], says: 'exhausts a non-human being you choose' },
+			...offer(CALYPSA, 'Take on the challenge: your fatigue is discarded first', 2, [{ do: 'dropFatigue' }]),
+		],
+		'85.4': DAY_ENDS,
+		// The Fundamentalist
+		'86': signpost(TYKOR, [[{ at: '01411' }, '86.1'], [null, '86.2']], [[{ on: { id: INVASION } }, '86.3'], [null, '86.4']], '86.5'),
+		'86.1': [],
+		'86.2': [],
+		'86.3': stay(TYKOR),
+		'86.4': stay(TYKOR),
+		'86.5': DAY_ENDS,
+		// Ben Amon and the Swift
+		'87': signpost(BEN, [[null, '87.1']], [[null, '87.2']], '87.3', 'ranger'),
+		'87.1': [],
+		'87.2': [{ do: 'ride', on: 'ben' }],
+		'87.3': DAY_ENDS,
+		'88': [],
+		'89': [],
+		// Mysterious Verdessian
+		'90': signpost(VERDESSIAN, [[null, '90.1']], [[null, '90.2']], '90.3'),
+		'90.1': [],
+		'90.2': [{ do: 'if', when: { on: { id: RISING, side: 'B' } }, then: [{ do: 'complete', id: RISING, side: 'B' }, { do: 'gain', id: VINES, side: 'A' }] }, { do: 'home', id: VERDESSIAN }],
+		'90.3': [{ do: 'event', text: 'VERDESSIAN KILLED?' }, { do: 'complete', id: RISING, side: 'B' }, { do: 'complete', id: VINES, side: 'B' }, { do: 'home', id: VERDESSIAN }],
+		// ---- Entries a mission has you read instead. Biscuit Delivery
+		'91': crowd(
+			[
+				{ id: KORDO, enters: '91.1', cleared: '91.5', harm: '44.7' },
+				{ id: NAL, enters: '91.2', cleared: '91.6', harm: '45.8' },
+				{ id: HY, enters: '91.3', cleared: '91.7', harm: '47.6' },
+				{ id: QUISI, enters: '91.4', cleared: '91.8', harm: '80.6' },
+			],
+		),
+		'91.1': [],
+		'91.2': [],
+		'91.3': [],
+		'91.4': [],
+		'91.5': rest(2),
+		'91.6': rest(2),
+		'91.7': [{ do: 'keep', id: HY }],
+		'91.8': rest(2),
+		// Deeper Motives, at Tumbledown
+		'92': crowd(
+			[
+				{ id: NAL, cleared: '92.2', harm: '45.8' },
+				{ id: VERDESSIAN, cleared: '92.3', harm: '90.3' },
+			],
+			[[{ of: TUMBLEDOWN }, '92.1']],
+		),
+		'92.1': [{ do: 'bring', id: NAL }, { do: 'beside', id: VERDESSIAN, who: NAL, any: true }, { do: 'if', when: { met: { id: SEARCH, subject: KASENDE } }, then: [], else: [{ do: 'leaveOut', id: KASENDE }] }],
+		'92.2': [{ do: 'returnBeat' }, { do: 'keep', id: NAL }],
+		'92.3': [{ do: 'steps', steps: [{ k: 'exhaustAll', f: { words: ['flora'], ready: true, notNamed: 'Mysterious Verdessian' } }], says: 'exhausts every other flora' }, { do: 'keep', id: VERDESSIAN }],
+		// The Fall of Spire
+		'93': crowd(
+			[
+				{ id: DACE, enters: '93.1', cleared: '93.5', harm: '93.9' },
+				{ id: ORLIN, enters: '93.2', cleared: '93.6', harm: '93.9' },
+				{ id: TOLLIN, enters: '93.3', cleared: '93.7', harm: '93.9' },
+				{ id: THRESHOLD, cleared: '93.8' },
+			],
+			[[null, '93.4']],
+		),
+		'93.1': known('KIND WORDS WITH DACE', DACE),
+		'93.2': known('IMPRESSED ELDER ORLIN', ORLIN),
+		'93.3': known("APPRECIATED TOLLIN'S ART", TOLLIN),
+		'93.4': [],
+		'93.5': group(DACE, 'DACE'),
+		'93.6': group(ORLIN, 'ELDER ORLIN'),
+		'93.7': group(TOLLIN, 'TOLLIN'),
+		'93.8': [],
+		'93.9': [DACE, ORLIN, TOLLIN].map((id): Do => ({ do: 'if', when: { cleared: id, by: 'harm' }, then: [{ do: 'putBack', id }, { do: 'shuffleIn', id, n: 1, deck: 'Spire' }] })),
+		// ---- Written above a day. Biscuit Delivery, Rising Waters
+		'94.1': [
+			{
+				do: 'if',
+				when: { done: { id: BISCUITS, side: 'A' } },
+				then: [{ do: 'energy' }],
+				else: [{ do: 'if', when: { done: { id: BISCUITS, side: 'B' } }, then: [{ do: 'energy' }], else: [...DELIVERED, { do: 'go', entry: '1.03' }] }],
+			},
+		],
+		'94.2': [{ do: 'if', when: { done: { id: RISING, side: 'A' } }, then: [{ do: 'energy' }], else: [{ do: 'flooded' }, { do: 'complete', id: RISING, side: 'A' }, { do: 'go', entry: '1.07a' }] }],
+		// The invasion, in three steps
+		'94.3': [
+			{
+				do: 'if',
+				when: { done: { id: SENSORS, side: 'A' } },
+				then: [],
+				else: [
+					{
+						do: 'if',
+						when: { done: { id: SENSORS, side: 'B' } },
+						then: [],
+						else: [
+							arrived(SPIRE),
+							{ do: 'complete', id: SENSORS, side: 'A' },
+							{ do: 'complete', id: SENSORS, side: 'B' },
+							{ do: 'event', text: 'SURPRISED BY THE INVASION' },
+							{ do: 'gain', id: INVASION, side: 'A' },
+							journey(BIO),
+							{ do: 'above', entry: '94.4', days: 7 },
+							{ do: 'newPath' },
+						],
+					},
+				],
+			},
+		],
+		'94.4': [{ do: 'if', when: { on: { id: INVASION, side: 'A' } }, then: [{ do: 'complete', id: INVASION, side: 'A' }, { do: 'gain', id: INVASION, side: 'B' }, { do: 'above', entry: '94.5', days: 7 }, { do: 'newPath' }] }],
+		'94.5': [WASHED_AWAY, { id: WORMS, side: 'B' } as const].reduceRight<Do[]>(
+			(other, m) => [{ do: 'if', when: { on: m }, then: [], else: [{ do: 'if', when: { done: m }, then: [], else: other }] }],
+			[{ do: 'endStory' }, { do: 'gain', id: FALL, side: 'A' }, { do: 'above', entry: '94.6', days: 3 }, { do: 'newPath' }],
+		),
+		'94.6': [
+			{
+				do: 'if',
+				when: { done: { id: FALL, side: 'B' } },
+				then: [{ do: 'energy' }],
+				else: [{ do: 'complete', id: FALL, side: 'A' }, journey(LONE_TREE), { do: 'event', text: 'SPIRE FALLEN' }, { do: 'event', text: 'MISSED IT' }],
+			},
+		],
+		'94.7': rescueDue(LUNN, 'LUNN'),
+		'94.8': rescueDue(VIRA, 'VIRA'),
+		'94.9': rescueDue(KASENDE, 'KASENDE'),
+		'94.10': [
+			{
+				do: 'if',
+				when: { on: { id: VINES, side: 'B' } },
+				then: [{ do: 'complete', id: VINES, side: 'B' }, { do: 'event', text: 'ANGERED THE VERDESSIAN' }],
+				else: [{ do: 'if', when: { done: { id: VINES, side: 'B' } }, then: [{ do: 'energy' }] }],
+			},
+		],
+		// Flood Damage repaired
+		'95': [{ do: 'discard', id: DAMAGE }, { do: 'dry' }, { do: 'soothe', n: 4 }],
 	},
 	LoA: {
 		'1': [{ do: 'weather', id: '01374' }, { do: 'gain', id: DESCENT, side: 'A' }],
 	},
 }
 /** Entries of the core guide that the Legacy guide has its own version of (it comes first in that campaign). */
-const LOA_OWN = ['1', '5', '14', '15', '16', '19', '19.1', '23', '23.1', '24', '24.1', '25']
+const LOA_OWN = ['1', '2', '5', '14', '15', '16', '19', '19.1', '23', '23.1', '24', '24.1', '25']
 /** … the same from 42 on, with every part of theirs. */
-const LOA_PEOPLE = ['42', '43', '44', '45', '47', '52', '56', '57', '58', '59', '60', '61']
+const LOA_PEOPLE = ['42', '43', '44', '45', '47', '52', '56', '57', '58', '59', '60', '61', '71', '78', '79', '81', '83', '85', '86', '88', '89']
 
 /** What an entry does, or null when it's still followed by hand. */
 export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | null {
@@ -816,7 +1188,9 @@ export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | 
 	return ENTRIES[pack]?.[entry] ?? null
 }
 /** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
-const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69']
+const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69', '1.48', '70', '71', '72', '74', '76', '77', '78', '80', '81', '82', '83', '84', '85', '86', '87', '90', '91', '92', '93']
+/** Entries where challenge cards say which line to read: how many the game draws as the entry comes up. */
+export const DRAWS: Record<string, number> = { '34.1': 2, '80.4': 1 }
 export function partOf(entry: string, pack: string | undefined, story: string | undefined, test: (w: When) => boolean): string {
 	const find = (list: Do[]): string | undefined => list.reduce<string | undefined>((got, d) => got ?? (d.do === 'go' ? d.entry : d.do === 'if' ? find(test(d.when) ? d.then : (d.else ?? [])) : undefined), undefined)
 	return (SIGNPOSTS.includes(entry) && (pack ?? 'Core') === 'Core' && find(entryDoes(entry, 'Core', story) ?? [])) || entry
@@ -875,8 +1249,34 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return [`adds ${d.n} progress per Ranger to the predator`]
 			case 'bringNext':
 				return ['puts the next predator from the path deck within reach of a Ranger you choose']
+			case 'energy':
+				return ['gives each Ranger 1 energy of a type they choose']
+			case 'flooded':
+				return ['writes FLOODED on the campaign tracker for each location not checked off']
+			case 'dry':
+				return ['crosses this location’s FLOODED off the campaign tracker']
+			case 'settle':
+				return [`completes the mission ${missionTitle(d.id, d.side, d.subject)}`]
+			case 'newPath':
+				return ['puts today’s path deck together with that in mind']
+			case 'home':
+				return [`returns ${card(d.id).name} to the ${card(d.id).set} set`]
+			case 'shift':
+				return [`moves ${card(d.id).name}`]
+			case 'floodOn':
+				return ['lets you attach a Flood to a card you choose']
+			case 'newWeather':
+				return ['lets you pick another weather card']
+			case 'returnBeat':
+				return ['lets you shuffle 1 card from the challenge discard back into the deck']
+			case 'tech':
+				return ['lets each Ranger refill a tech, or put a tech gear from their deck into play']
+			case 'dropFatigue':
+				return ['discards each Ranger’s fatigue']
+			case 'steps':
+				return [d.says]
 			case 'forGood':
-				return [`takes ${card(d.id).name} out of the Valley set for good`]
+				return [`takes ${card(d.id).name} out of the ${card(d.id).set.replace(/^The /, '')} set for good`]
 			case 'helped':
 				return ['takes back Helping Hand']
 			case 'help':
@@ -886,11 +1286,11 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 			case 'progress':
 				return [`adds ${d.n} progress to ${card(d.id).name}`]
 			case 'beside':
-				return test({ inPlay: d.id }) ? [] : [`brings ${card(d.id).name} from the path deck, if they’re in it`]
+				return test({ inPlay: d.id }) ? [] : [d.any ? `puts ${card(d.id).name} beside them` : `brings ${card(d.id).name} from the path deck, if they’re in it`]
 			case 'strip':
 				return [`discards the flora attached to ${card(d.id).name}`]
 			case 'trade':
-				return [`lets each Ranger ${d.search ? 'search their deck for a gear, then ' : ''}trade a gear from their hand for a starting gear`]
+				return [`lets each Ranger ${d.search ? 'search their deck for a gear, then ' : ''}trade a gear from their hand for a starting gear${d.or ? `, or soothe ${d.or} fatigue` : ''}`]
 			case 'ride':
 				return ['lets you travel at once, or stay here']
 			case 'mount':
@@ -930,12 +1330,14 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 		}
 	})
 }
+/** An event on the tracker (with its day behind it) that says this. */
+export const sameEvent = (written: string, text: string) => written.toUpperCase().replace(/’/g, "'").startsWith(text.toUpperCase().replace(/’/g, "'"))
 export const optionsOf = (d: Extract<Do, { do: 'choose' }>, test: (w: When) => boolean) => d.options.filter((o) => !o.not || !test(o.not))
 /** Can be carried out without asking anything (the day has just ended), the entries it sends you to included. */
 export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: string): boolean =>
 	list.every((d) => {
 		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
-		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'ride', 'mount'].includes(d.do)
+		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'ride', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
 		const next = entryDoes(d.entry, 'Core', story)
 		return !!next && asksNothing(next, test, story)
 	})

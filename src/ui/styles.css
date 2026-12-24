@@ -2612,6 +2612,16 @@ body::before {
 	font-weight: 700;
 	z-index: 4;
 }
+.prompt .drawn {
+	display: flex;
+	justify-content: center;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+.prompt .drawn img {
+	width: 74px;
+	border-radius: 6px;
+}
 .prompt img.revealed.land {
 	width: 118px;
 }

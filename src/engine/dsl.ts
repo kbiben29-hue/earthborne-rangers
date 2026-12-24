@@ -13,6 +13,8 @@ export interface Filter {
 	zone?: 'reach' | 'along' | 'play' | 'reachAny'
 	notSelf?: boolean
 	notThat?: boolean
+	/** Not the card of this name. */
+	notNamed?: string
 	harm?: number // has at least n harm
 	path?: boolean // path cards only
 	attachedToSelf?: boolean
@@ -237,7 +239,7 @@ export type Step =
 	/** Draw n path cards, put 1 into play (one with ambush if there is one) and discard the rest. */
 	| { k: 'drawChoose'; n: number }
 	/** Trade a card of your deck (`any`: of any type) for a starting card of these types you meet the requirement of, for good. */
-	| { k: 'swapCard'; type: SwapType | SwapType[]; any?: boolean; from: 'hand' | 'hand+discard'; to: 'hand' | 'play' }
+	| { k: 'swapCard'; type: SwapType | SwapType[]; any?: boolean; from: 'hand' | 'hand+discard'; to: 'hand' | 'play'; /** fatigue soothed if you don't trade */ or?: number }
 	/** Take another test after this one, dodging every path card (1 injury if it fails). */
 	| { k: 'again' }
 	/** The Whispering Fields: put 1 of n random facedown cards into play, without ambush / a random one, whose ambush injures. */
@@ -246,7 +248,7 @@ export type Step =
 	/** Draw a path card; if it has this name, it fatigues you. */
 	| { k: 'drawIf'; name: string }
 	/** Shuffle n cards of your choice from your discard into your deck. */
-	| { k: 'recycle'; n: number }
+	| { k: 'recycle'; n: number; upTo?: boolean }
 	/** Dancer's Round: change partners. */
 	| { k: 'dance' }
 	/** Flood: attach to the feature or being with the highest presence that isn't flooded yet. */

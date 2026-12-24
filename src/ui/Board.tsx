@@ -8,6 +8,7 @@ import { useLongPress } from './look'
 import { isSideways, safeBox } from './safe'
 import { ASPECTS, card, CARDS, CHALLENGE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
 import {
+	SYM_LABEL,
 	baseTests,
 	timingOf,
 	attachments,
@@ -959,7 +960,7 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 				</div>
 			)
 		case 'guide':
-			return <Guide key={head.entry} g={g} entry={head.entry} why={head.why} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
+			return <Guide key={head.entry} g={g} entry={head.entry} why={head.why} drawn={head.drawn} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
 		case 'scout':
 			return <Scout key={head.cards.join()} g={g} head={head} dispatch={dispatch} />
 		case 'equip':
@@ -1307,7 +1308,7 @@ export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
 	)
 }
 
-function Guide({ g, entry, why, pack, story, dispatch, hooks }: { g: Game; entry: string; why: string; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
+function Guide({ g, entry, why, drawn, pack, story, dispatch, hooks }: { g: Game; entry: string; why: string; drawn?: number[]; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
 	const [note, setNote] = useState('')
 	const [open, setOpen] = useState(false)
 	const does = entryDoes(entry, pack, story)
@@ -1324,6 +1325,18 @@ function Guide({ g, entry, why, pack, story, dispatch, hooks }: { g: Game; entry
 					{why}: read entry <b>{entry}</b> of the campaign guide and follow it. Use the menu (☰) to add missions, rewards or notable events, and the card tools for anything else it
 					tells you to do.
 				</p>
+			)}
+			{!!drawn?.length && (
+				<>
+					<p>
+						Drawn from the challenge deck: <b>{drawn.map((c) => SYM_LABEL[CHALLENGE[c].symbol]).join(' and ')}</b>. Read the part with {drawn.length > 1 ? 'those icons' : 'that icon'}.
+					</p>
+					<div className="drawn">
+						{drawn.map((c) => (
+							<img key={c} src={imgUrl(`${CHALLENGE[c].id}.jpg`)} alt={SYM_LABEL[CHALLENGE[c].symbol]} />
+						))}
+					</div>
+				</>
 			)}
 			<button className="primary" onClick={() => setOpen(true)}>
 				📖 Open entry {entry}

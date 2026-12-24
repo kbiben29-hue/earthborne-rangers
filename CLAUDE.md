@@ -104,8 +104,11 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   `partOf()`, run at the end of `apply()`, opens that part at once. `offer()` / `keepOn()` / `thanks()` = Helping Hand taken, kept, done (`keep` takes the progress off, so the
   person stays; otherwise `clearDone()` discards them, so don't add a `discard` for the one being cleared). `worry()` = an elder's mission; `ride` = travel at once
   (`rides()`: lake, river, Swift); `PARTNERS` = Dancer's Round rewards (`danced`); `trade`, `mount`, `beside`, `strip`.
-  In: 1, 3–28 and 39–69 with their sub-entries, 1.04–1.33 (1.29a, 1.29b), 1.42–1.47, 1.50. An entry with nothing to do is `[]`. `NAMED_BUBBLES` (engine.ts) = missions whose bubbles belong to locations; Deeper Motives' tokens are `Inst.marks`.
-  Core entries that the Legacy guide rewrites go in `LOA_OWN` (`LOA_PEOPLE` = with all their parts). An "above" entry already waiting on a coming day isn't written twice (our reading).
+  Entries a mission has you read instead (91–93): `crowd()`, by whose card sent you there (`of` on the guide prompt). `home` = back to its set once cleared (`aside`, so
+  `missionsOnClear` still runs; `putBack` takes it away before that). `dry` = an event crossed off (`g.tracker.erase`, done by `finishDay`). `settle` = completed even if never
+  gained. `newPath` = today's path deck again. `steps` = plain dsl steps. `DRAWS` = challenge cards drawn as the entry comes up (`drawn`: 34.1, 80.4). `setAll()` moves Tala to Tumbledown.
+  In: all 383 core entries (a test in `guide.test.ts` lists them). An entry with nothing to do is `[]`. `NAMED_BUBBLES` (engine.ts) = missions whose bubbles belong to locations; Deeper Motives' tokens are `Inst.marks`.
+  Core entries that the Legacy guide rewrites go in `LOA_OWN` (`LOA_PEOPLE` = with all their parts); those are still by hand in the Legacy campaign. An "above" entry already waiting on a coming day isn't written twice (our reading).
 - `src/engine/missions.ts` — core missions and weather: `MISSION_BUILT` (effects as steps, same keys as `REWRITE`; `{k:'mission', act}` steps are
   carried out by `missionStep()` in engine.ts), `GOALS` (green boxes: "Have n on this mission"), `END_OF_DAY`, `ATTACH_AT`, `SUBJECTS`, `invasion()`,
   `missionChoices()` (the "Add a mission" list: both sides, one line per subject). Engine hooks: `missionsOnEnter / OnClear / OnLeave / OnArrive`,

@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 292 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 313 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -61,8 +61,12 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
   An entry that only sends you to one of its parts (44, 53…) now opens that part straight away. Still for step 9: 94.8 (written by 66.4), 74, 76 and 82, and
   1.40, 1.41 and 1.49, which the missions given here lead to. The Legacy guide's own versions of 42–45, 47, 52 and 56–61 are by hand too.
   Our readings: Lost Brother is given once (59.1); "completed Lure" = its Confront done; the Swift may fly any route of up to 3 paths, locked or river ones too.
-- [ ] **9. Entries 74–94,** then search all 383 again for any that were missed (about 79 offer a choice). Done when a test lists every entry the
+- [x] (2026-12-24) **9. Entries 74–94,** then search all 383 again for any that were missed (about 79 offer a choice). Done when a test lists every entry the
   game still leaves to Kris, and the list is empty or explained.
+  The list is empty: all 383 core entries are in the table (also 1.01–1.03, 1.40–1.49, 29–38, 70–73 and 95). Still by hand, and in no step yet: the Legacy
+  guide's own versions of 30 core entries (listed in the same test), Legacy's other entries, and Spire and Storm (steps 17 and 21).
+  Our readings: 74.4 takes a Flood from the box, or moves one if both are in play; 74.5 gives the front of any weather card but the arcology's; 76.1 gives Worm
+  Food once; 78.3 takes gear only from the deck; 80.2 returns Oura's Helping Hand; 94.3–94.5 change that same day's path deck; 73 is remembered in our own words.
 - [ ] **10. Play the campaign to its end.** *Check first:* whether finishing the main story, and running out of days, has a proper ending
   screen. Write a test that plays every day of a campaign with no hand-done step, and fix what it finds. Also *check first* two core texts the count
   flagged: Wrist-mounted Darter ("dodge all cards between…") and Search's second Clear line. Done when the test passes.
