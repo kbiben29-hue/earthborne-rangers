@@ -5,6 +5,7 @@
 import { card, stratumOf } from '../data/data'
 import { LOA_BUILT, LOA_REWRITE } from './arcology'
 import { REWARD_BUILT, REWARD_REWRITE } from './legacyrewards'
+import { HEART_BUILT } from './heart'
 import { LEGACY_BUILT, LEGACY_REWRITE } from './loamissions'
 import { MISSION_BUILT } from './missions'
 import { CORE_BUILT } from './rangercards'
@@ -200,7 +201,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	// an arcology location's back is the same card again (arrival reads that side)
 	const loa = stratumOf(id) ? `${id}A` : key
 	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`] ?? LEGACY_REWRITE[`${key}:${part}`] ?? REWARD_REWRITE[`${key}:${part}`]
-	const make = (part: string) => (LOA_BUILT[`${loa}:${part}`] ?? LEGACY_BUILT[`${key}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
+	const make = (part: string) => (HEART_BUILT[`${loa}:${part}`] ?? LOA_BUILT[`${loa}:${part}`] ?? LEGACY_BUILT[`${key}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {

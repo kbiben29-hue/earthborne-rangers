@@ -5,7 +5,7 @@ import type { Sym } from './text'
 /** Where a card in play sits. */
 export type Zone = 'surroundings' | 'along' | 'reach' | 'player' | 'attached'
 
-export type Mark = 'spore' | 'adapter' | 'guidance' | 'voice'
+export type Mark = 'spore' | 'adapter' | 'guidance' | 'voice' | 'sabotage'
 
 /** A card in play. */
 export interface Inst {
@@ -59,6 +59,10 @@ export interface Inst {
 	saved?: string[]
 	/** Gardener / Wanderer Spirit: when this card is cleared by progress and discarded, its progress moves to that spirit. */
 	heir?: number
+	/** The Heart, Prototype: the challenge cards attached to it (numbers in CHALLENGE), oldest first. */
+	beats?: number[]
+	/** A mission the game added by itself (not through the menu): finishDay writes it on the tracker. */
+	gained?: boolean
 	/** Infusion Canteen: the aspect chosen when it was played. */
 	aspect?: Aspect
 }
@@ -160,7 +164,7 @@ export type Prompt =
 	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number }
 	/** Pick a card in a Ranger's hand (or discard pile), or from a list of cards. */
 	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard' | 'list'; cards?: string[]; options: number[]; optional: boolean }
-	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[]; /** The challenge card just revealed (Throng of Life, Probability Compass): its picture is shown. */ reveal?: number; /** Card shown on each option. */ cards?: (string | null)[] }
+	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[]; /** The challenge card just revealed (Throng of Life, Probability Compass): its picture is shown. */ reveal?: number; /** Card shown on each option. */ cards?: (string | null)[]; /** Challenge card shown on each option (numbers in CHALLENGE). */ faces?: (number | null)[] }
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
 	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string }
@@ -199,6 +203,12 @@ export interface Game {
 	skies?: { valley: { id: string; side: 'A' | 'B' }; under: { id: string; side: 'A' | 'B' } }
 	/** The location the Rangers last travelled from. */
 	from?: string | null
+	/** Notable events on the campaign tracker when the day began. */
+	events?: string[]
+	/** What the game writes on the tracker when the day is recorded: events, entries above the next day, entries crossed off (by their start). */
+	tracker?: { events: string[]; next: string[]; cross: string[] }
+	/** Beat Regulator: if the Heart flips this test, only 1 of its challenge cards resolves. */
+	steady?: boolean
 	/** Which campaign guide comes first: 'LoA' in the Legacy of the Ancestors campaign. */
 	story?: string
 	/** Passages opened at this location (their locked paths can be taken until the Rangers travel). */

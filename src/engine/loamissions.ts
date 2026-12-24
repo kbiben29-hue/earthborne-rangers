@@ -1,6 +1,6 @@
 // Legacy of the Ancestors missions: what they do while a day is played (tables; the engine carries them out next to the
 // core missions: missionsOnEnter / OnClear / OnLeave, missionGoals, legacyStep() in engine.ts).
-// The missions about the Heart and the Prototype (03367, 03369A, 03370, 03371) and Kobo's Swap Meet are still by hand.
+// The missions about the Heart and the Prototype (03367, 03369A, 03370, 03371) are in heart.ts. Kobo's Swap Meet is still by hand.
 // Only entry numbers here, never the guide's text.
 import type { Effect, StepWhen } from './dsl'
 
@@ -73,7 +73,7 @@ export const LEGACY_BUILT: Record<string, () => Effect> = {
 	'03368B:sun': eff('Add guidance to Nal equal to the guidance on beings within reach.', { k: 'mission', act: 'counsel' }),
 	'03368B:mountain': eff('If there is a being within reach, move it along the way and double its guidance.', { k: 'mission', act: 'lead' }),
 	// Jury Rigged
-	'03369B:test0': eff('Read entry 1.123.', { k: 'guide', entry: '1.123', pack: 'LoA' }),
+	'03369B:test0': eff('Read entry 1.123.', { k: 'guide', entry: '1.123', pack: 'LoA', why: 'Jury Rigged: the device works (the game completes the mission and writes it on the tracker)' }, { k: 'mission', act: 'rigged' }),
 	// One Thousand Legs / Before the Mandibles
 	'03374A:crest': eff('At an Artery: with 5 or more presence of camouflage, the scuttlebus comes. Otherwise each Ranger suffers 1 fatigue unless you discard 1 camouflage.', { k: 'mission', act: 'lieInWait' }),
 	'03374B:test0': eff('Move your Ranger token to the scuttlebus.', { k: 'rangerToken', to: { r: 'target' } }),
@@ -97,7 +97,7 @@ export const CLOUD_EFFECTS: Partial<Record<'sun' | 'mountain' | 'crest', Effect>
 }
 
 /** What the tokens on a mission (or on a card because of it) are called, where the card itself doesn't say. */
-export const MISSION_TOKENS: Record<string, string> = { '03361A': 'trail', '03362A': 'survey', '03364A': 'cube', '03364B': 'cube', '03365A': 'spore', '03365B': 'spore', '03366A': 'adapter', '03366B': 'error', '03354A': 'power', '01398A': 'power' }
+export const MISSION_TOKENS: Record<string, string> = { '03361A': 'trail', '03362A': 'survey', '03364A': 'cube', '03364B': 'cube', '03365A': 'spore', '03365B': 'spore', '03366A': 'adapter', '03366B': 'error', '03354A': 'power', '01398A': 'power', '03370B': 'fracture', '03371B': 'fracture' }
 
 /** Rattling the Cage: the entry to read at the start of the day, by days since it was received. */
 export const RATTLING: Record<number, string> = { 3: '196.1', 6: '196.2', 9: '196.3', 11: '196.4', 12: '196.5', 13: '196.6' }

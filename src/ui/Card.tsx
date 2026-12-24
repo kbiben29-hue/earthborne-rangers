@@ -1,7 +1,7 @@
-import { card, IMG_BASE, type CardDef } from '../data/data'
+import { card, CHALLENGE, IMG_BASE, type CardDef } from '../data/data'
 import { MISSION_TOKENS } from '../engine/loamissions'
 import type { Game, Inst } from '../engine/types'
-import { illuminated, nameOf, shines, threshold } from '../engine/engine'
+import { illuminated, nameOf, shines, SYM_LABEL, threshold } from '../engine/engine'
 
 export const imgUrl = (file: string) => IMG_BASE + file
 export const cardImg = (id: string, side: 'A' | 'B' = 'A') => {
@@ -73,8 +73,13 @@ export function CardTile({
 						{inst.biscuits > 1 ? inst.biscuits : ''}🍪
 					</span>
 				)}
+				{!!inst.beats?.length && (
+					<span className="badge tok" title={`${inst.beats.length} challenge card${inst.beats.length > 1 ? 's' : ''} attached: resolved when it flips`}>
+						{inst.beats.map((c) => SYM_LABEL[CHALLENGE[c].symbol]).join(' ')}
+					</span>
+				)}
 				{!!inst.vines && (
-					<span className="badge tok" title="Vine tokens (Trail of Vines)">
+					<span className="badge tok" title="Vine tokens (a mission’s)">
 						{inst.vines} vine
 					</span>
 				)}
@@ -97,7 +102,7 @@ export function CardTile({
 				)}
 				{!!inst.prey?.length && (
 					<span className="badge tok" title={`Set aside: ${inst.prey.map((id) => card(id).name).join(', ')}`}>
-						{inst.id === '03365' ? `${inst.prey.length}/3 tested` : `${inst.id === '03374' ? '🌿' : '🦌'}${inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5`}
+						{inst.id === '03365' ? `${inst.prey.length}/3 tested` : inst.id === '03370' ? `${inst.prey.length}/4 released` : `${inst.id === '03374' ? '🌿' : '🦌'}${inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5`}
 					</span>
 				)}
 				{!!inst.saved?.length && (

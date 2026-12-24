@@ -239,12 +239,23 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		n.missions.splice(k, 1)
 		n.events.push(`Completed: ${missionTitle(d.id, d.side, d.subject)} (day ${n.day - 1})`)
 	}
+	// Events and entries the guide has you write down, where the game carried out the entry
+	const T = g.tracker
+	if (T) {
+		n.events.push(...T.events.map((e) => `${e} (day ${n.day - 1})`))
+		if (T.cross.length) for (const d of Object.keys(n.dayEntries ?? {})) n.dayEntries![Number(d)] = n.dayEntries![Number(d)].filter((e) => !T.cross.some((x) => e.startsWith(x)))
+		if (T.next.length) n.dayEntries = { ...n.dayEntries, [n.day]: [...new Set([...(n.dayEntries?.[n.day] ?? []), ...T.next])] }
+	}
 	// Mission cards flipped during play keep their side (a new mission from today), and their bubbles.
 	for (const u of g.missions) {
 		const i = g.inst[u]
 		if (!i || TODAY_ONLY.includes(i.id)) continue
 		const m = n.missions.find((x) => x.id === i.id && (x.subject ?? '') === (i.subject ?? ''))
-		if (!m) continue
+		if (!m) {
+			// one the game added while the day was played
+			if (i.gained) n.missions.push({ id: i.id, side: i.side, day: i.since ?? n.day - 1, note: '', boxes: i.boxes ?? 0, ...(i.subject ? { subject: i.subject } : {}), ...(i.checked ? { checked: i.checked } : {}) })
+			continue
+		}
 		m.boxes = i.boxes ?? m.boxes
 		if (i.checked) m.checked = i.checked
 		else delete m.checked

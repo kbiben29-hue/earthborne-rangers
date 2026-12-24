@@ -99,6 +99,13 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   `Inst.checked` = named bubbles, `Inst.place` = the UNEXPLORED location (both saved on the tracker). `givesTest()` = tests other cards get from a mission: listed on
   that card with key `m<mission uid>.<n>`. `g.decks.rescue` = rescue deck. `g.dream` = Spirit Council's vision (location and path deck set aside; `wakeUp()` puts them
   back, also when the day ends). `SAME_LINE` = missions whose other side isn't written on the tracker. Tests: `loamissions.test.ts`.
+- The heart chapter (Legacy): `src/engine/heart.ts` (`HEART_BUILT`, card ids) + `heartStep()` and the `heart*` functions in engine.ts; tests in `heart.test.ts`.
+  `Inst.beats` = challenge cards attached to The Heart / Prototype; act `beat` attaches one and schedules `expand` after the last ☀ effect; `flip()` →
+  `heartFlipped()` → `crumble` (The Cage Crumbles) then `pulse` (resolves them one at a time with `challengeJobs()`; one with the reshuffle icon reshuffles
+  when discarded). `g.steady` = Beat Regulator. Released emotions are Cardiac Therapy's `prey`; sabotage is a `Mark` on the Heart. The game carries out
+  entries 106.1, 107.1–107.2, 1.117 and 1.120–1.129 (`discover`, `confront`, `verdict`, `kill`…): `gainMission()` (`Inst.gained`), `completeStory()`, and
+  `onTracker()` → `g.tracker` (events, entries above the next day), written by `finishDay`. `g.events` = the tracker's notable events, read by `written()`.
+  An `ask` prompt's `faces` shows challenge cards as the options.
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
 - Community decks: `scripts/update-decks.mjs` → `data/community-decks.json` (published RangersDB decks: name, author, cards, likes; no write-ups; Mondays, in the
   "Update Earthborne cards" workflow). RangersDB's API refuses other sites' pages (CORS), so the game reads this file from raw.githubusercontent, or the copy
@@ -157,9 +164,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
-   (in: see Layout; missions done except the ones below. **Next job:** the heart chapter, all together:
-   To the Heart of It / Heart Attack, Overgrown, Cardiac Therapy, Clear!, The Cage Crumbles (03367, 03369A, 03370, 03371), the Heart and Prototype
-   (03355, 03356: attached challenge cards, flipping), the organs and the emotions (03348–03351). After that: Kobo's Swap Meet (03360B, swappables deck);
+   (in: see Layout; missions done except the one below. The heart chapter: done, `heart.ts`. **Next job:** Kobo's Swap Meet (03360B, swappables deck), together with the
    path cards with a step by hand: Burdened Archelon, Slithering Vines ⚜, Spindlescuttler Warren, Sparking Circuits ⚜, Sap Applicator. The printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path

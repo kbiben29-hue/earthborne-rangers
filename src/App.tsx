@@ -92,6 +92,7 @@ export default function App() {
 			packs: c.expansions ?? [],
 			under: hasArcology(c) ? (c.under ?? underForDay(c.day)) : undefined,
 			story: c.story,
+			events: c.events,
 			entries: c.tutorial || (c.day === 1 && c.history.length === 0) ? [] : entriesForDay(c, c.day),
 		})
 		if (c.tutorial) {

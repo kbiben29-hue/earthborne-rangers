@@ -1253,9 +1253,10 @@ function Ask({ head, dispatch }: { head: Extract<Prompt, { kind: 'ask' }>; dispa
 				</p>
 			)}
 			{head.options && head.options.length > 0 ? (
-				<div className={`btns options ${head.cards ? 'with-cards' : ''}`}>
+				<div className={`btns options ${head.cards || head.faces ? 'with-cards' : ''}`}>
 					{head.options.map((o, k) => (
-						<button key={k} className={k === 0 && !head.cards ? 'primary' : ''} onClick={() => dispatch({ t: 'answer', yes: k === 0, pick: k })}>
+						<button key={k} className={k === 0 && !head.cards && !head.faces ? 'primary' : ''} onClick={() => dispatch({ t: 'answer', yes: k === 0, pick: k })}>
+							{head.faces?.[k] != null && <img src={imgUrl(`${CHALLENGE[head.faces[k]!].id}.jpg`)} alt="" />}
 							{head.cards && <img src={head.cards[k] ? cardImg(head.cards[k]!) : imgUrl(`${CHALLENGE[head.reveal ?? 0].id}.jpg`)} alt="" />}
 							<IconText text={o} />
 						</button>

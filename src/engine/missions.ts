@@ -79,8 +79,8 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 // ------------------------------------------------------------------ objectives and entries
 
 export interface Goal {
-	/** boxes: bubbles checked off; power: on the location; fungi: in play; prey: cards set aside with it. */
-	what: 'progress' | 'tokens' | 'rangers' | 'boxes' | 'power' | 'fungi' | 'prey'
+	/** boxes: bubbles checked off; power: on the location; fungi: in play; sabotage: on the Heart; bare: 1 when the Prototype has no vines left; prey: cards set aside with it. */
+	what: 'progress' | 'tokens' | 'rangers' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
@@ -112,6 +112,8 @@ export const GOALS: Record<string, Goal> = {
 	'03365B': { what: 'prey', n: 3, entry: '1.114', pack: 'LoA' }, // Spore Specimens: path cards attached
 	'03366A': { what: 'tokens', n: 1, per: true, plus: 1, entry: '1.115', pack: 'LoA', bubble: true }, // Artificial Adaptation
 	'03366B': { what: 'progress', n: 1, per: true, plus: 1, entry: '1.116', pack: 'LoA' }, // Assembly Required
+	'03367B': { what: 'sabotage', n: 1, per: true, plus: 2, entry: '1.125', pack: 'LoA' }, // Heart Attack
+	'03369A': { what: 'bare', n: 1, entry: '1.122', pack: 'LoA', flips: true }, // Overgrown → Jury Rigged
 	'03368A': { what: 'rangers', n: 0, entry: '1.118', pack: 'LoA' }, // Contact Nal
 	'03375A': { what: 'fungi', n: 1, per: true, plus: 2, entry: '1.136', pack: 'LoA', flips: true }, // Mycelial Networking
 }
@@ -155,6 +157,7 @@ export function missionChoices(packs: string[]): { key: string; label: string; p
 	for (const c of missions) {
 		if (c.id === TODAY_ONLY[1]) continue // the second copy of Helping Hand
 		const sides: ('A' | 'B')[] = c.B && c.B.name !== c.name && c.B.type !== 'Gear' && !SAME_LINE.includes(c.id) ? ['A', 'B'] : ['A']
+		if (c.id === '03371') sides.length = 1 // The Cage Crumbles is on the back of two cards
 		for (const side of sides) for (const subject of SUBJECTS[c.id] ?? [undefined]) add({ id: c.id, side, subject })
 	}
 	return out
