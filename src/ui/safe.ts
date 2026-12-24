@@ -10,3 +10,6 @@ export function safeBox() {
 	const s = safeArea()
 	return { left: Math.max(8, s.left), top: Math.max(8, s.top), right: window.innerWidth - Math.max(8, s.right), bottom: window.innerHeight - Math.max(8, s.bottom) }
 }
+
+/** A phone held on its side. The same test as the "phone on its side" block at the end of styles.css. */
+export const isSideways = () => typeof matchMedia === 'function' && matchMedia('(orientation: landscape) and (max-height: 500px)').matches

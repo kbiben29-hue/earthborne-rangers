@@ -5,7 +5,7 @@ import { GuideWindow, guidePack } from './guide'
 import { LESSON, lessonAt } from './lesson'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
-import { safeBox } from './safe'
+import { isSideways, safeBox } from './safe'
 import { ASPECTS, card, CARDS, CHALLENGE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
 import {
 	baseTests,
@@ -99,7 +99,7 @@ export function Board({
 	const lessonOn = lesson && !tutOff && lk < LESSON.length
 	const [intro, setIntro] = useState(-1)
 	const [coachOn, setCoachOn] = useState(coach)
-	const [coachMin, setCoachMin] = useState(false)
+	const [coachMin, setCoachMin] = useState(isSideways)
 	const [seen, setSeen] = useState<Set<string>>(() => new Set())
 	const [note, setNote] = useState<CoachStep | null>(null)
 	const prevG = useRef(g)
@@ -161,16 +161,25 @@ export function Board({
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
 	}, [g.rangers.length])
+	// turning the phone fits the cards again
+	const [, refit] = useState(0)
+	useEffect(() => {
+		const on = () => refit((n) => n + 1)
+		window.addEventListener('resize', on)
+		return () => window.removeEventListener('resize', on)
+	}, [])
 	// every card on the table fits on screen: the table's card size shrinks (or grows a little) to fit
 	useLayoutEffect(() => {
 		const felt = boardRef.current?.querySelector<HTMLElement>('.felt')
 		if (!felt) return
 		const W = window.innerWidth
 		const H = window.innerHeight
+		// a phone on its side: the surroundings on the left, the Ranger mats on the right (styles.css, "phone on its side")
+		const side = isSideways()
 		const phone = W <= 760
 		const base = phone ? Math.min(84, Math.max(56, W * 0.17)) : Math.min(140, Math.max(62, Math.min(H * 0.105, W * 0.076)))
-		const lo = phone ? 38 : 50
-		const hi = Math.min(base * 1.3, felt.clientWidth / 8)
+		const lo = side ? 28 : phone ? 38 : 50
+		const hi = side ? 84 : Math.min(base * 1.3, felt.clientWidth / 8)
 		const contentH = () => {
 			let top = Infinity
 			let bottom = -Infinity
@@ -181,6 +190,19 @@ export function Board({
 			}
 			const st = getComputedStyle(felt)
 			return bottom - top + parseFloat(st.paddingTop) + parseFloat(st.paddingBottom) + parseFloat(st.rowGap || '0') * 0
+		}
+		if (side) {
+			if (drag) return // nothing on the table moves while a card is held
+			// the biggest size where everything fits; a row can also be too wide for its half of the table
+			const fits = (n: number) => {
+				felt.style.setProperty('--cw', `${n}px`)
+				return contentH() <= felt.clientHeight && Array.from(felt.querySelectorAll('.sky, .along, .mat')).every((el) => el.scrollWidth <= el.clientWidth)
+			}
+			// cards wrap, so a middling size can fail where a bigger one fits: try them from the top
+			let n = hi
+			while (n > lo && !fits(n)) n = Math.max(lo, n - 2)
+			felt.style.setProperty('--cw', `${n}px`)
+			return
 		}
 		let cw = parseFloat(felt.style.getPropertyValue('--cw')) || base
 		for (let k = 0; k < 8; k++) {
@@ -205,6 +227,15 @@ export function Board({
 		return () => ro?.disconnect()
 	}, [])
 	const head = g.queue[0]
+	// phone on its side: a prompt can be folded away to see the cards under it; the next prompt opens again
+	const [tucked, setTucked] = useState(false)
+	useEffect(() => setTucked(false), [head])
+	useEffect(() => {
+		// the lesson points at something on the table: fold the prompt so it isn't under it
+		const sel = lessonOn && isSideways() ? LESSON[lk]?.target?.(g) : null
+		const el = sel ? document.querySelector(sel) : null
+		if (el) setTucked(!el.closest('.tray'))
+	}, [lk, lessonOn, g])
 
 	useEffect(() => {
 		const r = head && 'ranger' in head ? head.ranger : g.acting
@@ -555,7 +586,7 @@ export function Board({
 					)}
 					{turnWhy && turnWhy !== 'role' && idle && <span className="hint">{turnWhy}</span>}
 				</div>
-				<div className="hand fan" data-anchor={`hand-${me}`} data-look-skip>
+				<div className="hand fan" data-anchor={`hand-${me}`} data-look-skip style={{ ['--n' as string]: R.hand.length }}>
 					{R.hand.map((id, i) => {
 						const n = R.hand.length
 						const mid = (n - 1) / 2
@@ -635,7 +666,12 @@ export function Board({
 				</div>
 			)}
 
-			<div className="tray" data-anchor="tray">
+			<div className={`tray ${head && !(choosing && choosing.max === 1) ? 'asking' : ''} ${tucked ? 'tucked' : ''}`} data-anchor="tray">
+				{head && !(choosing && choosing.max === 1) && (
+					<button className="tuck" onClick={() => setTucked(!tucked)}>
+						{tucked ? '▴ Back to your choice' : '▾ See the table'}
+					</button>
+				)}
 				{coachOn && !lessonOn && intro < 0 && (step || note) && (
 					<div className={`coach-panel ${coachMin ? 'min' : ''}`}>
 						{coachMin ? (
@@ -681,7 +717,7 @@ export function Board({
 					</button>
 				)}
 				{head && !(choosing && choosing.max === 1) && (
-					<div className={coachOn && hint.buttons?.length ? `coached ${hint.buttons.map((b) => `c-${b}`).join(' ')}` : ''}>
+					<div className={`asks ${coachOn && hint.buttons?.length ? `coached ${hint.buttons.map((b) => `c-${b}`).join(' ')}` : ''}`}>
 						<PromptPanel g={g} head={head} dispatch={dispatch} setPick={setPick} onDayOver={onDayOver} hooks={hooks} coachEnergy={coachOn ? hint.energy : undefined} tutorial={lesson} />
 					</div>
 				)}

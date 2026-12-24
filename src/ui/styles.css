@@ -2586,3 +2586,287 @@ body::before {
 		right: max(8px, var(--sar));
 	}
 }
+
+/* ------------------------------------------------ phone on its side (isSideways() in safe.ts is the same test)
+   The surroundings on the left, the Ranger mats on the right, the test buttons beside the hand.
+   Prompts take the right side from top to bottom, and their main button stays in view. */
+.tuck {
+	display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+	/* clip, not hidden: the hand runs off the bottom, and the lesson must not be able to scroll the table up to it */
+	.board.tabletop {
+		overflow: clip;
+	}
+	.board.tabletop .topbar {
+		padding-top: calc(2px + var(--sat));
+		padding-bottom: 2px;
+	}
+	.board.tabletop .topbar button {
+		min-height: 32px;
+		padding-top: 2px;
+		padding-bottom: 2px;
+	}
+	.siderail {
+		--rw: 44px;
+		padding-top: 4px;
+		padding-bottom: 4px;
+	}
+	.felt {
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		grid-template-rows: auto auto;
+		grid-template-areas: 'sky mats' 'along mats';
+		align-content: safe center;
+		gap: 5px 8px;
+		padding-top: 4px;
+		padding-bottom: 4px;
+		padding-left: 8px;
+	}
+	.board.tabletop .sky {
+		grid-area: sky;
+		flex-wrap: nowrap;
+		gap: 6px;
+	}
+	.board.tabletop .sky .row,
+	.board.tabletop .sky .piles {
+		gap: 5px;
+		order: 0;
+	}
+	.board.tabletop .along {
+		grid-area: along;
+		min-height: calc(var(--cw) * 1.5);
+		padding: 5px;
+		border-radius: 12px;
+	}
+	.board.tabletop .along .row {
+		gap: 5px;
+	}
+	.board.tabletop .mats {
+		grid-area: mats;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 5px;
+	}
+	.board.tabletop .mats:has(.mat:nth-child(2)) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.board.tabletop .mat {
+		padding: 3px 6px 5px;
+	}
+	.board.tabletop .mat-head {
+		gap: 4px;
+		margin-bottom: 2px;
+	}
+	.board.tabletop .mat-head .energy .en {
+		min-width: 0;
+		padding: 0 5px;
+		font-size: 0.8rem;
+	}
+	.board.tabletop .mat-body {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas: 'gear piles' 'reach reach';
+		gap: 5px;
+	}
+	.board.tabletop .mat .gear,
+	.board.tabletop .mat .reach {
+		gap: 5px;
+	}
+	.board.tabletop .mat .reach {
+		padding: 4px;
+	}
+	.board.tabletop .tile-name {
+		font-size: 0.56rem;
+		line-height: 1.1;
+	}
+	.board.tabletop .pile-label {
+		font-size: 0.5rem;
+		letter-spacing: 0.02em;
+	}
+	.board.tabletop .felt .badge {
+		font-size: 0.56rem;
+		padding: 0 4px;
+	}
+	/* several Rangers: tap a mat to switch, so the switch buttons don't take a row */
+	.felt:has(.mat:nth-child(2)) {
+		grid-template-columns: minmax(0, 4fr) minmax(0, 9fr);
+	}
+	/* three or four: names and pile labels go too, so every mat fits */
+	.mats:has(.mat:nth-child(3)) .tile-name,
+	.mats:has(.mat:nth-child(3)) .pile-label {
+		display: none;
+	}
+	.board.tabletop .dock .switch {
+		display: none;
+	}
+	/* hand: the cards run off the bottom edge and rise when tapped; many cards close up */
+	.board.tabletop .handbar {
+		--hw: 92px;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: end;
+		gap: 8px;
+		padding-bottom: 0;
+	}
+	.board.tabletop .dock {
+		max-width: 340px;
+		gap: 4px;
+		align-self: center;
+		padding: 2px 0 calc(2px + var(--sab));
+	}
+	.board.tabletop .dock:empty {
+		display: none;
+	}
+	.board.tabletop .dock .acts,
+	.board.tabletop .dock .switch {
+		gap: 4px;
+	}
+	.board.tabletop .dock .act {
+		font-size: 0.82rem;
+		padding-right: 9px;
+	}
+	.board.tabletop .hand.fan {
+		grid-column: 2;
+		container-type: inline-size;
+		min-height: 0;
+		height: calc(72px + var(--sab));
+		padding: 8px 0 0;
+		align-items: flex-start;
+	}
+	.board.tabletop .dock:empty + .hand.fan {
+		grid-column: 1 / -1;
+	}
+	.board.tabletop .hcard {
+		width: var(--hw);
+		margin: 0 0 0 calc(min(74px, (100cqw - var(--hw) - 36px) / max(1, var(--n, 1) - 1)) - var(--hw));
+		transform-origin: 50% 50%;
+	}
+	.board.tabletop .hcard:first-child {
+		margin-left: 0;
+	}
+	.board.tabletop .hcard.lifted {
+		transform: translateY(calc(-62px - var(--sab))) rotate(0deg);
+	}
+	/* "tap a card" sits over the hand, so it never covers a card you have to tap */
+	.aimbar {
+		bottom: calc(10px + var(--sab));
+	}
+	/* prompts */
+	.board.tabletop .tray {
+		left: auto;
+		right: max(8px, var(--sar));
+		width: 344px;
+		bottom: calc(var(--handbar, 100px) + 4px);
+		max-height: calc(100dvh - var(--handbar, 100px) - var(--sat) - 44px);
+	}
+	.board.tabletop .tray.asking {
+		display: flex;
+		flex-direction: column;
+		bottom: max(6px, var(--sab));
+		max-height: calc(100dvh - max(6px, var(--sab)) - var(--sat) - 42px);
+	}
+	.tray.asking .asks,
+	.tray.asking .moment-tag {
+		order: -1;
+	}
+	.tray.asking .tuck {
+		display: block;
+		order: -2;
+		position: sticky;
+		top: 0;
+		z-index: 3;
+		flex: none;
+		min-height: 30px;
+		padding: 2px 10px;
+		border-radius: 12px 12px 0 0;
+		background: var(--forest);
+		color: #fff;
+		border: 0;
+	}
+	.tray.asking.tucked .tuck {
+		border-radius: 12px;
+	}
+	.tray.tucked > :not(.tuck) {
+		display: none;
+	}
+	.tray .panel.prompt {
+		padding: 8px 12px;
+		margin-bottom: 0;
+		border-radius: 0 0 12px 12px;
+	}
+	.tray .prompt h3 {
+		margin: 0 0 2px;
+		font-size: 1rem;
+	}
+	.tray .prompt p {
+		margin: 3px 0;
+		font-size: 0.88rem;
+		line-height: 1.3;
+	}
+	.tray .prompt .stepper {
+		margin: 3px 0;
+	}
+	/* the main choice is always in view, whatever else has to scroll */
+	.tray .prompt > button.primary,
+	.tray .prompt > .btns:not(.options):last-child {
+		position: sticky;
+		bottom: 0;
+		z-index: 2;
+	}
+	.tray .prompt > .btns:not(.options):last-child {
+		margin: 4px -12px -8px;
+		padding: 6px 12px 8px;
+		background: var(--paper);
+	}
+	.tray .prompt .hand.mini {
+		padding: 6px 2px 4px;
+		gap: 6px;
+	}
+	.tray .prompt .hand.mini:not([data-tut='commit-hand']) {
+		flex-wrap: wrap;
+	}
+	.tray .prompt .hand.mini .hand-card {
+		width: 72px;
+	}
+	.tray .prompt .total {
+		position: sticky;
+		bottom: 52px;
+		z-index: 2;
+	}
+	.tray .prompt .btns.options.with-cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+	}
+	.tray .prompt .btns.options.with-cards button {
+		min-width: 0;
+		width: auto;
+		padding: 6px;
+		font-size: 0.8rem;
+	}
+	.tray .prompt .btns.options.with-cards img {
+		max-width: 100%;
+	}
+	.tray .prompt .links {
+		margin: 4px 0;
+	}
+	.tray .prompt .links li {
+		padding: 3px 0;
+		gap: 2px 6px;
+	}
+	.tray .prompt .links .btns {
+		margin: 0;
+		flex-wrap: nowrap;
+	}
+	.tray .prompt .links button {
+		min-height: 32px;
+		padding: 2px 8px;
+		font-size: 0.82rem;
+		white-space: nowrap;
+	}
+	/* the last test result shows over the surroundings, clear of the next prompt */
+	.board.tabletop .tray .last-test {
+		position: fixed;
+		top: calc(44px + var(--sat));
+		left: max(60px, calc(var(--sal) + 52px));
+		width: min(330px, 44vw);
+	}
+}

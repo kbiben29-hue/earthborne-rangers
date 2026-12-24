@@ -119,6 +119,8 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   "Look closer" still open the full viewer with actions). Board uses it on the table; `LookLayer` in App.tsx on
   every other screen. The table's `--cw` is fitted on `.felt` each render so every card stays on screen; the
   common tests / round structure cards sit in the `.siderail` on the left.
+  **Phone on its side** (`isSideways()` in safe.ts = the last block of `styles.css`; change both together): surroundings left, mats right,
+  test buttons beside the hand, prompts down the right side with their main button stuck in view and a "See the table" fold (`tucked`).
 - `src/ui/guide.tsx` — campaign guide window: fetches earthborne.build's index + campaign-guides.html from
   raw.githubusercontent at runtime (never stored here) and shows the one entry (`.rules-page`).
 - `src/ui/lesson.ts` — the guided lesson for complete beginners: `tutorialSetup()` stacks hand, path deck and
