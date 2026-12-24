@@ -100,8 +100,12 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   `forGood` = out of its set: `goneForGood()` reads finished Lures (and Aell, Kasende) off the tracker, so nothing extra is saved; `helped` = Helping Hand back;
   `noSetup` = no arrival setup, and `g.noDraw`; `night` = the push-your-luck night of 24.1, one step per turn, its state in the next step; `askCard()` asks with cards.
   A location's "If X is in play, go to …" = `visit()`: that entry first, then the rest of the location's own.
-  In: 1, 3–28 with their sub-entries, 1.04–1.33 (1.29a, 1.29b), 1.42–1.47, 1.50. An entry with nothing to do is `[]`. `NAMED_BUBBLES` (engine.ts) = missions whose bubbles belong to locations; Deeper Motives' tokens are `Inst.marks`.
-  Core entries that the Legacy guide rewrites go in `LOA_OWN`. An "above" entry already waiting on a coming day isn't written twice (our reading).
+  People and features (39–69): `signpost()` = which part to read as they enter play, clear by progress / Ranger tokens, or by harm (`{ cleared }` reads `Inst.clearing`);
+  `partOf()`, run at the end of `apply()`, opens that part at once. `offer()` / `keepOn()` / `thanks()` = Helping Hand taken, kept, done (`keep` takes the progress off, so the
+  person stays; otherwise `clearDone()` discards them, so don't add a `discard` for the one being cleared). `worry()` = an elder's mission; `ride` = travel at once
+  (`rides()`: lake, river, Swift); `PARTNERS` = Dancer's Round rewards (`danced`); `trade`, `mount`, `beside`, `strip`.
+  In: 1, 3–28 and 39–69 with their sub-entries, 1.04–1.33 (1.29a, 1.29b), 1.42–1.47, 1.50. An entry with nothing to do is `[]`. `NAMED_BUBBLES` (engine.ts) = missions whose bubbles belong to locations; Deeper Motives' tokens are `Inst.marks`.
+  Core entries that the Legacy guide rewrites go in `LOA_OWN` (`LOA_PEOPLE` = with all their parts). An "above" entry already waiting on a coming day isn't written twice (our reading).
 - `src/engine/missions.ts` — core missions and weather: `MISSION_BUILT` (effects as steps, same keys as `REWRITE`; `{k:'mission', act}` steps are
   carried out by `missionStep()` in engine.ts), `GOALS` (green boxes: "Have n on this mission"), `END_OF_DAY`, `ATTACH_AT`, `SUBJECTS`, `invasion()`,
   `missionChoices()` (the "Add a mission" list: both sides, one line per subject). Engine hooks: `missionsOnEnter / OnClear / OnLeave / OnArrive`,

@@ -15,7 +15,7 @@ export type When =
 	/** One of these days. */
 	| { day: number[] }
 	/** A mission completed, that side of the card. */
-	| { done: { id: string; side: 'A' | 'B' } }
+	| { done: { id: string; side: 'A' | 'B'; subject?: string } }
 	/** A mission in play with at least this many bubbles checked off / interview tokens / days since it was received. */
 	| { has: { id: string; side: 'A' | 'B'; what: 'boxes' | 'answers' | 'days'; min: number } }
 	/** Its bubble for the current location is checked off. */
@@ -27,6 +27,15 @@ export type When =
 	/** The Rangers' location. */
 	| { at: string }
 	| { inPlay: string }
+	/** This card is being cleared right now (that way, if it matters); otherwise it has just entered play. */
+	| { cleared: string; by?: 'progress' | 'harm' }
+	/** Helping Hand is attached to this person. */
+	| { helping: string }
+	/** Both copies of Helping Hand are with someone. */
+	| { busy: true }
+	/** A Ranger has the Biscuit Basket equipped. */
+	| { basket: true }
+	| { not: When }
 
 export type Do =
 	| ({ do: 'gain' } & MissionPick)
@@ -74,6 +83,24 @@ export type Do =
 	| { do: 'forGood'; id: string }
 	/** The Helping Hand on this card goes back to the collection. */
 	| { do: 'helped'; id: string }
+	/** Helping Hand is attached to this person. */
+	| { do: 'help'; id: string }
+	/** All progress comes off the one being cleared, so they stay in play. */
+	| { do: 'keep'; id: string }
+	/** Progress on this card (the last of them to enter play). */
+	| { do: 'progress'; id: string; n: number }
+	/** From the path deck into play in the same area as someone else; their own entry isn't read. */
+	| { do: 'beside'; id: string; who: string }
+	/** Everything attached to this card but its mission is discarded. */
+	| { do: 'strip'; id: string }
+	/** Each Ranger may trade a gear from their hand for a starting gear (`search`: after searching their deck for one). */
+	| { do: 'trade'; search?: boolean; who: string }
+	/** Travel at once, past any obstacle, or stay: Lakeshore = across White Sky Lake, River = anywhere on a river, Swift = up to 3 paths. */
+	| { do: 'ride'; on: 'lake' | 'river' | 'swift' }
+	/** The Ranger the players choose rides this stilt-horse: on their role, without its progress. */
+	| { do: 'mount'; id: string }
+	/** The dancing partner's own notable event and reward, or else the Harvest Crown. */
+	| { do: 'danced' }
 	| { do: 'exhaustBeings' }
 	/** Up to this many humans of the Valley set, chosen by the players, shuffled into the path deck. */
 	| { do: 'guests'; n: number }
@@ -246,6 +273,81 @@ const saved = (subject: string, name: string, ...more: Do[]): Do => ({
 const visit = (id: string, entry: string): Do => ({ do: 'if', when: { inPlay: id }, then: [{ do: 'go', entry }] })
 /** A Helping Hand done at the place it was about. */
 const favour = (id: string, reward: string, event: string): Do[] => [{ do: 'reward', id: reward }, { do: 'helped', id }, { do: 'discard', id }, { do: 'event', text: event }]
+
+const HAND = '01415'
+const KORDO = '01342'
+const HY = '01345'
+const TRICK = '01339' // A Trick of the Light
+const MAST = '01343'
+const BUBBLE = '01346'
+const THRESHOLD = '01360'
+const HORSE = '01366'
+const TOLLIN = '01363'
+const MULCH = '01418' // Accommodation; B = Intervention
+const ARCOLOGY = '01430'
+const [MURTOK, HALE, ABEL] = ['01349', '01353', '01364']
+const KORDO_FOUND = "FOUND KORDO'S QUARRY"
+/** Dancer's Round (67): what each partner is remembered for, and their reward. */
+export const PARTNERS: Record<string, [event: string, reward: string]> = {
+	[KORDO]: [KORDO_FOUND, '01203'],
+	[NAL]: ['SPOKE WITH A SPIRIT', '01225'],
+	[AR_TEL]: ['FOUND THE PERFECT FISHING SPOT', '01211'],
+	[SILARO]: ["PROVED SILARO'S HYPOTHESIS", '01220'],
+	[LYN]: ['CARVED A DOLEWOOD CANOE', '01213'],
+	[SEILO]: ["DISCOVERED THE PHILOSOPHER'S HONEY", '01227'],
+	[DACE]: ['SEEN A PERSON FLY', '01205'],
+	[TOLLIN]: ['ERECTED A MIGHTY STATUE', '01206'],
+	[JARIS]: ['FACED YOUR DEEPEST FEARS', '01221'],
+	[KASENDE]: ['PRUNED THE HYDRAWORM', '01214'],
+	'01318': ['WITNESSED A MASTERPIECE', '01204'],
+}
+export const CROWN = '01229'
+
+/** The first of these that holds sends you on (null = in every other case). */
+type Way = [when: When | null, entry: string]
+const ways = (list: Way[]): Do[] => {
+	const [first, ...rest] = list
+	if (!first) return []
+	const go: Do = { do: 'go', entry: first[1] }
+	return first[0] ? [{ do: 'if', when: first[0], then: [go], else: ways(rest) }] : [go]
+}
+/** Someone's (or something's) own entry: which part to read as it enters play, is cleared by progress (or Ranger tokens), or by harm. */
+const signpost = (id: string, enters: Way[], cleared: Way[], harm?: string): Do[] =>
+	ways(harm ? [[{ cleared: id, by: 'harm' }, harm]] : []).concat({ do: 'if', when: { cleared: id, by: harm ? 'progress' : undefined }, then: ways(cleared), else: harm ? [{ do: 'if', when: { cleared: id }, then: [], else: ways(enters) }] : ways(enters) })
+const DAY_ENDS: Do[] = [{ do: 'endDay' }]
+const rest = (n: number): Do[] => (n ? [{ do: 'soothe', n }] : [])
+/** They have cleared: without their progress they stay, otherwise they go home once this is done. */
+const keepOn = (id: string, n: number): Do[] => [
+	{
+		do: 'choose',
+		options: [
+			{ label: 'Keep helping', card: HAND, then: [{ do: 'keep', id }] },
+			{ label: 'Part ways', card: id, then: [{ do: 'helped', id }, ...rest(n)] },
+		],
+	},
+]
+const offer = (id: string, label: string, n: number, yes: Do[] = [], no: Do[] = []): Do[] => [
+	{
+		do: 'choose',
+		options: [
+			{ label, card: HAND, not: { busy: true }, then: [{ do: 'keep', id }, { do: 'help', id }, ...yes] },
+			{ label: 'Another time', card: id, then: [...no, ...rest(n)] },
+		],
+	},
+]
+/** An elder's worry: a mission you can take on if you aren't on one like it. */
+const worry = (elder: string, label: string, mission: string, subject: string, n: number, either: Do[] = []): Do[] => [
+	{
+		do: 'choose',
+		options: [
+			{ label, card: subject, not: { on: { id: mission } }, then: [{ do: 'gain', id: mission, side: 'A', subject }, ...either] },
+			{ label: 'Not today', card: elder, then: [...either, ...rest(n)] },
+		],
+	},
+]
+/** What they needed is done, as they're cleared. */
+const thanks = (id: string): Do[] => [{ do: 'reward', id: PARTNERS[id][1] }, { do: 'helped', id }, { do: 'event', text: PARTNERS[id][0] }]
+const allFound: When = { has: { id: ARCOLOGY, side: 'A', what: 'boxes', min: 3 } }
 
 /** By guide (pack of the box), then entry. */
 export const ENTRIES: Record<string, Record<string, Do[]>> = {
@@ -523,6 +625,181 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 			},
 			{ do: 'reward', id: '01223' },
 		],
+		// ---- People and features of the location sets. A Trick of the Light
+		'39': signpost(TRICK, [[{ event: 'MET AN INTERLOPER' }, '39.1'], [null, '39.2']], [[{ event: 'MET AN INTERLOPER' }, '39.4'], [null, '39.5']]),
+		'39.1': [{ do: 'go', entry: '39.3' }],
+		'39.2': [{ do: 'go', entry: '39.3' }],
+		'39.3': [{ do: 'if', when: { inPlay: KORDO }, then: [{ do: 'progress', id: TRICK, n: 5 }] }],
+		'39.4': [{ do: 'if', when: { inPlay: KORDO }, then: [{ do: 'go', entry: '39.6' }], else: rest(2) }],
+		'39.5': [{ do: 'reward', id: '01219' }, { do: 'event', text: 'MET AN INTERLOPER' }, visit(KORDO, '39.6')],
+		'39.6': [{ do: 'helped', id: KORDO }, { do: 'discard', id: KORDO }, { do: 'reward', id: PARTNERS[KORDO][1] }, { do: 'event', text: KORDO_FOUND }],
+		'40': [],
+		// Lunn
+		'41': signpost(LUNN, [[{ event: 'SAVED LUNN' }, '41.1'], [null, '41.2']], [[{ event: 'SAVED LUNN' }, '41.3'], [null, '41.4']], '41.5'),
+		'41.1': [],
+		'41.2': [],
+		'41.3': [{ do: 'trade', search: true, who: LUNN }],
+		'41.4': [{ do: 'trade', who: LUNN }],
+		'41.5': DAY_ENDS,
+		// Topside Mast: a flight in the Swift
+		'42': signpost(MAST, [[null, '42.1']], [[null, '42.2']]),
+		'42.1': [],
+		'42.2': [{ do: 'ride', on: 'swift' }],
+		'43': [],
+		// Kordo and Nal
+		'44': signpost(KORDO, [[{ not: { met: { id: MULCH } } }, '44.1'], [{ event: KORDO_FOUND }, '44.2'], [null, '44.3']], [[{ helping: KORDO }, '44.4'], [{ event: KORDO_FOUND }, '44.5'], [null, '44.6']], '44.7'),
+		'44.1': [{ do: 'beside', id: NAL, who: KORDO }, { do: 'go', entry: '45.4' }],
+		'44.2': [],
+		'44.3': [],
+		'44.4': keepOn(KORDO, 2),
+		'44.5': rest(2),
+		'44.6': offer(KORDO, 'Go with Kordo to the Northern Outpost', 2),
+		'44.7': DAY_ENDS,
+		'45': signpost(NAL, [[{ not: { met: { id: MULCH } } }, '45.1'], [{ event: PARTNERS[NAL][0] }, '45.2'], [null, '45.3']], [[{ helping: NAL }, '45.5'], [{ event: PARTNERS[NAL][0] }, '45.6'], [null, '45.7']], '45.8'),
+		'45.1': [{ do: 'beside', id: KORDO, who: NAL }, { do: 'go', entry: '45.4' }],
+		'45.2': [],
+		'45.3': [],
+		'45.4': [
+			{ do: 'reward', id: '01212' },
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Kordo is right: the mulcher must go', card: KORDO, then: [{ do: 'gain', id: MULCH, side: 'B' }] },
+					{ label: 'Nal is right: it’s misunderstood', card: NAL, then: [{ do: 'gain', id: MULCH, side: 'A' }] },
+				],
+			},
+		],
+		'45.5': keepOn(NAL, 2),
+		'45.6': offer(NAL, 'Go with Nal to Kobo’s Market', 2),
+		'45.7': offer(NAL, 'Go with Nal to Kobo’s Market', 2),
+		'45.8': DAY_ENDS,
+		'46': [],
+		// Hy Pimpot; 47.4 = three flora for the stew
+		'47': signpost(HY, [[null, '47.1']], [[{ helping: HY }, '47.2'], [null, '47.3']], '47.6'),
+		'47.1': [],
+		'47.2': keepOn(HY, 1),
+		'47.3': offer(HY, 'Gather ingredients with Hy', 1),
+		'47.4': [{ do: 'if', when: { at: LONE_TREE }, then: [{ do: 'strip', id: HY }, ...rest(4)], else: [{ do: 'go', entry: '47.5' }] }],
+		'47.5': [{ do: 'strip', id: HY }, ...rest(4), { do: 'reward', id: '01226' }, { do: 'helped', id: HY }, { do: 'discard', id: HY }],
+		'47.6': DAY_ENDS,
+		// Ar Tel
+		'48': signpost(AR_TEL, [[{ basket: true }, '48.1'], [{ event: PARTNERS[AR_TEL][0] }, '48.2'], [null, '48.3']], [[{ helping: AR_TEL }, '48.4'], [{ event: PARTNERS[AR_TEL][0] }, '48.5'], [null, '48.6']], '48.7'),
+		'48.1': [],
+		'48.2': [],
+		'48.3': [],
+		'48.4': keepOn(AR_TEL, 1),
+		'48.5': offer(AR_TEL, 'Take Ar Tel to Golden Shore', 1),
+		'48.6': offer(AR_TEL, 'Take Ar Tel to Golden Shore', 1),
+		'48.7': DAY_ENDS,
+		// Vira and her boat
+		'49': signpost(VIRA, [[{ basket: true }, '49.1'], [{ event: 'SAVED VIRA' }, '49.2'], [null, '49.3']], [[{ event: 'SAVED VIRA' }, '49.4'], [null, '49.5']], '49.6'),
+		'49.1': [],
+		'49.2': [],
+		'49.3': [],
+		'49.4': [{ do: 'ride', on: 'river' }],
+		'49.5': [{ do: 'ride', on: 'lake' }],
+		'49.6': DAY_ENDS,
+		// The Bubble
+		'50': signpost(BUBBLE, [[null, '50.1']], [[allFound, '50.3'], [{ met: { id: ARCOLOGY } }, '50.4'], [null, '50.2']]),
+		'50.1': [],
+		'50.2': [{ do: 'gain', id: ARCOLOGY, side: 'A' }],
+		'50.3': [{ do: 'reward', id: '01218' }, { do: 'complete', id: ARCOLOGY, side: 'A' }],
+		'50.4': rest(2),
+		// Elder Murtok Gral
+		'51': signpost(MURTOK, [[{ basket: true }, '51.1'], [{ done: { id: LURED, side: 'B', subject: QUIET } }, '51.2'], [null, '51.3']], [[{ met: { id: LURED, subject: QUIET } }, '51.4'], [null, '51.5']], '51.6'),
+		'51.1': [],
+		'51.2': [],
+		'51.3': [],
+		'51.4': [],
+		'51.5': worry(MURTOK, 'Lure Quiet away', LURED, QUIET, 2),
+		'51.6': DAY_ENDS,
+		'52': [],
+		// Silaro Mako (53.6: where his samples can be tested)
+		'53': signpost(SILARO, [[allFound, '50.3'], [{ event: PARTNERS[SILARO][0] }, '53.1'], [null, '53.2']], [[{ helping: SILARO }, '53.3'], [{ event: PARTNERS[SILARO][0] }, '53.4'], [null, '53.5']], '53.7'),
+		'53.1': [],
+		'53.2': [],
+		'53.3': keepOn(SILARO, 2),
+		'53.4': offer(SILARO, 'Take Silaro to White Sky, Branch or Spire', 2),
+		'53.5': offer(SILARO, 'Take Silaro to White Sky, Branch or Spire', 2),
+		'53.6': [...thanks(SILARO), { do: 'discard', id: SILARO }],
+		'53.7': DAY_ENDS,
+		'54': [],
+		'55': [],
+		'56': [],
+		'57': [],
+		// Arcology Threshold
+		'58': signpost(THRESHOLD, [[null, '58.1']], [[allFound, '50.3'], [{ met: { id: ARCOLOGY } }, '58.3'], [null, '58.2']]),
+		'58.1': [],
+		'58.2': [{ do: 'gain', id: ARCOLOGY, side: 'A' }],
+		'58.3': rest(2),
+		// Dace
+		'59': signpost(DACE, [[{ on: { id: REMOVE, side: 'A' } }, '59.1'], [{ event: PARTNERS[DACE][0] }, '59.2'], [null, '59.3']], [[{ helping: DACE }, '59.4'], [{ event: PARTNERS[DACE][0] }, '59.5'], [null, '59.6']], '59.7'),
+		// (our reading: Lost Brother is only given once)
+		'59.1': [{ do: 'if', when: { met: { id: BROTHER } }, then: [], else: [{ do: 'gain', id: BROTHER, side: 'A' }] }],
+		'59.2': [],
+		'59.3': [],
+		'59.4': keepOn(DACE, 2),
+		'59.5': offer(DACE, 'Take Dace to The Plummet', 2),
+		'59.6': offer(DACE, 'Take Dace to The Plummet', 0, [], [{ do: 'event', text: 'KIND WORDS WITH DACE' }]),
+		'59.7': DAY_ENDS,
+		// Elder Mora Orlin
+		'60': signpost(ORLIN, [[{ done: { id: LURED, side: 'B', subject: UMBRA } }, '60.1'], [null, '60.2']], [[{ met: { id: LURED, subject: UMBRA } }, '60.3'], [null, '60.4']], '60.5'),
+		'60.1': [],
+		'60.2': [],
+		'60.3': [],
+		'60.4': worry(ORLIN, 'Lure Umbra away', LURED, UMBRA, 2),
+		'60.5': DAY_ENDS,
+		// Tollin Lang
+		'61': signpost(TOLLIN, [[{ event: PARTNERS[TOLLIN][0] }, '61.1'], [null, '61.2']], [[{ at: '01387' }, '61.3'], [{ helping: TOLLIN }, '61.4'], [{ event: PARTNERS[TOLLIN][0] }, '61.5'], [null, '61.6']], '61.7'),
+		'61.1': [],
+		'61.2': [],
+		'61.3': thanks(TOLLIN),
+		'61.4': keepOn(TOLLIN, 2),
+		'61.5': offer(TOLLIN, 'Take Tollin to Stoneweaver Bridge', 2, [{ do: 'event', text: "APPRECIATED TOLLIN'S ART" }]),
+		'61.6': offer(TOLLIN, 'Take Tollin to Stoneweaver Bridge', 2),
+		'61.7': DAY_ENDS,
+		'62': [],
+		'63': [],
+		// Seilo Griss
+		'64': signpost(SEILO, [[{ event: PARTNERS[SEILO][0] }, '64.1'], [null, '64.2']], [[{ at: '01389' }, '64.3'], [{ helping: SEILO }, '64.4'], [{ event: PARTNERS[SEILO][0] }, '64.5'], [null, '64.6']], '64.7'),
+		'64.1': [],
+		'64.2': [],
+		'64.3': thanks(SEILO),
+		'64.4': keepOn(SEILO, 2),
+		'64.5': offer(SEILO, 'Take Seilo to The Philosopher’s Garden', 2),
+		'64.6': offer(SEILO, 'Take Seilo to The Philosopher’s Garden', 2),
+		'64.7': DAY_ENDS,
+		// Lyn Mira
+		'65': signpost(LYN, [[{ event: PARTNERS[LYN][0] }, '65.1'], [null, '65.2']], [[{ at: '01390' }, '65.3'], [{ helping: LYN }, '65.4'], [{ event: PARTNERS[LYN][0] }, '65.5'], [null, '65.6']], '65.7'),
+		'65.1': [],
+		'65.2': [],
+		'65.3': thanks(LYN),
+		'65.4': keepOn(LYN, 2),
+		'65.5': offer(LYN, 'Take Lyn to The High Basin', 2),
+		'65.6': offer(LYN, 'Take Lyn to The High Basin', 2),
+		'65.7': DAY_ENDS,
+		// Elder Tesoral Hale
+		'66': signpost(HALE, [[{ done: { id: SEARCH, side: 'B', subject: VIRA } }, '66.1'], [null, '66.2']], [[{ met: { id: SEARCH, subject: VIRA } }, '66.3'], [null, '66.4']], '66.5'),
+		'66.1': [],
+		'66.2': [],
+		'66.3': [],
+		'66.4': worry(HALE, 'Look for Vira', SEARCH, VIRA, 0, [{ do: 'above', entry: '94.8', days: 3 }]),
+		'66.5': DAY_ENDS,
+		// Dancer’s Round
+		'67': [{ do: 'danced' }],
+		'67.1': [{ do: 'event', text: 'CELEBRATED THE HARVEST FESTIVAL' }],
+		// Trained Stilt-Horse
+		'68': signpost(HORSE, [[{ event: 'ACCEPTED AS A RIDER' }, '68.1'], [null, '68.2']], [[null, '68.3']]),
+		'68.1': [{ do: 'progress', id: HORSE, n: 2 }],
+		'68.2': [],
+		'68.3': [{ do: 'mount', id: HORSE }, { do: 'event', text: 'ACCEPTED AS A RIDER' }],
+		// Elder Jular Abel
+		'69': signpost(ABEL, [[{ done: { id: LURED, side: 'B', subject: CLICKER } }, '69.1'], [null, '69.2']], [[{ met: { id: LURED, subject: CLICKER } }, '69.3'], [null, '69.4']], '69.5'),
+		'69.1': [],
+		'69.2': [],
+		'69.3': [],
+		'69.4': worry(ABEL, 'Lure Ol’ Bloody Clicker away', LURED, CLICKER, 2),
+		'69.5': DAY_ENDS,
 	},
 	LoA: {
 		'1': [{ do: 'weather', id: '01374' }, { do: 'gain', id: DESCENT, side: 'A' }],
@@ -530,11 +807,19 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 }
 /** Entries of the core guide that the Legacy guide has its own version of (it comes first in that campaign). */
 const LOA_OWN = ['1', '5', '14', '15', '16', '19', '19.1', '23', '23.1', '24', '24.1', '25']
+/** … the same from 42 on, with every part of theirs. */
+const LOA_PEOPLE = ['42', '43', '44', '45', '47', '52', '56', '57', '58', '59', '60', '61']
 
 /** What an entry does, or null when it's still followed by hand. */
 export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | null {
-	if (story === 'LoA' && pack === 'Core') return ENTRIES.LoA[entry] ?? (LOA_OWN.includes(entry) ? null : (ENTRIES.Core[entry] ?? null))
+	if (story === 'LoA' && pack === 'Core') return ENTRIES.LoA[entry] ?? (LOA_OWN.includes(entry) || LOA_PEOPLE.includes(entry.split('.')[0]) ? null : (ENTRIES.Core[entry] ?? null))
 	return ENTRIES[pack]?.[entry] ?? null
+}
+/** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
+const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69']
+export function partOf(entry: string, pack: string | undefined, story: string | undefined, test: (w: When) => boolean): string {
+	const find = (list: Do[]): string | undefined => list.reduce<string | undefined>((got, d) => got ?? (d.do === 'go' ? d.entry : d.do === 'if' ? find(test(d.when) ? d.then : (d.else ?? [])) : undefined), undefined)
+	return (SIGNPOSTS.includes(entry) && (pack ?? 'Core') === 'Core' && find(entryDoes(entry, 'Core', story) ?? [])) || entry
 }
 export const promptDoes = (p: Extract<Prompt, { kind: 'guide' }>, story?: string) => entryDoes(p.entry, p.pack, story)
 
@@ -594,6 +879,24 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return [`takes ${card(d.id).name} out of the Valley set for good`]
 			case 'helped':
 				return ['takes back Helping Hand']
+			case 'help':
+				return [`attaches Helping Hand to ${card(d.id).name}`]
+			case 'keep':
+				return [`discards the progress on ${card(d.id).name}`]
+			case 'progress':
+				return [`adds ${d.n} progress to ${card(d.id).name}`]
+			case 'beside':
+				return test({ inPlay: d.id }) ? [] : [`brings ${card(d.id).name} from the path deck, if they’re in it`]
+			case 'strip':
+				return [`discards the flora attached to ${card(d.id).name}`]
+			case 'trade':
+				return [`lets each Ranger ${d.search ? 'search their deck for a gear, then ' : ''}trade a gear from their hand for a starting gear`]
+			case 'ride':
+				return ['lets you travel at once, or stay here']
+			case 'mount':
+				return [`attaches ${card(d.id).name} to the role of a Ranger you choose`]
+			case 'danced':
+				return ['gives you what this partner is remembered for, or the Harvest Crown']
 			case 'exhaustBeings':
 				return ['exhausts each being']
 			case 'guests':
@@ -632,7 +935,7 @@ export const optionsOf = (d: Extract<Do, { do: 'choose' }>, test: (w: When) => b
 export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: string): boolean =>
 	list.every((d) => {
 		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
-		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night'].includes(d.do)
+		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'ride', 'mount'].includes(d.do)
 		const next = entryDoes(d.entry, 'Core', story)
 		return !!next && asksNothing(next, test, story)
 	})

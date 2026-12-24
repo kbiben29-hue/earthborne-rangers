@@ -51,7 +51,7 @@ test('a clear says how the card was cleared', () => {
 		let g = quiet()
 		const u = putPathInPlay(g, by('Kordo'), 0)
 		g = clear(g, u, how)
-		assert.equal(guide(g)?.entry, '44')
+		assert.equal(guide(g)?.entry, how === 'harm' ? '44.7' : '44.6', 'straight to the part that fits')
 		assert.match(guide(g)!.why, new RegExp(`cleared by ${how}`))
 	}
 })

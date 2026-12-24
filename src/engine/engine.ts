@@ -6,7 +6,7 @@ import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, lockOn, PASSAGES, setCards, S
 import type { Amount, Cond, Effect, Filter, MissionAct, Ref, Step, StepWhen } from './dsl'
 import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
-import { asksNothing, optionsOf, promptDoes, type Do, type Night, type When } from './guide'
+import { asksNothing, CROWN, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
@@ -4157,8 +4157,43 @@ function gainMission(g: Game, id: string, side: 'A' | 'B' = 'A', subject?: strin
 	log(g, `New mission: ${nameOf(g, uid)}.`)
 	missionGained(g, g.inst[uid])
 }
+const HANDS = ['01415', '01416']
+/** A Helping Hand nobody has: one lying in the surroundings, or a copy still in the box. */
+const freeHand = (g: Game): Inst | string | undefined => missionsUp(g).find((m) => HANDS.includes(m.id) && m.attachedTo == null) ?? HANDS.find((id) => !Object.values(g.inst).some((i) => i.id === id))
+/** The one being cleared, else the last of them to enter play. */
+const thisOne = (g: Game, id: string) => {
+	const all = Object.values(g.inst).filter((i) => i.id === id && i.kind === 'path' && !i.faceDown)
+	return all.find((i) => i.clearing) ?? all.sort((a, b) => b.uid - a.uid)[0]
+}
+/** Where an entry's ride can take you, each with the path you arrive by (and, for the Swift, the last place you fly over). */
+function rides(g: Game, on: 'lake' | 'river' | 'swift'): { to: string; path: string; over?: string }[] {
+	const here = g.inst[g.location].id
+	if (on === 'lake') return ['01378', '01381', '01380'].filter((to) => to !== here).map((to) => ({ to, path: 'lakeshore' }))
+	const known = (id: string) => (card(id).pack === 'Core' || !!g.packs?.includes(card(id).pack)) && !stratumOf(id)
+	if (on === 'river') {
+		const places = Object.values(CARDS).filter((c) => c.type === 'Location' && known(c.id))
+		const joined = new Set(places.flatMap((c) => (c.links ?? []).filter((l) => l.path === 'river' && known(l.to)).flatMap((l) => [c.id, l.to])))
+		return [...joined].filter((to) => to !== here).map((to) => ({ to, path: 'river' }))
+	}
+	const out: { to: string; path: string; over?: string }[] = []
+	const fly = (from: string, seen: string[]) => {
+		if (seen.length > 3) return
+		for (const l of card(from).links ?? []) {
+			if (seen.includes(l.to) || !known(l.to)) continue
+			if (!out.some((w) => w.to === l.to && w.path === l.path)) out.push({ to: l.to, path: l.path, over: from })
+			fly(l.to, [...seen, l.to])
+		}
+	}
+	fly(here, [here])
+	return out
+}
 /** A condition in a guide entry, as things stand. */
 export const guideTest = (g: Game) => (w: When): boolean => {
+	if ('not' in w) return !guideTest(g)(w.not)
+	if ('cleared' in w) return Object.values(g.inst).some((i) => i.id === w.cleared && !!i.clearing && (!w.by || i.clearing === w.by))
+	if ('helping' in w) return missionsUp(g).some((m) => HANDS.includes(m.id) && m.attachedTo != null && g.inst[m.attachedTo]?.id === w.helping)
+	if ('busy' in w) return !freeHand(g)
+	if ('basket' in w) return Object.values(g.inst).some((i) => i.id === '01417' && i.zone === 'player')
 	if ('event' in w) return written(g).some((e) => e.toUpperCase().replace(/’/g, "'").includes(w.event.replace(/’/g, "'")))
 	if ('day' in w) return w.day.includes(g.day)
 	if ('tomorrow' in w) return !!(g.tomorrow?.includes(w.tomorrow) || g.tracker?.next.includes(w.tomorrow) || g.tracker?.above?.some((a) => a.day === g.day + 1 && a.entry === w.tomorrow))
@@ -4174,7 +4209,8 @@ export const guideTest = (g: Game) => (w: When): boolean => {
 	}
 	if ('done' in w) {
 		const { id, side } = w.done
-		return (g.completed ?? []).some((c) => c.id === id && c.side === side) || written(g).some((e) => e.toLowerCase().startsWith(`completed: ${missionTitle(id, side)}`.toLowerCase()))
+		const { subject } = w.done
+		return (g.completed ?? []).some((c) => c.id === id && c.side === side && (!subject || c.subject === subject)) || written(g).some((e) => e.toLowerCase().startsWith(`completed: ${missionTitle(id, side, subject)}`.toLowerCase()))
 	}
 	const { id, subject } = w.met
 	const done = (['A', 'B'] as const).map((side) => `completed: ${missionTitle(id, side, subject)}`.toLowerCase())
@@ -4352,7 +4388,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			log(g, `${card(d.id).name} is out of the Valley set for the rest of the campaign.`)
 			break
 		case 'helped': {
-			const hands = missionsUp(g).filter((m) => ['01415', '01416'].includes(m.id))
+			const hands = missionsUp(g).filter((m) => HANDS.includes(m.id))
 			const on = hands.filter((m) => m.attachedTo != null && g.inst[m.attachedTo]?.id === d.id)
 			for (const m of on.length ? on : hands.length === 1 && hands[0].attachedTo == null ? hands : []) {
 				log(g, `${nameOf(g, m.uid)} returns to the collection.`)
@@ -4360,6 +4396,91 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 				for (const R of g.rangers) if (R.token === m.uid) R.token = null
 				delete g.inst[m.uid]
 			}
+			break
+		}
+		case 'help': {
+			const who = thisOne(g, d.id)
+			const free = freeHand(g)
+			if (!who || !free) break
+			const uid = typeof free === 'string' ? addInst(g, free, 'attached', null, 'mission') : free.uid
+			Object.assign(g.inst[uid], { since: g.day, boxes: 0, gained: true, attachedTo: who.uid, zone: 'attached' })
+			if (typeof free === 'string') g.missions.push(uid)
+			log(g, `New mission: ${nameOf(g, uid)}, attached to ${nameOf(g, who.uid)}.`)
+			break
+		}
+		case 'keep': {
+			const who = thisOne(g, d.id)
+			if (who) who.progress = 0
+			break
+		}
+		case 'progress': {
+			const it = thisOne(g, d.id)
+			if (it) addTokens(g, it.uid, 'progress', d.n)
+			break
+		}
+		case 'beside': {
+			const who = thisOne(g, d.who)
+			if (!who || test({ inPlay: d.id }) || !g.pathDeck.includes(d.id)) break
+			g.pathDeck.splice(g.pathDeck.indexOf(d.id), 1)
+			g.pathDeck = shuffle(g.pathDeck, g.rng)
+			putPathInPlay(g, d.id, who.owner ?? g.lead, 'finds', who.zone === 'reach' ? 'reach' : 'along', undefined, true)
+			break
+		}
+		case 'strip': {
+			const who = thisOne(g, d.id)
+			for (const a of who ? attachments(g, who.uid) : []) if (a.kind === 'path') removeInst(g, a.uid, 'discard')
+			break
+		}
+		case 'trade': {
+			// one job per Ranger, right after this entry
+			const order = g.rangers.map((_, k) => (g.lead + k) % nRangers(g))
+			const looks: number[] = []
+			for (const r of d.search ? order : []) {
+				if (!g.rangers[r].deck.some((id) => card(id).type === 'Gear')) continue
+				const k = askCard(g, job, `${key}:${r}`, r, `${rangerName(g, r)}: search your deck for a gear first?`, [d.who, g.inst[g.rangers[r].roleUid].id], false, ['Search your deck for a gear', 'No thanks'])
+				if (k === null) return 'wait'
+				if (k === 0) looks.push(r)
+			}
+			const steps = (list: number[], s: Step): Job[] => list.map((r) => ({ ...afterSetup(g, []), title: `${job.title}: ${rangerName(g, r)}`, ranger: r, eff: { text: '', pre: [], steps: [s], auto: true } }))
+			g.jobs.splice(g.jobs.indexOf(job) + 1, 0, ...steps(looks, { k: 'searchDeck', f: { words: ['gear'] } }), ...steps(order, { k: 'swapCard', type: 'Gear', from: 'hand', to: 'hand' }))
+			break
+		}
+		case 'ride': {
+			const all = rides(g, d.on)
+			const here = g.inst[g.location].id
+			const places = [...new Set(all.map((w) => w.to))].sort((a, b) => card(a).name.localeCompare(card(b).name))
+			const k = askCard(g, job, `${key}:to`, g.lead, 'Travel at once, even past ready obstacles? Where to?', [here, ...places], false, ['Stay here for now', ...places.map((id) => card(id).name)])
+			if (k === null) return 'wait'
+			if (!k) break
+			const to = places[k - 1]
+			const by = all.filter((w) => w.to === to)
+			const p = by.length > 1 ? askCard(g, job, `${key}:by`, g.lead, `Which way to ${card(to).name}? The last path you cross makes the path deck.`, by.map((w) => w.over!), false, by.map((w) => `Over ${card(w.over!).name}: ${TERRAINS[w.path] ?? w.path}`)) : 0
+			if (p === null) return 'wait'
+			const camp = askCard(g, job, `${key}:camp`, g.lead, `You reach ${card(to).name}.`, [to, to], false, [`Travel to ${card(to).name}`, `Travel to ${card(to).name} and make camp`])
+			if (camp === null) return 'wait'
+			// the rest of the test isn't resolved
+			g.jobs = []
+			g.queue = []
+			endOfTest(g)
+			g.acting = null
+			goTo(g, to, by[p].path, camp === 1)
+			break
+		}
+		case 'mount': {
+			const it = thisOne(g, d.id)
+			if (!it) break
+			const roles = g.rangers.map((R) => R.roleUid)
+			const p = roles.length === 1 ? roles : choose(g, job, key, roles, 1, `${job.title}: who rides ${nameOf(g, it.uid)}?`)
+			if (!p) return 'wait'
+			Object.assign(it, { attachedTo: p[0], zone: 'attached', owner: null, progress: 0 })
+			log(g, `${nameOf(g, it.uid)} is attached to ${rangerName(g, roles.indexOf(p[0]))}’s role.`)
+			break
+		}
+		case 'danced': {
+			const all = Object.values(g.inst).filter((i) => i.clearing && i.kind === 'path' && isHuman(i.id))
+			const who = all.find((i) => g.rangers.some((R) => R.token === i.uid)) ?? all[0]
+			const known = who && PARTNERS[who.id]
+			next(known && !test({ event: known[0] }) ? [{ do: 'event', text: known[0] }, { do: 'reward', id: known[1] }] : [{ do: 'reward', id: CROWN }])
 			break
 		}
 		case 'exhaustBeings':
@@ -7157,6 +7278,9 @@ export function apply(state: Game, it: Intent): Game {
 	const err = step(g, it)
 	if (err) throw new RuleError(err)
 	settle(g)
+	// an entry that only sends you to one of its parts: that part opens at once, whichever fits by now
+	const head = g.queue[0]
+	if (head?.kind === 'guide') head.entry = partOf(head.entry, head.pack, g.story, guideTest(g))
 	return g
 }
 export function tryApply(state: Game, it: Intent): { g: Game; err: string | null } {

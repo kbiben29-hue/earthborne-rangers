@@ -494,7 +494,7 @@ test('Arcology Archaeology and Helping Hand', () => {
 	let h = table()
 	const k = put(h, '01342', 'reach')
 	h = run(apply(h, { t: 'manual', op: { op: 'mission', id: '01415' } }))
-	assert.equal(m0(h).attachedTo, k)
+	assert.equal(Object.values(h.inst).find((i) => i.id === '01415')?.attachedTo, k)
 	assert.ok(has(h, k, 'Persistent'))
 })
 

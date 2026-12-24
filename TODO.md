@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 280 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 292 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -57,7 +57,10 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
   Entries 53.6 (Silaro), 84.7–84.9, 84.10, 84.11 (Tala) and 76.1, which these send you to, are still by hand until steps 8 and 9. The Legacy guide's own
   versions of 5, 14–16, 19, 23–25 are by hand too. Also for step 9: 1.40, 1.41, 1.48, 1.49 and 95 (cross off FLOODED).
   Our readings: 8.2 skips arrival setup, not the path deck; in 24.1 each pair counts once per Ranger; a finished Lure's predator is gone for good either way.
-- [ ] **8. Entries 39–69.** Done as in step 5.
+- [x] (2026-12-24) **8. Entries 39–69.** Done as in step 5.
+  An entry that only sends you to one of its parts (44, 53…) now opens that part straight away. Still for step 9: 94.8 (written by 66.4), 74, 76 and 82, and
+  1.40, 1.41 and 1.49, which the missions given here lead to. The Legacy guide's own versions of 42–45, 47, 52 and 56–61 are by hand too.
+  Our readings: Lost Brother is given once (59.1); "completed Lure" = its Confront done; the Swift may fly any route of up to 3 paths, locked or river ones too.
 - [ ] **9. Entries 74–94,** then search all 383 again for any that were missed (about 79 offer a choice). Done when a test lists every entry the
   game still leaves to Kris, and the list is empty or explained.
 - [ ] **10. Play the campaign to its end.** *Check first:* whether finishing the main story, and running out of days, has a proper ending

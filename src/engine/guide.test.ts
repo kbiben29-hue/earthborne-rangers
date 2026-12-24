@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { card, CARDS, CHALLENGE, PREBUILT } from '../data/data'
 import { dayOpens, finishDay, newCampaign, prebuiltRanger, readAtCamp, startChoices, startUnread, tutorialCampaign, type Campaign } from '../campaign/campaign'
-import { apply, guideTest, newDay, setAll, type DaySetup } from './engine'
-import { ENTRIES, entryDoes, guideSays, type Do } from './guide'
+import { apply, guideTest, newDay, putPathInPlay, setAll, type DaySetup } from './engine'
+import { CROWN, ENTRIES, entryDoes, guideSays, PARTNERS, partOf, type Do } from './guide'
 import type { Game } from './types'
 
 const OUTPOST = '01379'
@@ -482,14 +482,16 @@ test('1.32: the report at Lone Tree Station, also straight after 1.27', () => {
 	const r = reads(c, '1.50')
 	assert.deepEqual(r.read, ['1.50', '1.32'])
 	const n = next(c, r.g)
-	assert.deepEqual([names(n), n.camped, n.location], [['01423B'], true, '01378'])
+	// (Nal may be about at Lone Tree Station, with her own mission: entry 45.1)
+	const story = (x: Campaign) => names(x).filter((m) => !m.startsWith('01418'))
+	assert.deepEqual([story(n), n.camped, n.location], [['01423B'], true, '01378'])
 	const d = under({ location: '01378', missions: [on('01425', 'B')] })
-	assert.deepEqual(names(next(d, reads(d, '1.27').g)), ['01423B'])
+	assert.deepEqual(story(next(d, reads(d, '1.27').g)), ['01423B'])
 	// camping there: the day has ended, and the game still does both
 	const g = structuredClone(open(start(d)).g)
 	g.unread = [{ entry: '1.27', why: 'test', pack: 'Core' }]
 	const camp = next(d, g)
-	assert.deepEqual(names(camp), ['01423B'])
+	assert.deepEqual(story(camp), ['01423B'])
 	assert.ok(!camp.events.some((e) => /KASENDE LOST/.test(e)))
 })
 test('1.33: The Valley’s Secrets, once all thirteen are written, by the game or by hand', () => {
@@ -736,5 +738,276 @@ test('the table names real cards', () => {
 	const look = (d: Do): string[] => [...('id' in d ? [d.id] : []), ...(d.do === 'travel' ? [d.to] : []), ...(d.do === 'if' ? [...d.then, ...(d.else ?? [])].flatMap(look) : []), ...(d.do === 'afterDraw' || d.do === 'afterArrival' || d.do === 'afterwards' ? d.then.flatMap(look) : []), ...(d.do === 'choose' ? d.options.flatMap((o) => [o.card, ...o.then.flatMap(look)]) : [])]
 	for (const book of Object.values(ENTRIES)) for (const list of Object.values(book)) for (const id of list.flatMap(look)) assert.ok(CARDS[id], id)
 	assert.ok(PREBUILT.UndauntedSeeker)
-	assert.equal(entryDoes('39'), null)
+	assert.equal(entryDoes('74'), null)
+})
+// ---- Entries 39–69: the people and features of the location sets
+const PARTS: Record<number, number> = { 39: 6, 41: 5, 42: 2, 44: 7, 45: 8, 47: 6, 48: 7, 49: 6, 50: 4, 51: 6, 53: 7, 58: 3, 59: 7, 60: 5, 61: 7, 64: 7, 65: 7, 66: 5, 67: 1, 68: 3, 69: 5 }
+const PEOPLE = Array.from({ length: 31 }, (_, k) => k + 39).flatMap((n) => [String(n), ...Array.from({ length: PARTS[n] ?? 0 }, (_, k) => `${n}.${k + 1}`)])
+const HAND = '01415'
+const KORDO = '01342'
+const NAL = '01344'
+/** The mulcher has been talked over already, so Kordo and Nal read their usual parts. */
+const settled = { missions: [on('01418')] }
+/** This card is cleared that way, with a quiet table around it; answers `picks`. */
+function clears(c: Campaign, id: string, how: 'progress' | 'harm', picks: number[] = [], set: (g: Game, uid: number) => void = () => {}) {
+	const g = structuredClone(open(start(c), 1).g)
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	added(g, id)
+	const uid = g.next - 1
+	set(g, uid)
+	return { uid, ...play(apply(g, { t: 'manual', op: { op: 'tokens', uid, what: how, delta: 20 } }), picks) }
+}
+function play(g: Game, picks: number[] = []) {
+	const read: string[] = []
+	const cards: (string | null)[][] = []
+	for (let k = 0; k < 30 && g.queue.length && !g.ended; k++) {
+		const h = g.queue[0]
+		if (h.kind === 'guide') {
+			read.push(h.entry)
+			g = apply(g, { t: 'guideRead' })
+		} else if (h.kind === 'ask') {
+			cards.push(h.cards ?? [])
+			const o = picks.shift() ?? 0
+			g = apply(g, { t: 'answer', yes: o === 0, pick: o })
+		} else if (h.kind === 'choose') g = apply(g, { t: 'choose', uids: h.options.slice(-Math.max(1, h.min)) })
+		else if (h.kind === 'pickHand') g = apply(g, { t: 'pickHand', index: h.options[0] })
+		else assert.fail(`stopped at ${h.kind}`)
+	}
+	return { g, read, cards }
+}
+/** Helping Hand on the one about to clear. */
+const helped = (g: Game, uid: number) => {
+	const m = g.next++
+	g.inst[m] = { uid: m, id: HAND, side: 'A', exhausted: false, progress: 0, harm: 0, tokens: 0, zone: 'attached', owner: null, attachedTo: uid, kind: 'mission' }
+	g.missions.push(m)
+}
+const tired = (g: Game) => void (g.rangers[0].fatigue = g.rangers[0].deck.splice(0, 6))
+
+test('entries 39–69 and all their parts are in the table; the Legacy guide keeps its own', () => {
+	assert.equal(PEOPLE.length, 31 + 114)
+	const g = start(campaign())
+	for (const e of PEOPLE) {
+		assert.ok(entryDoes(e), e)
+		assert.ok(guideSays(entryDoes(e)!, guideTest(g), 5).every((s) => s && !/undefined/.test(s)), e)
+	}
+	for (const e of ['42.2', '44.1', '47.4', '58.2', '61.3']) assert.equal(entryDoes(e, 'Core', 'LoA'), null)
+	assert.ok(entryDoes('48.6', 'Core', 'LoA'))
+	assert.equal(partOf('44', 'Core', 'LoA', () => true), '44')
+	for (const [id, [, reward]] of Object.entries(PARTNERS)) assert.ok(CARDS[id] && CARDS[reward], id)
+	assert.ok(CARDS[CROWN])
+})
+test('39: the yeti, met alone or with Kordo along', () => {
+	const c = under(settled)
+	const a = clears(c, '01339', 'progress')
+	assert.deepEqual(a.read, ['39.5'])
+	const n = next(c, a.g)
+	assert.deepEqual([n.rewards, n.events], [['01219'], ['MET AN INTERLOPER (day 5)']])
+	const again = clears(under({ ...settled, events: n.events }), '01339', 'progress', [], (g) => tired(g))
+	assert.deepEqual([again.read, again.g.rangers[0].fatigue.length], [['39.4'], 4])
+	const k = clears(c, '01339', 'progress', [], (g) => {
+		added(g, KORDO)
+		helped(g, g.next - 1)
+	})
+	assert.deepEqual(k.read, ['39.5', '39.6'])
+	assert.equal(has(k.g, KORDO), undefined)
+	assert.deepEqual(missions(k.g), ['01418A'])
+	assert.deepEqual(next(c, k.g).rewards, ['01219', '01203'])
+	// Kordo spots the trail as it enters play
+	const seen = reads(c, '39.2', [], (g) => {
+		added(g, KORDO)
+		added(g, '01339')
+	})
+	assert.deepEqual(seen.read.slice(0, 2), ['39.2', '39.3'])
+	assert.equal(has(seen.g, '01339')?.progress ?? 5, 5)
+})
+test('41: Lunn trades gear for good, with a search first once he has been saved', () => {
+	const swap = (events: string[]) =>
+		clears(under({ ...settled, events }), LUNN, 'progress', [], (g) => {
+			const gear = g.rangers[0].deck.findIndex((id) => card(id).type === 'Gear')
+			g.rangers[0].hand = g.rangers[0].deck.splice(gear, 1)
+		})
+	const a = swap([])
+	assert.deepEqual(a.read, ['41.4'])
+	assert.equal(a.g.gone?.length, 2)
+	assert.equal(a.g.rangers[0].hand.length, 1)
+	assert.equal(has(a.g, LUNN), undefined)
+	const b = swap(['SAVED LUNN (day 3)'])
+	assert.deepEqual(b.read, ['41.3'])
+	assert.equal(b.g.rangers[0].hand.length, 2)
+	assert.ok(b.cards[0].every((x) => x && CARDS[x]))
+})
+test('44.1 and 45.1: Kordo and Nal argue once, whoever comes first', () => {
+	const c = under({ location: '01378' })
+	for (const [who, other, entry] of [[KORDO, NAL, '44.1'], [NAL, KORDO, '45.1']]) {
+		for (const pick of [0, 1]) {
+			const g = structuredClone(open(start(under(settled))).g)
+			for (const u of g.missions.splice(0)) delete g.inst[u]
+			for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+			g.pathDeck = [other, ...g.pathDeck.filter((x) => x !== KORDO && x !== NAL)]
+			putPathInPlay(g, who, 0, 'draws', 'reach')
+			// both numbers waiting: the second opens the part that fits by then
+			g.queue.push({ kind: 'guide', entry: who === KORDO ? '45' : '44', why: 'test', pack: 'Core' })
+			const r = play(g, [pick])
+			assert.equal(r.read[0], who === KORDO ? '44' : '45')
+			assert.deepEqual(r.read.slice(1), [entry, '45.4', who === KORDO ? '45.3' : '44.3'])
+			assert.deepEqual(missions(r.g), [pick ? '01418A' : '01418B'])
+			assert.deepEqual(next(c, r.g).rewards, ['01212'])
+			assert.deepEqual([has(r.g, other)?.zone, has(r.g, other)?.owner], ['reach', 0])
+		}
+	}
+})
+test('Helping Hand: offered, kept or given back, by every one of them', () => {
+	const table: [id: string, offer: string, keep: string, harm: string, soothe: number][] = [
+		[KORDO, '44.6', '44.4', '44.7', 2],
+		[NAL, '45.7', '45.5', '45.8', 2],
+		['01345', '47.3', '47.2', '47.6', 1],
+		['01347', '48.6', '48.4', '48.7', 1],
+		['01350', '53.5', '53.3', '53.7', 2],
+		['01361', '59.6', '59.4', '59.7', 0],
+		['01363', '61.6', '61.4', '61.7', 2],
+		['01355', '64.6', '64.4', '64.7', 2],
+		['01354', '65.6', '65.4', '65.7', 2],
+	]
+	for (const [id, offer, keep, harm, n] of table) {
+		const c = under(settled)
+		const yes = clears(c, id, 'progress', [0], tired)
+		assert.deepEqual(yes.read, [offer])
+		assert.ok(yes.cards[0].every((x) => x && CARDS[x]))
+		assert.equal(has(yes.g, id)?.progress, 0, id)
+		assert.equal(Object.values(yes.g.inst).find((i) => i.id === HAND)?.attachedTo, yes.uid)
+		assert.equal(yes.g.rangers[0].fatigue.length, 6)
+		const no = clears(c, id, 'progress', [1], tired)
+		assert.equal(has(no.g, id), undefined)
+		assert.deepEqual([missions(no.g), no.g.rangers[0].fatigue.length], [['01418A'], 6 - n])
+		assert.deepEqual(next(c, no.g).events, id === '01361' ? ['KIND WORDS WITH DACE (day 5)'] : [])
+		const on_ = clears(c, id, 'progress', [0], helped)
+		assert.deepEqual([on_.read, missions(on_.g), has(on_.g, id)?.progress], [[keep], ['01418A', '01415A'], 0])
+		const off = clears(c, id, 'progress', [1], (g, u) => (helped(g, u), tired(g)))
+		assert.deepEqual([missions(off.g), has(off.g, id)], [['01418A'], undefined])
+		const hurt = clears(c, id, 'harm')
+		assert.deepEqual(hurt.read, [harm])
+		assert.ok(hurt.g.ended)
+	}
+	// both copies given away: only “Another time” is left
+	const busy = clears(under(settled), KORDO, 'progress', [], (g) => {
+		for (const id of [HAND, '01416']) {
+			added(g, '01338')
+			helped(g, g.next - 1)
+			g.inst[g.next - 1].id = id
+		}
+	})
+	assert.deepEqual([busy.cards.length, has(busy.g, KORDO)], [0, undefined])
+})
+test('Tollin, Seilo and Lyn at the place they wanted to reach; Silaro’s samples; Hy’s stew', () => {
+	for (const [place, id, entry] of [['01387', '01363', '61.3'], ['01389', '01355', '64.3'], ['01390', '01354', '65.3']]) {
+		const c = under({ ...settled, location: place })
+		const r = clears(c, id, 'progress', [], helped)
+		assert.deepEqual([r.read, missions(r.g), has(r.g, id)], [[entry], ['01418A'], undefined])
+		const n = next(c, r.g)
+		assert.deepEqual([n.rewards, n.events], [[PARTNERS[id][1]], [`${PARTNERS[id][0]} (day 5)`]])
+	}
+	const white = under({ location: '01377' })
+	const s = reads(white, '3', [], helping('01350'))
+	assert.deepEqual(s.read, ['3', '53.6'])
+	assert.deepEqual([next(white, s.g).rewards, has(s.g, '01350')], [['01220'], undefined])
+	for (const [place, home] of [['01378', true], ['01380', false]] as const) {
+		const c = under({ ...settled, location: place })
+		const r = reads(c, '47.4', [], (g) => {
+			for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+			added(g, '01345')
+			const hy = g.next - 1
+			helped(g, hy)
+			for (let k = 0; k < 3; k++) {
+				added(g, WOODS)
+				Object.assign(g.inst[g.next - 1], { attachedTo: hy, zone: 'attached', faceDown: true })
+			}
+			tired(g)
+		})
+		assert.deepEqual(r.read, home ? ['47.4'] : ['47.4', '47.5'])
+		assert.equal(r.g.rangers[0].fatigue.length, 2)
+		assert.ok(!onTable(r.g, WOODS))
+		assert.equal(!!has(r.g, '01345'), home)
+		assert.deepEqual([missions(r.g).includes('01415A'), next(c, r.g).rewards], [home, home ? [] : ['01226']])
+	}
+})
+test('Vira’s boat and the Swift: away at once, as cards, or stay', () => {
+	const stay = clears(under(settled), '01348', 'progress', [0])
+	assert.deepEqual([stay.read, has(stay.g, '01348')], [['49.5'], undefined])
+	assert.deepEqual(stay.cards, [['01380', '01381', '01378']])
+	const lake = clears(under(settled), '01348', 'progress', [1])
+	assert.deepEqual([lake.g.inst[lake.g.location].id, lake.g.terrain, !!lake.g.ended], ['01381', 'lakeshore', false])
+	const camp = clears(under(settled), '01348', 'progress', [1, 1])
+	assert.ok(camp.g.ended)
+	const river = clears(under({ ...settled, events: ['SAVED VIRA (day 3)'] }), '01348', 'progress', [0])
+	assert.equal(river.read[0], '49.4')
+	for (const id of river.cards[0].slice(1)) assert.ok(card(id!).links!.some((l) => l.path === 'river') || Object.values(CARDS).some((c) => c.links?.some((l) => l.to === id && l.path === 'river')), id!)
+	assert.ok(river.cards[0].length > 2)
+	const swift = reads(under({ ...settled, location: '01378' }), '42.2', [1])
+	const to = swift.cards[0][1]!
+	const [one, two] = [(id: string) => card(id).links!.map((l) => l.to), (ids: string[]) => ids.flatMap((x) => card(x).links!.map((l) => l.to))]
+	const near = one('01378')
+	assert.deepEqual(new Set(swift.cards[0]), new Set(['01378', ...near, ...two(near), ...two(two(near))].filter((x) => card(x).pack === 'Core')))
+	assert.equal(swift.g.inst[swift.g.location].id, to)
+	assert.ok(card(to).links!.some((l) => l.path === swift.g.terrain))
+})
+test('50, 53 and 58: Arcology Archaeology, given, under way and done', () => {
+	const c = under(settled)
+	assert.deepEqual(missions(reads(c, '58.2').g), ['01418A', '01430A'])
+	const t = (missions_: M[], id: string) => partOf(id, 'Core', undefined, guideTest(start(under({ missions: missions_ }))))
+	assert.equal(t([], '53'), '53.2')
+	const full = [on('01430', 'A', { boxes: 3 })]
+	assert.equal(t(full, '53'), '50.3')
+	const d = under({ missions: full })
+	const n = next(d, reads(d, '50.3').g)
+	assert.deepEqual([n.rewards, names(n)], [['01218'], []])
+})
+test('The elders: their worry becomes a mission, unless you are on one like it', () => {
+	for (const [id, entry, mission, subject] of [['01349', '51.5', '01428', '01327'], ['01362', '60.4', '01428', '01326'], ['01364', '69.4', '01428', '01328'], ['01353', '66.4', '01429', '01348']]) {
+		const c = under(settled)
+		const above = mission === '01429' ? { 8: ['94.8'] } : {}
+		const yes = clears(c, id, 'progress', [0])
+		assert.deepEqual([yes.read, missions(yes.g), has(yes.g, id)], [[entry], ['01418A', `${mission}A:${subject}`], undefined])
+		assert.deepEqual(next(c, yes.g).dayEntries ?? {}, above)
+		const no = clears(c, id, 'progress', [1])
+		assert.deepEqual([missions(no.g), next(c, no.g).dayEntries ?? {}], [['01418A'], above])
+		const other = clears(under({ missions: [on('01418'), on(mission, 'A', { subject: LUNN })] }), id, 'progress')
+		assert.deepEqual([other.cards.length, missions(other.g).length], [0, 2])
+		const hurt = clears(c, id, 'harm')
+		assert.ok(hurt.g.ended)
+		// asked before: nothing new
+		assert.notEqual(clears(under({ missions: [on('01418'), on(mission, 'A', { subject })] }), id, 'progress').read[0], entry)
+	}
+})
+test('59.1: Dace tells you about Aell once', () => {
+	const c = under({ missions: [on('01423')] })
+	assert.deepEqual(missions(reads(c, '59', [], (g) => added(g, '01361')).g), ['01423A', '01424A'])
+	const d = under({ missions: [on('01423'), on('01424', 'B')] })
+	assert.deepEqual(missions(reads(d, '59.1').g), ['01423A', '01424B'])
+})
+test('67: a dancing partner’s own reward, or the Harvest Crown', () => {
+	const danced = (events: string[], id: string) => {
+		const c = under({ ...settled, events })
+		const r = clears(c, id, 'progress', [], (g, u) => {
+			added(g, '01331')
+			g.rangers[0].token = u
+		})
+		assert.deepEqual([r.read[0], has(r.g, id)], ['67', undefined])
+		return next(c, r.g)
+	}
+	const a = danced([], '01354')
+	// (every Ranger has danced, so the Round clears too: 67.1)
+	assert.deepEqual([a.rewards, a.events], [['01213'], ['CARVED A DOLEWOOD CANOE (day 5)', 'CELEBRATED THE HARVEST FESTIVAL (day 5)']])
+	assert.deepEqual(danced(a.events, '01354').rewards, [CROWN])
+	assert.deepEqual(danced([], '01349').rewards, [CROWN])
+	assert.deepEqual(next(under({}), reads(under({}), '67.1').g).events, ['CELEBRATED THE HARVEST FESTIVAL (day 5)'])
+})
+test('68: a stilt-horse carries one Ranger, and knows you the next time', () => {
+	const c = under(settled)
+	const r = clears(c, '01366', 'progress')
+	const horse = has(r.g, '01366')!
+	assert.deepEqual([r.read, horse.attachedTo, horse.progress], [['68.3'], r.g.rangers[0].roleUid, 0])
+	const n = next(c, r.g)
+	assert.deepEqual(n.events, ['ACCEPTED AS A RIDER (day 5)'])
+	const back = reads(under({ ...settled, events: n.events }), '68', [], (g) => added(g, '01366'))
+	assert.deepEqual([back.read, has(back.g, '01366')!.progress], [['68', '68.1'], 2])
 })
