@@ -133,6 +133,8 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Hard rules
 
+- **Safe areas**: nothing to tap or read under the iPhone notch, status bar or home bar. In CSS use `--sat --sar --sab --sal` (last block of
+  `styles.css`), never `env()` directly; pop-ups placed by script stay inside `safeBox()` (`src/ui/safe.ts`).
 - **Mac and Windows apps are paused** (Kris, Dec 2026): pushes only publish the site. Don't run the app build until Kris asks.
 - **Engine determinism**: no `Math.random`, `Date.now` or `new Date` in `src/engine/**`; use `g.rng`.
 - **The engine is DOM-free**: no imports from `src/ui`.

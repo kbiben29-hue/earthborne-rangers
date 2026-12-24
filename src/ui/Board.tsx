@@ -5,6 +5,7 @@ import { GuideWindow, guidePack } from './guide'
 import { LESSON, lessonAt } from './lesson'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
+import { safeBox } from './safe'
 import { ASPECTS, card, CARDS, CHALLENGE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
 import {
 	baseTests,
@@ -831,12 +832,11 @@ function Floating({ x, y, below, className, children }: { x: number; y: number; 
 		if (!el) return
 		const w = el.offsetWidth
 		const h = el.offsetHeight
-		const vw = window.innerWidth
-		const vh = window.innerHeight
+		const box = safeBox()
 		let top = y - h - 10
-		if (top < 8) top = below != null ? below + 10 : 8
-		if (top + h > vh - 8) top = Math.max(8, vh - h - 8)
-		const left = Math.min(Math.max(8, x - w / 2), vw - w - 8)
+		if (top < box.top) top = below != null ? below + 10 : box.top
+		if (top + h > box.bottom) top = Math.max(box.top, box.bottom - h)
+		const left = Math.min(Math.max(box.left, x - w / 2), box.right - w)
 		setPos({ left, top })
 	}, [x, y, below])
 	return (

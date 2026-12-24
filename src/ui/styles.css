@@ -4,6 +4,11 @@ LOOK   Earthborne's own: parchment card stock, deep forest green, sage reference
 TYPE   Josefin Sans for titles (like the card titles), Source Sans 3 for reading.
 */
 :root {
+	/* the iPhone notch, status bar and home bar (0 elsewhere): use these, never env() directly; ui/safe.ts reads them too */
+	--sat: env(safe-area-inset-top, 0px);
+	--sar: env(safe-area-inset-right, 0px);
+	--sab: env(safe-area-inset-bottom, 0px);
+	--sal: env(safe-area-inset-left, 0px);
 	--bg: #e9e0cc;
 	--paper: #f7f1e3;
 	--paper2: #efe6d2;
@@ -190,7 +195,7 @@ input {
 .toast {
 	position: fixed;
 	left: 50%;
-	bottom: calc(18px + env(safe-area-inset-bottom));
+	bottom: calc(18px + var(--sab));
 	transform: translateX(-50%);
 	background: var(--forest);
 	color: #f4efe2;
@@ -217,7 +222,7 @@ input {
 .screen {
 	max-width: 900px;
 	margin: 0 auto;
-	padding: calc(16px + env(safe-area-inset-top)) 16px 60px;
+	padding: calc(16px + var(--sat)) 16px 60px;
 }
 .hero {
 	text-align: center;
@@ -604,7 +609,7 @@ img.big.land {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: calc(6px + env(safe-area-inset-top)) 10px 6px;
+	padding: calc(6px + var(--sat)) 10px 6px;
 	background: var(--forest);
 	color: #f1ead8;
 }
@@ -754,7 +759,7 @@ img.big.land {
 	grid-area: hand;
 	background: var(--paper);
 	border-top: 1px solid var(--line);
-	padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
+	padding: 6px 10px calc(8px + var(--sab));
 }
 .hand-head {
 	display: flex;
@@ -940,7 +945,7 @@ img.big {
 	height: 100%;
 	overflow: auto;
 	background: var(--paper);
-	padding: calc(14px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+	padding: calc(14px + var(--sat)) 16px calc(20px + var(--sab));
 	box-shadow: var(--shadow);
 }
 .drawer-body.wide {
@@ -1018,7 +1023,7 @@ details summary {
 		border-top: 2px solid var(--forest);
 		background: var(--bg);
 		z-index: 40;
-		padding-bottom: calc(10px + env(safe-area-inset-bottom));
+		padding-bottom: calc(10px + var(--sab));
 		box-shadow: 0 -10px 30px -10px rgba(0, 0, 0, 0.4);
 	}
 	.side:has(.help) {
@@ -1393,7 +1398,7 @@ details summary {
 	grid-area: hand;
 	background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.45));
 	border-top: 0;
-	padding: 0 10px calc(6px + env(safe-area-inset-bottom));
+	padding: 0 10px calc(6px + var(--sab));
 	position: relative;
 }
 .dock {
@@ -2213,7 +2218,7 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 	flex-direction: column;
 	justify-content: center;
 	gap: 10px;
-	padding: 8px 0 8px max(8px, env(safe-area-inset-left));
+	padding: 8px 0 8px max(8px, var(--sal));
 	--rw: clamp(44px, 7.5vw, 104px);
 }
 .siderail .ref-card {
@@ -2230,7 +2235,7 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 @media (max-width: 760px) {
 	.siderail {
 		gap: 6px;
-		padding-left: max(4px, env(safe-area-inset-left));
+		padding-left: max(4px, var(--sal));
 		--rw: 40px;
 	}
 	.felt {
@@ -2307,7 +2312,7 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 	align-items: center;
 	justify-content: center;
 	background: rgba(8, 14, 11, 0.45);
-	padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+	padding: max(16px, var(--sat)) 16px max(16px, var(--sab));
 	cursor: zoom-out;
 	animation: peekfade 0.14s ease-out;
 	-webkit-touch-callout: none;
@@ -2492,11 +2497,11 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 }
 .deck-sheet .deck-add {
 	position: sticky;
-	bottom: calc(-20px - env(safe-area-inset-bottom));
+	bottom: calc(-20px - var(--sab));
 	background: var(--paper);
 	border-top: 1px solid var(--line);
-	padding: 6px 0 calc(12px + env(safe-area-inset-bottom));
-	margin-bottom: calc(-20px - env(safe-area-inset-bottom));
+	padding: 6px 0 calc(12px + var(--sab));
+	margin-bottom: calc(-20px - var(--sab));
 }
 .deck-sheet .close {
 	float: right;
@@ -2505,4 +2510,79 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 	z-index: 2;
 	min-width: 44px;
 	min-height: 44px;
+}
+
+/* ------------------------------------------------ safe areas (last, so it wins)
+   Backgrounds may run under the notch and home bar; buttons, text and cards may not. */
+/* pages and drawers scroll: this strip keeps them out from behind the clock */
+body::before {
+	content: '';
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: var(--sat);
+	background: var(--forest);
+	z-index: 130;
+	pointer-events: none;
+}
+.screen {
+	max-width: calc(868px + max(16px, var(--sal)) + max(16px, var(--sar)));
+	padding-left: max(16px, var(--sal));
+	padding-right: max(16px, var(--sar));
+	padding-bottom: calc(60px + var(--sab));
+}
+.screen .sticky {
+	padding-bottom: calc(10px + var(--sab));
+}
+.toast,
+.aimbar {
+	width: max-content;
+	max-width: calc(100vw - 2 * max(12px, var(--sal), var(--sar)));
+}
+.board.tabletop .topbar,
+.board.tabletop .handbar {
+	padding-left: max(10px, var(--sal));
+	padding-right: max(10px, var(--sar));
+}
+.felt {
+	padding-right: max(12px, var(--sar));
+}
+.board.tabletop .tray {
+	right: max(12px, var(--sar));
+	max-height: calc(100dvh - var(--handbar, 200px) - 64px - var(--sat));
+}
+.tray .coach-panel.min {
+	top: calc(52px + var(--sat));
+	right: max(10px, var(--sar));
+}
+.drawer-body {
+	width: min(444px + max(16px, var(--sar)), 100vw);
+	padding-right: max(16px, var(--sar));
+}
+.drawer-body.wide {
+	width: min(1000px, 100vw);
+	padding-left: max(16px, var(--sal));
+}
+.drawer.intro,
+.drawer.guide-window,
+.drawer.ref-zoom,
+.peek {
+	padding: max(12px, var(--sat)) max(12px, var(--sar)) max(12px, var(--sab)) max(12px, var(--sal));
+}
+.intro-card,
+.guide-sheet,
+.drawer.ref-zoom img,
+.peek img {
+	max-width: 100%;
+	max-height: calc(100dvh - max(12px, var(--sat)) - max(12px, var(--sab)));
+}
+@media (max-width: 760px) {
+	.felt {
+		padding-right: max(6px, var(--sar));
+	}
+	.board.tabletop .tray {
+		left: max(8px, var(--sal));
+		right: max(8px, var(--sar));
+	}
 }

@@ -23,7 +23,7 @@ steps; the guide counts came from a word search, so take them as close, not exac
 
 ## Part 1: iPhone and iPad
 
-- [ ] **1. Nothing under the notch when the phone is sideways.** `src/ui/styles.css` never uses `safe-area-inset-right`, and only the reference
+- [x] (2026-12-23) **1. Nothing under the notch when the phone is sideways.** `src/ui/styles.css` never uses `safe-area-inset-right`, and only the reference
   cards use the left one. The ☰ and ☷ buttons, prompts, start of the campaign page and its Start button all sit in the notch or home bar area.
   Fix the table, prompts, guide window, menus and every other screen. Done when no button, prompt or table card is in a safe area either way
   up, on iPhone or iPad (1180×820). The fanned hand may run to the bottom edge, but its cards must still be easy to grab.

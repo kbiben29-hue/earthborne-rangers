@@ -1,6 +1,7 @@
 // A guided walkthrough on any screen: dims everything except one thing (a CSS selector), puts a
 // gold ring around it and an explanation card beside it (never on top of it), and scrolls it into view.
 import { useEffect, useRef, useState } from 'react'
+import { safeArea, safeBox } from './safe'
 
 export interface SpotStep {
 	title: string
@@ -24,7 +25,7 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 			if (!el) return
 			const r = el.getBoundingClientRect()
 			const hb = document.querySelector('.handbar')?.getBoundingClientRect().top ?? window.innerHeight
-			if (r.top < 50 || r.bottom > hb - 8) el.scrollIntoView({ block: el.closest('.tray') ? 'nearest' : 'center', behavior: 'smooth' })
+			if (r.top < 50 + safeArea().top || r.bottom > hb - 8) el.scrollIntoView({ block: el.closest('.tray') ? 'nearest' : 'center', behavior: 'smooth' })
 		}, 120)
 		return () => window.clearTimeout(t)
 	}, [index, step.target])
@@ -42,23 +43,23 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 		return () => cancelAnimationFrame(raf)
 	}, [step.target])
 	const vh = window.innerHeight
-	const vw = window.innerWidth
+	const box = safeBox()
 	const pad = 6
 	let style: React.CSSProperties = { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
 	if (rect) {
 		// below, above, left or right of the target: the first place where the card fits
-		const w = Math.min(380, vw - 16)
+		const w = Math.min(380, box.right - box.left)
 		const h = cardH
-		const cx = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), vw - w - 8)
-		const cy = Math.min(Math.max(8, rect.top + rect.height / 2 - h / 2), vh - h - 8)
+		const cx = Math.min(Math.max(box.left, rect.left + rect.width / 2 - w / 2), box.right - w)
+		const cy = Math.min(Math.max(box.top, rect.top + rect.height / 2 - h / 2), box.bottom - h)
 		const spots = [
 			{ left: cx, top: rect.bottom + 14 },
 			{ left: cx, top: rect.top - 14 - h },
 			{ left: rect.left - 14 - w, top: cy },
 			{ left: rect.right + 14, top: cy },
 		]
-		const fits = (p: { left: number; top: number }) => p.left >= 8 && p.top >= 8 && p.left + w <= vw - 8 && p.top + h <= vh - 8
-		const best = spots.find(fits) ?? { left: cx, top: rect.top + rect.height / 2 < vh / 2 ? vh - h - 8 : 8 }
+		const fits = (p: { left: number; top: number }) => p.left >= box.left && p.top >= box.top && p.left + w <= box.right && p.top + h <= box.bottom
+		const best = spots.find(fits) ?? { left: cx, top: rect.top + rect.height / 2 < vh / 2 ? box.bottom - h : box.top }
 		style = { left: best.left, top: best.top, width: w }
 	}
 	return (
