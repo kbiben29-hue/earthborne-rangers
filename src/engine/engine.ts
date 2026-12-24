@@ -6,6 +6,7 @@ import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, lockOn, PASSAGES, setCards, S
 import type { Amount, Cond, Effect, Filter, MissionAct, Ref, Step, StepWhen } from './dsl'
 import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
+import { asksNothing, optionsOf, promptDoes, type Do, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, SPIRE_GROUPS, SUBJECTS } from './missions'
@@ -14,7 +15,7 @@ import { AT_ITS_MOMENT, attachesTo } from './rangercards'
 import { MOMENT_TEXT, scriptFor } from './scripts'
 import { COMMON_TESTS, parse, parseMoment, SPIRIT_TESTS, type Ability, type Parsed, type Sym, type TestDef } from './text'
 import { readTiming, type Ev, type On } from './triggers'
-import type { Game, Inst, Intent, Job, Mark, ManualOp, Ranger } from './types'
+import type { Game, Inst, Intent, Job, Mark, ManualOp, Prompt, Ranger } from './types'
 
 // ---------------------------------------------------------------- card helpers
 
@@ -422,7 +423,19 @@ export function drawRanger(g: Game, r: number, n = 1): boolean {
 }
 function endDay(g: Game, reason: string, camp = false) {
 	if (g.ended) return
-	const entries = [...g.queue.filter((q) => q.kind === 'guide').map(({ entry, why, pack }) => ({ entry, why, pack })), ...(g.unread ?? [])]
+	const behind = g.jobs.flatMap((j) => j.eff.steps.flatMap((s) => (s.k === 'queueBack' && j.eff.steps.indexOf(s) >= j.i ? s.queue : [])))
+	let entries = [...[...g.queue, ...behind].filter((q) => q.kind === 'guide').map(({ entry, why, pack }) => ({ entry, why, pack })), ...(g.unread ?? [])]
+	// what an entry does without asking anything still happens
+	entries = entries.map((e) => {
+		const does = promptDoes({ kind: 'guide', ...e }, g.story)
+		if (!does || !asksNothing(does, guideTest(g))) return e
+		const job: Job = { title: `Guide entry ${e.entry}`, eff: { text: '', pre: [], steps: does.map((d) => ({ k: 'guideDo' as const, d })), auto: true }, src: null, ranger: g.lead, effort: 0, target: null, that: null, stage: 'steps', i: 0, picks: {} }
+		for (; job.i < job.eff.steps.length; job.i++) {
+			const s = job.eff.steps[job.i]
+			if (s.k === 'guideDo') guideStep(g, s.d, job, '')
+		}
+		return { ...e, why: `${e.why} (the game has done what it says)` }
+	})
 	delete g.unread
 	// Cardiac Therapy, Clear!: "End of the Day: [guide] 1.125a"
 	const lost = mission(g, THERAPY) ?? mission(g, SHOCK)
@@ -2506,6 +2519,11 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		case 'mission':
 			return missionStep(g, s.act, job, key)
+		case 'guideDo':
+			return guideStep(g, s.d, job, key)
+		case 'queueBack':
+			g.queue.push(...s.queue)
+			return 'pause'
 		case 'manual':
 			if (!s.text.trim()) return 'ok'
 			g.queue.unshift({ kind: 'manual', title: job.title, text: s.text, ranger: r })
@@ -4118,17 +4136,105 @@ function legacyStep(g: Game, act: MissionAct, job: Job, key: string, pickOne: (o
 /** Something the guide has you write on the campaign tracker (done by finishDay). */
 function onTracker(g: Game, event: string, next: string[] = [], cross: string[] = []) {
 	const t = g.tracker ?? { events: [], next: [], cross: [] }
-	g.tracker = { events: [...t.events, event], next: [...t.next, ...next], cross: [...t.cross, ...cross] }
+	g.tracker = { ...t, events: [...t.events, event], next: [...t.next, ...next], cross: [...t.cross, ...cross] }
 	log(g, `Campaign tracker: ${event}.`)
 }
 const written = (g: Game) => [...(g.events ?? []), ...(g.tracker?.events ?? []), ...(g.completed ?? []).map((c) => `Completed: ${missionTitle(c.id, c.side)}`)]
 /** A mission the game adds by itself, as the entry just read says. */
-function gainMission(g: Game, id: string, side: 'A' | 'B' = 'A') {
+function gainMission(g: Game, id: string, side: 'A' | 'B' = 'A', subject?: string) {
 	const uid = addInst(g, id, 'surroundings', null, 'mission', side)
-	Object.assign(g.inst[uid], { since: g.day, boxes: 0, gained: true })
+	Object.assign(g.inst[uid], { since: g.day, boxes: 0, gained: true, ...(subject ? { subject } : {}) })
 	g.missions.push(uid)
 	log(g, `New mission: ${nameOf(g, uid)}.`)
 	missionGained(g, g.inst[uid])
+}
+/** A condition in a guide entry, as things stand. */
+export const guideTest = (g: Game) => (w: When): boolean => {
+	if ('event' in w) return written(g).some((e) => e.toUpperCase().includes(w.event))
+	if ('inPlay' in w) return inPlay(g).some((i) => i.id === w.inPlay)
+	if ('on' in w) return missionsUp(g).some((m) => m.id === w.on.id)
+	const { id, subject } = w.met
+	const done = (['A', 'B'] as const).map((side) => `completed: ${missionTitle(id, side, subject)}`.toLowerCase())
+	return missionsUp(g).some((m) => m.id === id && (m.subject ?? '') === (subject ?? '')) || (g.completed ?? []).some((c) => c.id === id && (c.subject ?? '') === (subject ?? '')) || written(g).some((e) => done.some((t) => e.toLowerCase().startsWith(t)))
+}
+/** "Done reading": the entry's effects run before anything that was waiting behind it (guide.ts). */
+function readGuide(g: Game, head: Extract<Prompt, { kind: 'guide' }>) {
+	g.queue.shift()
+	const does = promptDoes(head, g.story)
+	if (!does) return
+	const rest = g.queue.splice(0)
+	const steps: Step[] = [...does.map((d) => ({ k: 'guideDo' as const, d })), ...(rest.length ? [{ k: 'queueBack' as const, queue: rest }] : [])]
+	addJob(g, { title: `Guide entry ${head.entry}`, eff: { text: '', pre: [], steps, auto: true }, src: null, ranger: g.lead }, 'front')
+}
+function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
+	const test = guideTest(g)
+	/** These come next, before the rest of the entry. */
+	const next = (list: Do[]) => void job.eff.steps.splice(job.i + 1, 0, ...list.map((x) => ({ k: 'guideDo' as const, d: x })))
+	const step = (s: Step) => void job.eff.steps.splice(job.i + 1, 0, s)
+	const t = () => (g.tracker ??= { events: [], next: [], cross: [] })
+	switch (d.do) {
+		case 'gain':
+			if (!missionsUp(g).some((m) => m.id === d.id && m.side === d.side && (m.subject ?? '') === (d.subject ?? ''))) gainMission(g, d.id, d.side, d.subject)
+			break
+		case 'event':
+			if (!test({ event: d.text })) onTracker(g, d.text)
+			break
+		case 'reward':
+			if (g.rewards.includes(d.id)) break
+			g.rewards = [...g.rewards, d.id]
+			t().rewards = [...(t().rewards ?? []), d.id]
+			log(g, `Reward unlocked: ${card(d.id).name}.`)
+			break
+		case 'above':
+			t().above = [...(t().above ?? []), { day: g.day + d.days, entry: d.entry }]
+			log(g, `Campaign tracker: entry ${d.entry} in ${d.days} days.`)
+			break
+		case 'find':
+			if (test({ inPlay: d.id }) || !(spare(g, d.id) > 0 || g.pathDeck.includes(d.id) || g.pathDiscard.includes(d.id))) break
+			takeCopy(g, d.id)
+			putPathInPlay(g, d.id, g.lead, 'finds')
+			break
+		case 'leaveOut':
+			g.pathDeck = g.pathDeck.filter((id) => id !== d.id)
+			break
+		case 'discard':
+			for (const i of inPlay(g).filter((x) => x.id === d.id)) {
+				log(g, `${nameOf(g, i.uid)} is discarded.`)
+				removeInst(g, i.uid, 'discard')
+			}
+			break
+		case 'soothe':
+			g.rangers.forEach((_, r) => soothe(g, r, d.n))
+			break
+		case 'scout':
+			step({ k: 'scoutPath', amt: { n: d.n } })
+			break
+		case 'weather':
+			for (const u of g.weather) delete g.inst[u]
+			g.weather = [addInst(g, d.id, 'surroundings', null, 'weather')]
+			if (g.skies) g.skies.valley = { id: d.id, side: 'A' }
+			log(g, `Weather: ${card(d.id).name}.`)
+			break
+		case 'if':
+			next(test(d.when) ? d.then : (d.else ?? []))
+			break
+		case 'choose': {
+			const open = optionsOf(d, test)
+			if (open.length > 1 && !job.picks[key]) {
+				job.option = undefined
+				g.queue.unshift({ kind: 'ask', title: job.title, text: 'What do you do?', ranger: job.ranger, yes: open[0].label, options: open.map((o) => o.label), cards: open.map((o) => o.card) })
+				job.picks[key] = [-1]
+				return 'wait'
+			}
+			const o = open[open.length > 1 ? (job.option ?? (job.asked === false ? 1 : 0)) : 0]
+			job.option = undefined
+			job.asked = undefined
+			if (!o) break
+			log(g, `${job.title}: ${o.label}.`)
+			next(o.then)
+		}
+	}
+	return 'ok'
 }
 function completeMission(g: Game, m: Inst) {
 	log(g, `Mission complete: ${nameOf(g, m.uid)}.`)
@@ -6522,7 +6628,7 @@ export function newDay(s: DaySetup): Game {
 	// Entry 1.129: the Heart is still, and the Cage comes down
 	const flee = !!s.entries?.includes('1.129') && !s.missions.some((m) => m.id === '03372')
 	// Rulebook, Setup step 6: read the entries listed above the current day
-	for (const e of s.entries ?? []) g.queue.push({ kind: 'guide', entry: e, why: `Listed above day ${s.day} on the campaign tracker${flee && e === '1.129' ? ' (the game adds the mission and leaves the Heart out)' : ''}` })
+	for (const e of s.entries ?? []) g.queue.push({ kind: 'guide', entry: e, why: e === '1' && s.day === 1 ? 'The start of the campaign' : `Listed above day ${s.day} on the campaign tracker${flee && e === '1.129' ? ' (the game adds the mission and leaves the Heart out)' : ''}` })
 	if (flee) gainMission(g, '03372')
 	buildPathDeck(g, s.location, s.terrain)
 	g.rangers.forEach((_, r) => g.queue.push({ kind: 'mulligan', ranger: r }))
@@ -6813,7 +6919,7 @@ function step(g: Game, it: Intent): string | null {
 			return null
 		case 'guideRead':
 			if (head?.kind !== 'guide') return 'No entry to read.'
-			g.queue.shift()
+			readGuide(g, head)
 			return null
 		case 'scouted': {
 			if (head?.kind !== 'scout') return 'Nothing to scout.'

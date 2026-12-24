@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-23):** 227 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-23):** 236 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -41,10 +41,11 @@ steps; the guide counts came from a word search, so take them as close, not exac
 Today the game opens the right entry, but Kris must add its missions, notable events and cards by hand. Of the 383 core entries, about 91 give a
 mission or reward, write something down, or find a card. The Heart chapter already works the new way: copy `gainMission()`, `onTracker()` and `heartStep()`.
 
-- [ ] **4. Groundwork, and the start of the campaign.** Add a table of what each entry does (new `src/engine/guide.ts`), carried out after
+- [x] (2026-12-23) **4. Groundwork, and the start of the campaign.** Add a table of what each entry does (new `src/engine/guide.ts`), carried out after
   "Done reading": missions, rewards, events, entries above days, cards searched for, and the entry's own choices and conditions. Change the `Guide` prompt so it
   says what the game will do. Fill in entries 1 and 4, including on the campaign page (`Screens.tsx`). Done when a new campaign reaches day 1 with its
   first mission without using a menu, with tests.
+  Also done: 4.1, and entry 1 of Legacy of the Ancestors. The later steps only add lines to `ENTRIES`. Entry 94.7 (written by entry 4) is step 9.
 - [ ] **5. Mission entries 1.04–1.17.** Done when each one is in the table with a test, and none asks Kris to add anything.
 - [ ] **6. Mission entries 1.18–1.33,** including The Valley's Secrets (1.33), whose tracker notes are all by hand now. Done as in step 5.
 - [ ] **7. Mission entries 1.42–1.47, and entries 3–28.** Done as in step 5.

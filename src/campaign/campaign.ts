@@ -1,5 +1,6 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
 import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
+import { entryDoes, optionsOf, type Do, type When } from '../engine/guide'
 import { SAME_LINE } from '../engine/loamissions'
 import { missionTitle, TODAY_ONLY } from '../engine/missions'
 import type { Game } from '../engine/types'
@@ -183,6 +184,47 @@ export function newCampaign(name: string, rangers: CampaignRanger[], expansions:
 	}
 }
 
+/** Entry 1 still has to be read: a new campaign without its first mission. (Older saves that added it by hand are past it.) */
+export function startUnread(c: Campaign): boolean {
+	if (c.tutorial || c.game || c.day !== 1 || c.history.length) return false
+	const first = entryDoes('1', 'Core', c.story)?.find((d) => d.do === 'gain')
+	return first?.do === 'gain' && !c.missions.some((m) => m.id === first.id) && !c.events.some((e) => e.startsWith(`Completed: ${missionTitle(first.id, first.side)}`))
+}
+/** Entries the day opens with. */
+export const dayOpens = (c: Campaign): string[] => (c.tutorial ? [] : c.day === 1 && !c.history.length ? (startUnread(c) ? ['1'] : []) : entriesForDay(c, c.day))
+/** The cards to tap for entry 1 on the campaign page: its choice, or the mission it gives. */
+export function startChoices(c: Campaign): { label: string; card: string }[] {
+	const does = entryDoes('1', 'Core', c.story) ?? []
+	const pick = does.find((d) => d.do === 'choose')
+	if (pick?.do === 'choose') return pick.options.map((o) => ({ label: o.label, card: o.card }))
+	return does.flatMap((d) => (d.do === 'gain' ? [{ label: `Take the mission ${missionTitle(d.id, d.side, d.subject)}`, card: d.id }] : []))
+}
+/** Carries out an entry read between days (guide.ts); what needs the table is left out. `option`: the entry's choice. */
+export function readAtCamp(c: Campaign, entry: string, option = 0): Campaign {
+	const n = structuredClone(c)
+	const test = (w: When): boolean => {
+		if ('event' in w) return n.events.some((e) => e.toUpperCase().includes(w.event))
+		if ('on' in w) return n.missions.some((m) => m.id === w.on.id)
+		if ('inPlay' in w) return false
+		const { id, subject } = w.met
+		return n.missions.some((m) => m.id === id && m.subject === subject) || (['A', 'B'] as const).some((s) => n.events.some((e) => e.startsWith(`Completed: ${missionTitle(id, s, subject)}`)))
+	}
+	const run = (list: Do[]) => {
+		for (const d of list)
+			if (d.do === 'gain') {
+				if (!n.missions.some((m) => m.id === d.id && m.subject === d.subject)) n.missions.push({ id: d.id, side: d.side, ...(d.subject ? { subject: d.subject } : {}), day: n.day, note: '', boxes: 0 })
+			} else if (d.do === 'event') {
+				if (!test({ event: d.text })) n.events.push(`${d.text} (day ${n.day})`)
+			} else if (d.do === 'reward') n.rewards = [...new Set([...n.rewards, d.id])]
+			else if (d.do === 'weather') Object.assign(n, { weather: d.id, weatherSide: 'A' })
+			else if (d.do === 'above') n.dayEntries = { ...n.dayEntries, [n.day + d.days]: [...new Set([...(n.dayEntries?.[n.day + d.days] ?? []), d.entry])] }
+			else if (d.do === 'if') run(test(d.when) ? d.then : (d.else ?? []))
+			else if (d.do === 'choose') run(optionsOf(d, test)[option]?.then ?? [])
+	}
+	run(entryDoes(entry, 'Core', n.story) ?? [])
+	return n
+}
+
 export function tutorialCampaign(name: string): Campaign {
 	const c = newCampaign('Tutorial', [prebuiltRanger('UndauntedSeeker', name || 'Ranger')])
 	c.tutorial = true
@@ -244,6 +286,9 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	if (T) {
 		n.events.push(...T.events.map((e) => `${e} (day ${n.day - 1})`))
 		if (T.cross.length) for (const d of Object.keys(n.dayEntries ?? {})) n.dayEntries![Number(d)] = n.dayEntries![Number(d)].filter((e) => !T.cross.some((x) => e.startsWith(x)))
+		if (T.rewards?.length) n.rewards = [...new Set([...n.rewards, ...T.rewards])]
+		// (an entry already waiting above a day still to come isn't written twice)
+		for (const { day, entry } of T.above ?? []) if (!Object.entries(n.dayEntries ?? {}).some(([d, l]) => Number(d) >= n.day && l.includes(entry))) n.dayEntries = { ...n.dayEntries, [day]: [...(n.dayEntries?.[day] ?? []), entry] }
 		if (T.next.length) n.dayEntries = { ...n.dayEntries, [n.day]: [...new Set([...(n.dayEntries?.[n.day] ?? []), ...T.next])] }
 	}
 	// Mission cards flipped during play keep their side (a new mission from today), and their bubbles.

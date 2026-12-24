@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
+import { dayOpens, deleteCampaign, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
 import { TODAY_ONLY } from './engine/missions'
 import type { Game, Intent } from './engine/types'
@@ -93,7 +93,7 @@ export default function App() {
 			under: hasArcology(c) ? (c.under ?? underForDay(c.day)) : undefined,
 			story: c.story,
 			events: c.events,
-			entries: c.tutorial || (c.day === 1 && c.history.length === 0) ? [] : entriesForDay(c, c.day),
+			entries: dayOpens(c),
 		})
 		if (c.tutorial) {
 			tutorialSetup(g)

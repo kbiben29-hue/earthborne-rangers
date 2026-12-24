@@ -21,7 +21,10 @@ import {
 	PREBUILT_NAMES,
 	prebuiltRanger,
 	rangerSet,
+	readAtCamp,
 	rewardCards,
+	startChoices,
+	startUnread,
 	roles,
 	SPECIALTIES,
 	weatherOptions,
@@ -34,6 +37,7 @@ import {
 	type CampaignRanger,
 } from '../campaign/campaign'
 import { missionChoices, missionPick, missionTitle, TODAY_ONLY } from '../engine/missions'
+import { Choice } from './Choices'
 import { cardImg, HandCard, RulesText } from './Card'
 import { MapView } from './Board'
 import { DeckBrowser } from './Decks'
@@ -463,6 +467,7 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 	const [missionsOpen, setMissionsOpen] = useState(false)
 	const firstDay = c.day === 1 && c.history.length === 0 && !inProgress
 	const guiding = !!c.guided && firstDay
+	const fresh = startUnread(c)
 	const steps: (SpotStep & { done?: boolean })[] = [
 		{ title: 'Your campaign page', body: 'This page is your campaign tracker. Between play sessions you come back here to set up the next day. The guide will walk you through day 1.', target: null, next: true },
 		{ title: '30 days', body: 'The story lasts 30 days. Each time you play, you play one day, and it is marked off here. Some days have events (on the printed tracker in your box) — the guide will tell you when that matters.', target: '[data-guide="days"]', next: true },
@@ -474,11 +479,10 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 			done: opened && !guide,
 		},
 		{
-			title: 'Add your mission',
-			body: `Entry 1 gives you a mission card. Missions are your goals; they sit next to the location while you play. Pick that mission from the “Add a mission…” list below and tap Add (${c.story === 'LoA' ? 'here it is The Descent' : 'in the core campaign it is Biscuit Delivery'}).`,
-			target: '[data-guide="missions"]',
-			todo: 'Add the mission from entry 1 (or tap Next if it gave none)',
-			next: true,
+			title: 'Your first mission',
+			body: c.story === 'LoA' ? 'Tap the card to take the mission from entry 1. Missions are your goals; they sit next to the location while you play.' : 'Entry 1 ends with a choice: tap the card for what you do. The game writes it down and adds your first mission, Biscuit Delivery. Missions are your goals; they sit next to the location while you play.',
+			target: '[data-guide="entry1"]',
+			todo: 'Tap a card',
 			done: c.missions.length > 0,
 		},
 		{ title: 'Where you are', body: 'Your Rangers start the campaign at Lone Tree Station, the Rangers’ home. After each day the game remembers where you ended up and fills this in.', target: '[data-guide="location"]', next: true },
@@ -494,9 +498,6 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 	useEffect(() => {
 		if (guide) setOpened(true)
 	}, [guide])
-	useEffect(() => {
-		if (guiding && gk === 3) setMissionsOpen(true)
-	}, [guiding, gk])
 	return (
 		<div className="screen campaign">
 			{guide && <GuideWindow entry={guide} pack={guidePack(undefined, c.story)} onClose={() => setGuide(null)} rewards={c.rewards} onUnlock={(id) => set({ rewards: [...new Set([...c.rewards, id])] })} />}
@@ -539,12 +540,19 @@ export function CampaignView({ c, update, startDay, resume, back }: { c: Campaig
 				<div className="panel">
 					<h3>Set up day {c.day}</h3>
 					{c.entries.length > 0 && c.day === 1 && c.history.length === 0 && (
-						<p className="guide-note" data-guide="entry1">
-							📖 New campaign: read <b>entry 1</b> of the campaign guide first. It tells you where you start and your first mission. Add missions below.{' '}
+						<div className="guide-note" data-guide="entry1">
+							📖 {fresh ? <>New campaign: read <b>entry 1</b> of the campaign guide first, then tap a card. The game adds your first mission and writes down what you chose.</> : <>Entry 1 is done: your first mission is in the list below.</>}{' '}
 							<button className="link" onClick={() => setGuide('1')}>
 								Open entry 1
 							</button>
-						</p>
+							{fresh && (
+								<div className="choices">
+									{startChoices(c).map((o, k) => (
+										<Choice key={o.card} face={{ id: o.card }} title={o.label} onClick={() => update(readAtCamp(c, '1', k))} />
+									))}
+								</div>
+							)}
+						</div>
 					)}
 					{entriesForDay(c, c.day).length > 0 && !(c.day === 1 && c.history.length === 0) ? (
 						<p className="guide-note">

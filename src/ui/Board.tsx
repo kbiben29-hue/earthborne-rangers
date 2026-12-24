@@ -16,6 +16,7 @@ import {
 	canTakeTurn,
 	commonTargetOk,
 	freeTest,
+	guideTest,
 	costOf,
 	equipLimit,
 	equipUsed,
@@ -33,6 +34,7 @@ import {
 	zoneCards,
 } from '../engine/engine'
 
+import { entryDoes, guideSays } from '../engine/guide'
 import { missionChoices, missionPick, type MissionPick } from '../engine/missions'
 import type { Game, Intent, ManualOp, Prompt } from '../engine/types'
 import { Ask, Choice, PickHand, Travel } from './Choices'
@@ -957,7 +959,7 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 				</div>
 			)
 		case 'guide':
-			return <Guide entry={head.entry} why={head.why} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
+			return <Guide key={head.entry} g={g} entry={head.entry} why={head.why} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
 		case 'scout':
 			return <Scout key={head.cards.join()} g={g} head={head} dispatch={dispatch} />
 		case 'equip':
@@ -1305,32 +1307,42 @@ export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
 	)
 }
 
-function Guide({ entry, why, pack, story, dispatch, hooks }: { entry: string; why: string; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
+function Guide({ g, entry, why, pack, story, dispatch, hooks }: { g: Game; entry: string; why: string; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
 	const [note, setNote] = useState('')
 	const [open, setOpen] = useState(false)
+	const does = entryDoes(entry, pack, story)
+	const says = does ? guideSays(does, guideTest(g), g.day) : []
 	return (
 		<div className="panel prompt guide">
 			<h3>📖 Campaign guide entry {entry}</h3>
-			<p>
-				{why}: read entry <b>{entry}</b> of the campaign guide and follow it. Use the menu (☰) to add missions, rewards or notable events, and the card tools for anything else it
-				tells you to do.
-			</p>
+			{does ? (
+				<p>
+					{why}: read entry <b>{entry}</b>. {says.length ? <>When you tap Done reading, the game {says.length > 1 ? <>{says.slice(0, -1).join(', ')} and {says[says.length - 1]}</> : says[0]}.</> : 'There is nothing else to do.'}
+				</p>
+			) : (
+				<p>
+					{why}: read entry <b>{entry}</b> of the campaign guide and follow it. Use the menu (☰) to add missions, rewards or notable events, and the card tools for anything else it
+					tells you to do.
+				</p>
+			)}
 			<button className="primary" onClick={() => setOpen(true)}>
 				📖 Open entry {entry}
 			</button>
-			{open && <GuideWindow entry={entry} pack={guidePack(pack, story)} onClose={() => setOpen(false)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
-			<div className="row-input">
-				<input placeholder="Notable event to record (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-				<button
-					disabled={!note.trim()}
-					onClick={() => {
-						hooks.addEvent(note.trim())
-						setNote('')
-					}}
-				>
-					Record
-				</button>
-			</div>
+			{open && <GuideWindow entry={entry} pack={guidePack(pack, story)} onClose={() => setOpen(false)} rewards={hooks.rewards} onUnlock={does ? undefined : hooks.unlockReward} />}
+			{!does && (
+				<div className="row-input">
+					<input placeholder="Notable event to record (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+					<button
+						disabled={!note.trim()}
+						onClick={() => {
+							hooks.addEvent(note.trim())
+							setNote('')
+						}}
+					>
+						Record
+					</button>
+				</div>
+			)}
 			<button onClick={() => dispatch({ t: 'guideRead' })}>
 				Done reading
 			</button>

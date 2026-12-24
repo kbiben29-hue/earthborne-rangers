@@ -2,6 +2,8 @@
 // A clause is "[condition ⏩] steps". The condition may bind "that X" / "it" / "them";
 // steps act on this card, that card, the location, your role, a chosen card or each card.
 import type { Aspect } from '../data/data'
+import type { Do } from './guide'
+import type { Prompt } from './types'
 
 export interface Filter {
 	words?: string[] // traits / types / names, any of them ("predator", "prey", "water feature", "sitka doe")
@@ -279,6 +281,9 @@ export type Step =
 	| { k: 'decideTravel'; bus: 0 | 1 | 2 }
 	/** What core missions do (missions.ts); carried out by missionStep() in engine.ts. */
 	| { k: 'mission'; act: MissionAct }
+	/** Something a campaign guide entry has you do (guide.ts) / what was waiting behind that entry comes back. */
+	| { k: 'guideDo'; d: Do }
+	| { k: 'queueBack'; queue: Prompt[] }
 
 export type MissionAct =
 	| 'mucus' | 'quisi' | 'keepAttached' | 'scoutReclaimers' | 'lureReclaimers' | 'moveMark' | 'addMark' | 'dropMark' | 'nip' | 'commune' | 'strain'
