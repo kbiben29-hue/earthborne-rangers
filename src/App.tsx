@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { dayOpens, deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
+import { daySetup, deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
 import { TODAY_ONLY } from './engine/missions'
 import type { Game, Intent } from './engine/types'
@@ -78,24 +78,7 @@ export default function App() {
 	}
 
 	const startDay = (c: Campaign) => {
-		const g = newDay({
-			seed: c.tutorial ? 20261124 : Math.floor(Math.random() * 2 ** 31),
-			day: c.day,
-			rangers: c.rangers.map((r) => ({ name: r.name, role: r.role, aspect: r.aspect, deck: r.deck })),
-			location: c.location,
-			terrain: c.terrain,
-			weather: c.weather,
-			weatherSide: c.weatherSide,
-			missions: c.missions.map((m) => ({ id: m.id, side: m.side, subject: m.subject, day: m.day, boxes: m.boxes, checked: m.checked, place: m.place })),
-			rewards: c.rewards,
-			lead: c.lead,
-			packs: c.expansions ?? [],
-			under: hasArcology(c) ? (c.under ?? underForDay(c.day)) : undefined,
-			story: c.story,
-			events: c.events,
-			entries: dayOpens(c),
-			tomorrow: entriesForDay(c, c.day + 1),
-		})
+		const g = newDay(daySetup(c, c.tutorial ? 20261124 : Math.floor(Math.random() * 2 ** 31)))
 		if (c.tutorial) {
 			tutorialSetup(g)
 			try {

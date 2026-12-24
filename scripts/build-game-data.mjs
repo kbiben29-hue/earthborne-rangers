@@ -116,6 +116,8 @@ const slug = (s) =>
 const TYPE_FIX = { '01271': 'Feature', '03291': 'Being', '03313': 'Feature', '04018': 'Being' }
 /** Legacy rewards whose printed card differs from both data sources; read off the card pictures. */
 const CARD_FIX = {
+	// The Concordant Ziggurats
+	'01398': { from: 'Avoid [3]', to: 'Navigate [3]' },
 	// A Frog this Way Comes
 	'02203': { cost: 'X' },
 	// Quisi's Lantern
@@ -223,6 +225,8 @@ for (const [id, c] of Object.entries(db)) {
 			delete o.noProg
 		}
 	}
+	// Locations left once every Ranger's token is on them (DragnCards says X)
+	if (o.prog?.x && type === 'Location' && rcAny?.progress === '[ranger]') o.prog = { ranger: true }
 	if (a.reveal) o.area = a.reveal === 'within_reach' ? 'reach' : 'along'
 	if (a.cost != null && a.cost !== '') o.cost = fixed?.cost ?? num(a.cost)
 	if (a.sphere_name && a.sphere_name !== 'Role') {

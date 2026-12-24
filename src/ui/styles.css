@@ -239,6 +239,32 @@ input {
 	color: var(--mauve);
 	font-weight: 400;
 }
+/* the end of a campaign */
+.ending .hero {
+	padding: 12px 0 8px;
+}
+.ending .hero h1 {
+	font-size: clamp(1.6rem, 5vw, 2.6rem);
+}
+.ending-story {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.ending-story img {
+	width: 84px;
+	border-radius: 6px;
+	flex: none;
+}
+.ending-cards {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.ending-cards img {
+	width: 72px;
+	border-radius: 5px;
+}
 .home {
 	text-align: center;
 }

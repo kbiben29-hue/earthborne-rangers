@@ -31,8 +31,13 @@ import {
 	weatherForDay,
 	dailyWeather,
 	entriesForDay,
+	endingNow,
+	endingsOf,
+	storyTold,
+	TRACKER_DAYS,
 	WEATHER_MODES,
 	type Build,
+	type Ending,
 	type Campaign,
 	type CampaignRanger,
 } from '../campaign/campaign'
@@ -76,6 +81,7 @@ export function Home({ campaigns, open, create, decks, remove, tutorial }: { cam
 							<b>{c.name}</b>
 							<small>
 								Day {c.day} · {card(c.location).name} · {c.rangers.map((r) => r.name).join(', ')}
+								{!c.game && endingsOf(c).includes('story') ? ' · story finished' : ''}
 								{c.game && !c.game.ended ? ' · day in progress' : c.game ? ' · day to record' : ''}
 							</small>
 						</div>
@@ -449,7 +455,85 @@ function DayEntries({ c, set }: { c: Campaign; set: (p: Partial<Campaign>) => vo
 	)
 }
 
-export function CampaignView({ c, update, startDay, resume, back }: { c: Campaign; update: (c: Campaign) => void; startDay: (c: Campaign) => void; resume: () => void; back: () => void }) {
+/** The end of the campaign: how the story came out and what the Rangers did, then the two cards to tap. */
+function CampaignEnd({ c, ending, goOn, back }: { c: Campaign; ending: Ending; goOn: () => void; back: () => void }) {
+	const all = endingsOf(c)
+	const told = all.includes('story')
+	const left = TRACKER_DAYS - c.day + 1
+	const days = c.history.length ? c.day - 1 : 0
+	const places = new Set(c.history.map((h) => h.summary.match(/\(([^()]*)\)$/)?.[1]).filter(Boolean)).size
+	const done = c.events.filter((e) => e.startsWith('Completed: ')).length
+	const notes = c.events.filter((e) => !e.startsWith('Completed: '))
+	const title = ending === 'secrets' ? 'Every secret found' : ending === 'story' ? 'Your story is told' : told ? 'The last day is over' : 'The 30 days are over'
+	const body =
+		ending === 'secrets'
+			? 'You finished the story, and everything there was to find after it.'
+			: ending === 'story'
+				? left > 0
+					? `The main story is finished, with ${left} day${left > 1 ? 's' : ''} left on the tracker. You can stop here, or go on ranging and look for the secrets on your last mission card.`
+					: 'The main story is finished, and so are the tracker’s 30 days.'
+				: told
+					? 'The main story is finished, and the tracker’s 30 days are used up.'
+					: 'The tracker’s days are used up before the main story was finished. You can stop here, or play on to finish it: days 31–45 have their own weather.'
+	const story = storyTold(c)
+	return (
+		<div className="screen campaign ending">
+			<header className="hero">
+				<h1>{title}</h1>
+				<p>{c.name}: {c.rangers.map((r) => r.name).join(', ')}</p>
+			</header>
+			<div className="panel">
+				<p>{body}</p>
+				<div className="choices">
+					<Choice className="go-btn" face={{ id: c.location }} title="Go on ranging" note={<small>Day {c.day}, from {card(c.location).name}</small>} onClick={goOn} />
+					<Choice face={{ id: c.rangers[0].role }} title="End the campaign here" note={<small>It stays in your list</small>} onClick={back} />
+				</div>
+			</div>
+			{story.length > 0 && (
+				<div className="panel">
+					<h3>What became of the Valley</h3>
+					{story.map((s) => (
+						<p className="ending-story" key={s.card}>
+							<img src={cardImg(s.card)} alt="" data-look={s.card} />
+							{s.says}
+						</p>
+					))}
+				</div>
+			)}
+			<div className="panel">
+				<h3>Your time as Rangers</h3>
+				<p>
+					{days} day{days === 1 ? '' : 's'} · {places} place{places === 1 ? '' : 's'} where a day ended · {done} mission{done === 1 ? '' : 's'} completed · {c.rewards.length} reward{c.rewards.length === 1 ? '' : 's'}
+				</p>
+				{c.rewards.length > 0 && (
+					<div className="ending-cards">
+						{c.rewards.map((id) => (
+							<img key={id} src={cardImg(id)} alt={card(id).name} data-look={id} />
+						))}
+					</div>
+				)}
+				{notes.length > 0 && (
+					<ul>
+						{notes.map((e, k) => (
+							<li key={k}>{e}</li>
+						))}
+					</ul>
+				)}
+			</div>
+		</div>
+	)
+}
+
+export function CampaignView(props: Parameters<typeof CampaignPage>[0]) {
+	const { c, update, back } = props
+	const ending = endingNow(c)
+	// (in braces: newer browsers give scrollTo a value, which React would take for a clean-up)
+	useEffect(() => {
+		scrollTo(0, 0)
+	}, [ending])
+	return ending ? <CampaignEnd c={c} ending={ending} back={back} goOn={() => update({ ...c, endings: endingsOf(c) })} /> : <CampaignPage {...props} />
+}
+function CampaignPage({ c, update, startDay, resume, back }: { c: Campaign; update: (c: Campaign) => void; startDay: (c: Campaign) => void; resume: () => void; back: () => void }) {
 	const [ev, setEv] = useState('')
 	const [mission, setMission] = useState('')
 	const [reward, setReward] = useState('')

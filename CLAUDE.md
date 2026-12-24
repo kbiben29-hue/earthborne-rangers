@@ -129,7 +129,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   entries 106.1, 107.1–107.2, 1.117 and 1.120–1.129 (`discover`, `confront`, `verdict`, `kill`…): `gainMission()` (`Inst.gained`), `completeStory()`, and
   `onTracker()` → `g.tracker` (events, entries above the next day), written by `finishDay`. `g.events` = the tracker's notable events, read by `written()`.
   An `ask` prompt's `faces` shows challenge cards as the options.
-- `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
+- `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `daySetup()` (what a day starts with), `finishDay()`, localStorage. Endings: `endingsOf()` (story told =
+  The Valley's / Arcology's Secrets gained; secrets; day 30 over), `endingNow()` = the one to show (`Campaign.endings` = already seen), drawn by `CampaignEnd` in Screens.tsx.
+  `src/engine/campaign.test.ts` = a bot plays whole campaigns; `TALES=40` runs more of them. A location with `prog: {ranger}` is left once every Ranger's token is on it.
 - Community decks: `scripts/update-decks.mjs` → `data/community-decks.json` (published RangersDB decks: name, author, cards, likes; no write-ups; Mondays, in the
   "Update Earthborne cards" workflow). RangersDB's API refuses other sites' pages (CORS), so the game reads this file from raw.githubusercontent, or the copy
   built in. `src/campaign/decks.ts`: `readList()` (card list or a copied deck page), `checkDeck()`, `suggest()` (1 Ranger: decks their authors played solo,

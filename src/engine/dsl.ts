@@ -553,6 +553,8 @@ function sentence0(raw: string): Step[] | null {
 		if (a?.length && b?.length) return [{ k: 'either', a, b, la: cap(m[1]), lb: cap(m[2]) }]
 	}
 	if (/^this is in addition to the test's standard effect$/i.test(s)) return []
+	// (Wrist-mounted Darter: a gear's being is picked once the test is over, with nothing in the way counted, so there is nothing left to dodge)
+	if (/^dodge all cards between you and that being$/i.test(s)) return []
 	// ---- Legacy of the Ancestors: illumination and power
 	const machine: Filter = { words: ['machine', 'tech'] }
 	if (/^for the remainder of this test, all areas (?:are|count as) illuminated$/i.test(s)) return [{ k: 'litTest' }]

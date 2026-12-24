@@ -3,6 +3,7 @@ import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspe
 import { entryDoes, optionsOf, type Do, type When, sameEvent } from '../engine/guide'
 import { SAME_LINE } from '../engine/loamissions'
 import { missionTitle, TODAY_ONLY } from '../engine/missions'
+import type { DaySetup } from '../engine/engine'
 import type { Game } from '../engine/types'
 
 export interface CampaignRanger {
@@ -79,6 +80,8 @@ export interface Campaign {
 	under?: { id: string; side: 'A' | 'B' }
 	/** Campaign guide entries written above days on the tracker (by the guide's instructions). */
 	dayEntries?: Record<number, string[]>
+	/** Endings already shown, when the players went on. */
+	endings?: Ending[]
 }
 
 export const LINGERING_INJURY = '01240'
@@ -192,6 +195,48 @@ export function startUnread(c: Campaign): boolean {
 }
 /** Entries the day opens with. */
 export const dayOpens = (c: Campaign): string[] => (c.tutorial ? [] : c.day === 1 && !c.history.length ? (startUnread(c) ? ['1'] : []) : entriesForDay(c, c.day))
+/** Everything a day starts with, from the campaign page. */
+export const daySetup = (c: Campaign, seed: number): DaySetup => ({
+	seed,
+	day: c.day,
+	rangers: c.rangers.map((r) => ({ name: r.name, role: r.role, aspect: r.aspect, deck: r.deck })),
+	location: c.location,
+	terrain: c.terrain,
+	weather: c.weather,
+	weatherSide: c.weatherSide,
+	missions: c.missions.map((m) => ({ id: m.id, side: m.side, subject: m.subject, day: m.day, boxes: m.boxes, checked: m.checked, place: m.place })),
+	rewards: c.rewards,
+	lead: c.lead,
+	packs: c.expansions ?? [],
+	under: hasArcology(c) ? (c.under ?? underForDay(c.day)) : undefined,
+	story: c.story,
+	events: c.events,
+	entries: dayOpens(c),
+	tomorrow: entriesForDay(c, c.day + 1),
+})
+export type Ending = 'story' | 'secrets' | 'days'
+/** The days printed on the campaign tracker. */
+export const TRACKER_DAYS = 30
+/** What the story leaves once it's over, on the back of its last mission: The Valley's (or the Arcology's) Secrets. */
+const EPILOGUES = ['01423', '03377']
+/** What this campaign has come to: its main story told, every secret found after that, the tracker's days used up. */
+export function endingsOf(c: Campaign): Ending[] {
+	if (c.tutorial) return []
+	const found = EPILOGUES.some((id) => c.events.some((e) => e.startsWith(`Completed: ${missionTitle(id, 'B')}`)))
+	const told = found || c.missions.some((m) => EPILOGUES.includes(m.id) && m.side === 'B')
+	return [...(told ? (['story'] as const) : []), ...(found ? (['secrets'] as const) : []), ...(c.day > TRACKER_DAYS ? (['days'] as const) : [])]
+}
+/** The ending to show now: between days, until the players go on. */
+export const endingNow = (c: Campaign): Ending | null => (c.game ? null : (endingsOf(c).filter((e) => !c.endings?.includes(e)).pop() ?? null))
+/** How the reclaimers were dealt with, as the tracker tells it, with a card for it. */
+export function storyTold(c: Campaign): { card: string; says: string }[] {
+	const has = (text: string) => c.events.some((e) => sameEvent(e, text))
+	const out: { card: string; says: string }[] = []
+	if (has('RECLAIMERS WASHED AWAY')) out.push({ card: '01368', says: `A great flood washed the reclaimers away. Aell ${has('AELL LOST') ? 'was lost' : 'came through it'}.` })
+	if (has('RECLAIMERS CONSUMED')) out.push({ card: '01371', says: `The valley’s worms took the reclaimers. Kasende ${has('KASENDE LOST') ? 'was lost' : 'came home'}.` })
+	if (has('SPIRE FALLEN')) out.push({ card: '01385', says: has('MISSED IT') ? 'Spire fell to the reclaimers before you could get there.' : 'Spire fell to the reclaimers.' })
+	return out
+}
 /** The cards to tap for entry 1 on the campaign page: its choice, or the mission it gives. */
 export function startChoices(c: Campaign): { label: string; card: string }[] {
 	const does = entryDoes('1', 'Core', c.story) ?? []

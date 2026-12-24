@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 313 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 319 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -67,9 +67,14 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
   guide's own versions of 30 core entries (listed in the same test), Legacy's other entries, and Spire and Storm (steps 17 and 21).
   Our readings: 74.4 takes a Flood from the box, or moves one if both are in play; 74.5 gives the front of any weather card but the arcology's; 76.1 gives Worm
   Food once; 78.3 takes gear only from the deck; 80.2 returns Oura's Helping Hand; 94.3–94.5 change that same day's path deck; 73 is remembered in our own words.
-- [ ] **10. Play the campaign to its end.** *Check first:* whether finishing the main story, and running out of days, has a proper ending
+- [x] (2026-12-24) **10. Play the campaign to its end.** *Check first:* whether finishing the main story, and running out of days, has a proper ending
   screen. Write a test that plays every day of a campaign with no hand-done step, and fix what it finds. Also *check first* two core texts the count
   flagged: Wrist-mounted Darter ("dodge all cards between…") and Search's second Clear line. Done when the test passes.
+  `campaign.test.ts`: a bot plays 12 campaigns of 42 days (1–2 Rangers) and each of the story's three ways out. Found and fixed: no way to leave The Fractured
+  Wall, The Concordant Ziggurats and The Undergrove (all Ranger tokens there); places from boxes not in use were offered for travel. Endings: `CampaignEnd`.
+  In most of its campaigns the bot is given some progress, soothing and healing each round. Our readings: after day 30 you may stop or play on; a Journey
+  to the place you're already at needs you to leave and come back. Search was fine already. Not done: gear that adds harm or progress to a being picked after
+  the test never costs fatigue for the cards in between, so the Darter's dodge has nothing to do.
 
 ## Part 3: Stewards of the Valley
 

@@ -5595,6 +5595,9 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 		if (/When you interact with this being, you may discard 1 token from an equipped food to commit 1 effort/i.test(tt) || (pr.src === pr.target && /You may discard 1 token from an equipped food to commit 1 effort/i.test(tt)))
 			for (const f of zoneCards(g, 'player', r)) if (f.kind === 'ranger' && f.tokens > 0 && traitsOf(g, f.uid).includes('food')) extras.push({ key: `food${f.uid}`, group: 'food', label: `${nameOf(g, f.uid)}: discard 1 token for +1 effort`, effort: 1, dodge: 0, pay: (g) => g.inst[f.uid].tokens-- })
 	}
+	// The Fractured Wall, The Concordant Ziggurats, The Undergrove: "You may discard up to 2 [progress] from this location to commit an equal amount of effort."
+	const steps = pr.src === g.location ? lt.match(/You may discard up to (\d+) ?\[progress\] from this location to commit an equal amount of effort/i) : null
+	if (steps) for (let n = 1; n <= Math.min(Number(steps[1]), g.inst[g.location].progress); n++) extras.push({ key: `steps${n}`, group: 'steps', label: `${nameOf(g, g.location)}: discard ${n} progress for +${n} effort`, effort: n, dodge: 0, pay: (g) => (g.inst[g.location].progress -= n) })
 	// Electric Fog: "When you perform an Avoid test, you may discard 1 fog to commit 1 effort. If you fail, suffer 1 injury."
 	const fog = pr.name === 'Avoid' ? g.weather.find((u) => g.inst[u]?.tokens > 0 && /When you perform an Avoid test, you may .*discard 1 fog to commit 1 effort/i.test(textOf(g, u))) : undefined
 	if (fog != null) extras.push({ key: 'fog', label: `${nameOf(g, fog)}: discard 1 fog for +1 effort (1 injury if you fail)`, effort: 1, dodge: 0, hurtOnFail: true, pay: (g) => g.inst[fog].tokens-- })
@@ -6673,6 +6676,9 @@ export function canTravel(g: Game): string | null {
 	if (loc.tokens > 0 && /there (?:is|are) (?:1|one) or more debris on this location, you cannot travel/i.test(textOf(g, g.location))) return `There is still debris on ${nameOf(g, g.location)} (${loc.tokens}): you cannot travel.`
 	const t = threshold(g, g.location, 'prog')
 	if (t === null) return `${nameOf(g, g.location)} has no progress threshold; a card or the campaign guide tells you when you can leave.`
+	// The Fractured Wall, The Concordant Ziggurats, The Undergrove: every Ranger's token has to be there
+	const off = t === 'ranger' && !g.bus ? g.rangers.filter((R) => R.token !== g.location) : []
+	if (off.length) return `${nameOf(g, g.location)}: every Ranger’s token has to be here before you can travel (its own test puts it there). Still missing: ${off.map((R) => R.name).join(', ')}.`
 	if (typeof t === 'number' && loc.progress < t && !g.bus) return `${nameOf(g, g.location)} needs ${t} progress to travel (has ${loc.progress}).`
 	const ob = onTable(g).find((i) => !i.exhausted && has(g, i.uid, 'Obstacle'))
 	if (ob) return `${nameOf(g, ob.uid)} (obstacle) prevents travel.`
@@ -6698,7 +6704,8 @@ export function travelWays(g: Game): Way[] {
 		const k = lockOn(from, l.to)
 		return k && !g.open?.includes(k) ? `Locked: clear the ${PASSAGES[k].name} here first (it takes the ${PASSAGES[k].gear}).` : undefined
 	}
-	const inUse = (id: string) => card(id).pack !== 'LoA' || !!g.packs?.includes('LoA')
+	// (the other boxes' places, only in a campaign that uses them)
+	const inUse = (id: string) => card(id).pack === 'Core' || !!g.packs?.includes(card(id).pack)
 	const out: Way[] = (card(here).links ?? []).filter((l) => inUse(l.to)).map((l) => ({ to: l.to, path: l.path, why: blocked(here, l) }))
 	const all = (re: RegExp) => inPlay(g).find((i) => re.test(textOf(g, i.uid)) && g.rangers.every((R) => R.token === i.uid))
 	// Elevated Passage (guide entry 155): one stratum up, or out onto the Valley map
