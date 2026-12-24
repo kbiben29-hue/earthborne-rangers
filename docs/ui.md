@@ -1,0 +1,27 @@
+# Screens, prompts, phone layout, tutorial
+
+Moved from CLAUDE.md (index there).
+
+- `src/ui/` — `Board.tsx` (Holodeck-style table: felt, Ranger mats with piles, fanned hand with green glow on playable cards, click or drag to play, tap a card for its action bubble, right-click / "Look closer" to inspect; prompts float in `.tray`), `motion.ts` (cards fly between piles and zones, keyed by `data-uid` / `data-anchor`), `Screens.tsx` (home, new
+  campaign, builder, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
+- `src/ui/Choices.tsx` — prompts whose buttons are the cards: `Ask` (an option shows its own `cards` / `faces`, else the card its label names, else the card
+  asking; `PLAIN` answers like Yes / No / a number stay words), `PickHand`, `Travel` (tap the place, then travel or camp). Choosing cards in play is done on
+  the table: `choosing` / `chosen` in Board.tsx, confirmed in the `.aimbar`; an option with no place on the table shows there as a card (`unseen`).
+- `src/ui/look.ts` — `useLongPress()`: hold any card to read it (elements with `data-uid`, `data-look` = card id,
+  `data-look-img`; the hand fan opts out with `data-look-skip`) and shows just the card (`.peek` overlay, tap to close; right-click /
+  "Look closer" still open the full viewer with actions). Board uses it on the table; `LookLayer` in App.tsx on
+  every other screen. The table's `--cw` is fitted on `.felt` each render so every card stays on screen; the
+  common tests / round structure cards sit in the `.siderail` on the left.
+  **Phone on its side** (`isSideways()` in safe.ts = the last block of `styles.css`; change both together): surroundings left, mats right,
+  test buttons beside the hand, prompts down the right side with their main button stuck in view and a "See the table" fold (`tucked`).
+- `src/ui/guide.tsx` — campaign guide window: fetches earthborne.build's index + campaign-guides.html from
+  raw.githubusercontent at runtime (never stored here) and shows the one entry (`.rules-page`).
+- `src/ui/lesson.ts` — the guided lesson for complete beginners: `tutorialSetup()` stacks hand, path deck and
+  challenge deck (UI side, at day start) so the day always goes the same way; `LESSON` steps each point at one
+  thing (CSS selector → gold spotlight, card placed beside it), explain it and wait (`done`) or show Next;
+  `skip` drops steps whose moment passed. The 🎓 top-bar button turns the tutorial (lesson + coach) on/off.
+- `src/ui/spotlight.tsx` — generic spotlight + explanation card (used by the lesson and the setup guides on the
+  New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
+- `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a
+  simple heuristic, shown as gold glow on act buttons / cards / hand), `eventNote()` one-off notes. The
+  tutorial is a throwaway campaign (`tutorial: true`, fixed seed) started from Home.

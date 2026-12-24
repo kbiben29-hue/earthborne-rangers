@@ -7,12 +7,12 @@ choices; the game does the rest.
 
 **Claude:** do only the first unticked step (or the one Kris names), then stop.
 
-1. Read the step and the parts of CLAUDE.md it touches ("Layout", "Hard rules"). Don't read `game.json`, `cards.json` or all of `engine.ts`: search them.
+1. Read the step and CLAUDE.md, then only the `docs/` file its index names for this part. Don't read `game.json`, `cards.json` or all of `engine.ts`: search them.
 2. Never play Kris's cards for him: he drags them from his hand. Show choices as cards, not text buttons.
 3. No campaign guide text in the repo. Store only what an entry does (mission gained, reward, event written, card found).
 4. Look at it before and after at 932×430 and 430×932, with iPhone safe areas on (Chrome's `Emulation.setSafeAreaInsetsOverride`: 59 at the notch, 34 or 21 at the bottom).
 5. Campaigns already saved must still load (`migrate()` in `engine.ts`). Rules changes get a test. Run `npm run typecheck`, `npm test`, `npm run build`.
-6. In the same commit: change `[ ]` to `[x]` here with the date, and update CLAUDE.md and README.md if they changed.
+6. In the same commit: change `[ ]` to `[x]` here with the date, and put new details in the right `docs/` file (CLAUDE.md stays short) and update README.md if it changed.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
@@ -136,4 +136,4 @@ By hand now: 18 cards on the Path, 17 in the Valley. Reword them in `MOMENT_TEXT
   clearing Safari loses it. Add save to a file and load from a file on Home. Done when a campaign in the middle of a day moves between two browsers.
 - [ ] **32. Into the Maw's Ranger cards.** Its 5 cards are in `data/by-pack/itm.json` but not in the game. *Check first:* whether more of the box has been
   published since, and whether there are pictures. Done when they can be picked in the deck editor.
-- [ ] **33. Online play with a friend.** Listed in CLAUDE.md, not started. *Check first:* ask Kris if he still wants it, and split it into smaller steps.
+- [ ] **33. Online play with a friend.** Listed in `docs/progress.md`, not started. *Check first:* ask Kris if he still wants it, and split it into smaller steps.
