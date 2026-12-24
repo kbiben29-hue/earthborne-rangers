@@ -209,7 +209,7 @@ test('1.06: the flood wins: bubble, tracker, and the day ends', () => {
 	assert.deepEqual([n.missions[0].boxes, n.missions[0].checked], [1, ['01381']])
 	assert.equal(n.location, '01381')
 	const away = reads(under({ missions: [on('01424', 'B')] }), '1.06')
-	assert.deepEqual(away.read, ['1.06', '1.22'])
+	assert.deepEqual(away.read.slice(0, 2), ['1.06', '1.22'])
 	assert.ok(!away.g.ended)
 })
 test('1.07: soothe 2; with all three places done, off to Spire', () => {
@@ -319,8 +319,192 @@ test('1.17: Reclaimer Mucus, on to Meadow, and Ben Amon goes home', () => {
 	assert.deepEqual(n.missions.map((m) => [m.id, m.subject]), [['01414', '01397']])
 	assert.deepEqual(n.rewards, ['01207'])
 })
+test('every entry from 1.18 to 1.33 is in the table', () => {
+	for (let n = 18; n <= 33; n++) assert.ok(entryDoes(`1.${n}`), `1.${n}`)
+	assert.ok(entryDoes('1.29a') && entryDoes('1.29b'))
+})
+const names = (c: Campaign) => c.missions.map((m) => m.id + m.side + (m.subject ? `:${m.subject}` : ''))
+const HOME = '01414A:01378'
+const path = (g: Game, id: string) => g.pathDeck.filter((x) => x === id).length
+const everywhere = (g: Game, id: string) => [...g.pathDeck, ...g.pathDiscard, ...Object.values(g.decks ?? {}).flat(), ...Object.values(g.inst).map((i) => i.id)].filter((x) => x === id).length
+test('1.18: Meadow gives Remove the Reclaimers', () => {
+	const c = under({ location: '01397', missions: [on('01414', 'A', { subject: '01397' })] })
+	const r = reads(c, '1.50')
+	assert.deepEqual(r.read, ['1.50', '1.18'])
+	assert.deepEqual(missions(r.g), ['01423A'])
+})
+test('1.19: Aell, snapped at or inspired; Worm Food is given up', () => {
+	const c = under({ missions: [on('01424'), on('01425')] })
+	for (const [k, t] of ['BROWBEAT AELL', 'INSPIRED AELL'].entries()) {
+		const n = next(c, reads(c, '1.19', [k]).g)
+		assert.deepEqual(names(n), ['01414A:01410'])
+		assert.ok(n.events.includes(`${t} (day 5)`))
+	}
+})
+test('1.20 and 1.21: rest first, then the flood in the morning', () => {
+	const c = under({ location: '01410', terrain: 'river', missions: [on('01414', 'A', { subject: '01410' })] })
+	const rest = reads(c, '1.50', [0]).g
+	assert.ok(rest.ended?.camp)
+	// the night's rest doesn't fail the mission it just gave
+	assert.ok(!rest.ended?.entries?.some((e) => e.entry === '1.22'))
+	const n = next(c, rest)
+	assert.deepEqual([names(n), n.location, n.terrain, n.camped, n.dayEntries], [['01424B'], '01410', 'river', true, { 6: ['1.21'] }])
+	const { g, read } = open(start(n))
+	assert.equal(read[0], '1.21')
+	assert.ok(!read.includes('74'))
+	assert.equal(g.inst[g.weather[0]].id, '01374')
+	assert.ok(onTable(g, '01368') && onTable(g, FLOOD))
+	assert.deepEqual([SEEKER, '01334', '01333'].map((id) => everywhere(g, id)), [5, 2, 1])
+	const log = g.log.join('|')
+	assert.ok(log.indexOf('Flood is attached') > 0 && log.indexOf('Flood is attached') < log.indexOf('Round 1: path cards'))
+	assert.equal(g.afterArrival, undefined)
+})
+test('1.20: the flood at once, at the end of arrival setup', () => {
+	const c = under({ location: '01410', missions: [on('01414', 'A', { subject: '01410' })] })
+	const { g, cards } = reads(c, '1.20', [1])
+	assert.equal(cards.length, 1)
+	assert.deepEqual(missions(g), ['01424B'])
+	assert.ok(onTable(g, '01368') && onTable(g, FLOOD) && !g.ended)
+	assert.equal(g.inst[g.weather[0]].tokens, card('01374').tokens!.n)
+})
+test('1.21 with two Rangers: they choose who Aell joins', () => {
+	const c = { ...under({ location: '01410', missions: [on('01424', 'B')] }), rangers: [prebuiltRanger('UndauntedSeeker', 'Ash'), prebuiltRanger('VoiceoftheElders', 'Bo')] }
+	const g = structuredClone(open(start(c)).g)
+	g.queue.unshift({ kind: 'guide', entry: '1.21', why: 'test', pack: 'Core' })
+	const a = apply(g, { t: 'guideRead' })
+	assert.deepEqual(a.queue[0].kind === 'choose' && a.queue[0].options, a.rangers.map((R) => R.roleUid))
+	const b = apply(a, { t: 'choose', uids: [a.rangers[1].roleUid] })
+	const aell = Object.values(b.inst).find((i) => i.id === '01368')!
+	assert.deepEqual([aell.zone, aell.owner], ['reach', 1])
+})
+test('1.22: swept away in the middle of the day: on to Tumbledown, without Aell', () => {
+	const c = under({ location: '01410', missions: [on('01424', 'B'), on('01423'), on('01426', 'B'), on('01429', 'A', { subject: LUNN })] })
+	const { g, read } = reads(c, '1.06', [], (g) => (added(g, '01368'), added(g, SEEKER), added(g, FLOOD)))
+	assert.deepEqual(read.slice(0, 2), ['1.06', '1.22'])
+	assert.equal(g.inst[g.location].id, '01413')
+	assert.equal(g.terrain, 'mountain_pass')
+	assert.ok(!onTable(g, '01368') && !g.ended)
+	const n = next(c, g)
+	assert.deepEqual(names(n).sort(), [HOME, `01429A:${LUNN}`].sort())
+	for (const e of ['RECLAIMERS WASHED AWAY', 'AELL LOST', 'Completed: Washed away']) assert.ok(n.events.some((x) => x.startsWith(e)), e)
+	assert.equal(everywhere(start({ ...n, location: '01408', terrain: 'swamp' }), '01368'), 0)
+	assert.equal(everywhere(start({ ...c, location: '01408', terrain: 'swamp', missions: [] }), '01368'), 1)
+})
+test('Washed Away: Aell cleared by harm is entry 1.22, by progress his own', () => {
+	for (const [what, entry] of [['harm', '1.22'], ['progress', '74']] as const) {
+		const g = structuredClone(open(start(under({ location: '01410', missions: [on('01424', 'B')] }))).g)
+		added(g, '01368')
+		const x = apply(g, { t: 'manual', op: { op: 'tokens', uid: g.next - 1, what, delta: 20 } })
+		assert.ok(x.queue.some((q) => q.kind === 'guide' && q.entry === entry))
+	}
+})
+test('1.22 as the day ends: the game does it, and tomorrow starts at Tumbledown', () => {
+	const c = under({ location: '01410', missions: [on('01424', 'B')] })
+	const g = apply(open(start(c)).g, { t: 'endDay', reason: 'test' })
+	assert.ok(g.ended?.entries?.some((e) => e.entry === '1.22'))
+	const n = next(c, g)
+	assert.deepEqual([names(n), n.location, n.terrain], [[HOME], '01413', 'mountain_pass'])
+	assert.ok(n.events.includes('AELL LOST (day 5)'))
+})
+test('1.23: washed away: Aell goes home, and the Reclaimers and Floods with him', () => {
+	const c = under({ location: '01410', missions: [on('01424', 'B'), on('01423')] })
+	const { g } = reads(c, '1.23', [], (g) => (added(g, '01368'), added(g, SEEKER), added(g, FLOOD), g.pathDeck.push(FLOOD)))
+	assert.ok(![SEEKER, FLOOD, '01368'].some((id) => onTable(g, id)))
+	assert.equal(floods(g), 0)
+	assert.deepEqual(missions(g), [HOME])
+	const n = next(c, g)
+	assert.ok(n.events.includes('AELL REDEEMED (day 5)') && !n.events.some((e) => /AELL LOST/.test(e)))
+})
+test('1.24: both amplifiers set, off to the Marsh; Lost Brother is given up', () => {
+	const one = under({ missions: [on('01425', 'A', { boxes: 1 })] })
+	assert.deepEqual(missions(reads(one, '1.24').g), ['01425A'])
+	const two = under({ missions: [on('01425', 'A', { boxes: 2 }), on('01424')] })
+	assert.deepEqual(missions(reads(two, '1.24').g), ['01414A:01408'])
+})
+test('1.25 and 1.26: the lure, now or in the morning', () => {
+	const c = under({ location: '01408', terrain: 'swamp', missions: [on('01414', 'A', { subject: '01408' })] })
+	const now = reads(c, '1.50', [1])
+	assert.deepEqual(now.read, ['1.50', '1.25'])
+	assert.ok(onTable(now.g, '01371'))
+	assert.equal(everywhere(now.g, SEEKER), 5)
+	const rest = reads(c, '1.25', [0]).g
+	assert.ok(!rest.ended?.entries?.some((e) => e.entry === '1.28'))
+	const n = next(c, rest)
+	assert.deepEqual([names(n), n.dayEntries], [['01425B'], { 6: ['1.26'] }])
+	const { g, read } = open(start(n))
+	assert.ok(onTable(g, '01371') && !read.includes('76'))
+	assert.equal(everywhere(g, SEEKER), 5)
+})
+test('1.27 and 1.28: Gruesome Feast, won and lost', () => {
+	const c = under({ missions: [on('01425', 'B'), on('01423')] })
+	const won = next(c, reads(c, '1.27').g)
+	assert.deepEqual(names(won), [HOME])
+	assert.ok(won.events.includes('KASENDE ALMOST SMILED (day 5)') && !won.events.some((e) => /KASENDE LOST/.test(e)))
+	const lost = next(c, open(start(c)).g)
+	assert.deepEqual(names(lost), [HOME])
+	assert.ok(lost.events.includes('KASENDE LOST (day 5)') && lost.events.includes('RECLAIMERS CONSUMED (day 5)'))
+	const there = { location: '01413', terrain: 'river' }
+	assert.equal(everywhere(start({ ...lost, ...there }), '01371'), 0)
+	assert.equal(everywhere(start({ ...won, ...there }), '01371'), 1)
+})
+test('1.29: Spire Under Attack!, rested or not', () => {
+	const c = under({ location: SPIRE, terrain: 'woods', missions: [on('01427', 'A', { boxes: 2 })] })
+	const now = reads(c, '1.29', [1])
+	assert.equal(now.cards.length, 1)
+	assert.deepEqual(missions(now.g), ['01427B'])
+	assert.equal(now.g.decks!.Spire.filter((x) => x === SEEKER).length, 5)
+	assert.equal(path(now.g, SEEKER), 0)
+	assert.ok(onTable(now.g, '01333'))
+	const n = next(c, reads(c, '1.29', [0]).g)
+	assert.deepEqual([names(n), n.dayEntries, n.location], [['01427B'], { 6: ['1.29a'] }, SPIRE])
+	assert.ok(!n.events.some((e) => /SPIRE FALLEN/.test(e)))
+	const { g } = open(start(n))
+	assert.equal(g.decks!.Spire.filter((x) => x === SEEKER).length, 5)
+	assert.ok(onTable(g, '01333'))
+	// 94.6 comes tomorrow: no time to rest; three bubbles: 2 fatigue first (then soothed)
+	let last = structuredClone(open(start(under({ ...c, missions: [on('01427', 'A', { boxes: 3 })] }), { tomorrow: ['94.6'] })).g)
+	last.queue.unshift({ kind: 'guide', entry: '1.29', why: 'test', pack: 'Core' })
+	assert.ok(guideSays(entryDoes('1.29')!, guideTest(last), 5).some((s) => /2 fatigue/.test(s)))
+	last = apply(last, { t: 'guideRead' })
+	assert.equal(last.queue.filter((q) => q.kind === 'ask').length, 0)
+	assert.deepEqual(missions(last), ['01427B'])
+	assert.ok(last.log.some((l) => /suffers 2 fatigue/.test(l)))
+})
+test('1.30 and 1.31: Spire falls, with everyone out or not', () => {
+	const c = under({ location: SPIRE, missions: [on('01427', 'B')] })
+	for (const n of [next(c, reads(c, '1.30').g), next(c, open(start(c)).g)]) {
+		assert.deepEqual(names(n), [HOME])
+		assert.equal(n.events.filter((e) => e === 'SPIRE FALLEN (day 5)').length, 1)
+	}
+})
+test('1.32: the report at Lone Tree Station, also straight after 1.27', () => {
+	const c = under({ location: '01378', missions: [on('01414', 'A', { subject: '01378' })] })
+	const r = reads(c, '1.50')
+	assert.deepEqual(r.read, ['1.50', '1.32'])
+	const n = next(c, r.g)
+	assert.deepEqual([names(n), n.camped, n.location], [['01423B'], true, '01378'])
+	const d = under({ location: '01378', missions: [on('01425', 'B')] })
+	assert.deepEqual(names(next(d, reads(d, '1.27').g)), ['01423B'])
+	// camping there: the day has ended, and the game still does both
+	const g = structuredClone(open(start(d)).g)
+	g.unread = [{ entry: '1.27', why: 'test', pack: 'Core' }]
+	const camp = next(d, g)
+	assert.deepEqual(names(camp), ['01423B'])
+	assert.ok(!camp.events.some((e) => /KASENDE LOST/.test(e)))
+})
+test('1.33: The Valley’s Secrets, once all thirteen are written, by the game or by hand', () => {
+	const all = ['Met an Interloper', 'SPOKE WITH A SPIRIT (day 9)', 'Found the Perfect Fishing Spot', "Proved Silaro's Hypothesis", 'Seen a Person Fly', 'Erected a Mighty Statue', 'DISCOVERED THE PHILOSOPHER’S HONEY (day 12)', 'Carved a Dolewood Canoe', 'Celebrated the Harvest Festival', 'Faced Your Deepest Fears', 'Pruned the Hydraworm', 'Witnessed a Masterpiece', 'Found Tala a Home']
+	const m = [on('01423', 'B')]
+	assert.ok(!open(start(under({ missions: m, events: all.slice(1) }))).read.includes('1.33'))
+	const c = under({ missions: m, events: all })
+	const { g, read } = open(start(c))
+	assert.equal(read.filter((e) => e === '1.33').length, 1)
+	const n = next(c, g)
+	assert.deepEqual([names(n), n.rewards], [[], ['01230']])
+	assert.ok(n.events.includes('Completed: The Valley’s Secrets (day 5)'))
+})
 test('the table names real cards', () => {
-	const look = (d: Do): string[] => [...('id' in d ? [d.id] : []), ...(d.do === 'if' ? [...d.then, ...(d.else ?? [])].flatMap(look) : []), ...(d.do === 'afterDraw' ? d.then.flatMap(look) : []), ...(d.do === 'choose' ? d.options.flatMap((o) => [o.card, ...o.then.flatMap(look)]) : [])]
+	const look = (d: Do): string[] => [...('id' in d ? [d.id] : []), ...(d.do === 'travel' ? [d.to] : []), ...(d.do === 'if' ? [...d.then, ...(d.else ?? [])].flatMap(look) : []), ...(d.do === 'afterDraw' || d.do === 'afterArrival' ? d.then.flatMap(look) : []), ...(d.do === 'choose' ? d.options.flatMap((o) => [o.card, ...o.then.flatMap(look)]) : [])]
 	for (const book of Object.values(ENTRIES)) for (const list of Object.values(book)) for (const id of list.flatMap(look)) assert.ok(CARDS[id], id)
 	assert.ok(PREBUILT.UndauntedSeeker)
 	assert.equal(entryDoes('3'), null)

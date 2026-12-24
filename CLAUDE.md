@@ -91,7 +91,12 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   shuffleIn, enter, putBack, endDay with `camp` = the day ends somewhere else, `g.ended.at`). "Done reading" → `readGuide()` / `guideStep()` in engine.ts, before whatever waits behind it in the queue (`queueBack`); on the
   campaign page → `readAtCamp()` in campaign.ts (entry 1 only; if skipped, `dayOpens()` starts day 1 with it). `guideSays()` words the prompt. An entry not in the
   table is still followed by hand. Entries left unread as the day ends are carried out if they ask nothing (`asksNothing`); choices there aren't built yet.
-  In: 1, 4, 4.1, 1.04–1.17, 1.50. `NAMED_BUBBLES` (engine.ts) = missions whose bubbles belong to locations; Deeper Motives' tokens are `Inst.marks`.
+  At the day's end `carryOut()` in `endDay()` does them, the "End of the Day" entries (1.22, 1.28, 1.31) and those they `go` to included.
+  `endDay` with `camp: 'here'` = a night's rest before a mission just given (it isn't failed that evening); `afterArrival` = after arrival setup, before
+  the path cards; `bring` = into play by a Ranger the players choose, its entry unread; `travel` = straight there (as the day ends: tomorrow starts there);
+  `{ tomorrow }` = an entry above the next day (`g.tomorrow`). Aell and Kasende, once written down as lost, stay out of their sets (`setAll()`).
+  The Valley's Secrets: `SECRETS` / `secretsWritten()` in missions.ts read the thirteen notes, written by the game or by hand; the thirteenth opens 1.33.
+  In: 1, 4, 4.1, 1.04–1.33 (1.29a, 1.29b), 1.50. `NAMED_BUBBLES` (engine.ts) = missions whose bubbles belong to locations; Deeper Motives' tokens are `Inst.marks`.
   Core entries that the Legacy guide rewrites go in `LOA_OWN`. An "above" entry already waiting on a coming day isn't written twice (our reading).
 - `src/engine/missions.ts` — core missions and weather: `MISSION_BUILT` (effects as steps, same keys as `REWRITE`; `{k:'mission', act}` steps are
   carried out by `missionStep()` in engine.ts), `GOALS` (green boxes: "Have n on this mission"), `END_OF_DAY`, `ATTACH_AT`, `SUBJECTS`, `invasion()`,
@@ -159,8 +164,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 The to-do list is `TODO.md`: one step per chat, first unticked step first, ticked in the same commit. The notes below are background.
 
 1. Core box Ranger cards, rewards, path cards and locations: all done (`rangercards.ts`, tests in `rangercards.test.ts` / `pathcards.test.ts`).
-   Core weather and missions: done (`missions.ts`, tests in `missions.test.ts`); The Valley's Secrets (1.33: all its tracker entries
-   written) is still up to the player, and so is what a guide entry itself tells you to do, unless its prompt says the game does it.
+   Core weather and missions: done (`missions.ts`, tests in `missions.test.ts`). Still up to the player: what a guide entry itself tells you to do, unless its prompt says the game does it.
    Stewards of the Valley by hand: The Best Teacher, Alloy Recycler, Essays' "it does not move", Zoological
    Recorder / Compendium, A Deeper Connection's harm prevention, A Circuitous Route, Show No Fear, All is
    Clay, Spirit of the Verdessa, Atrox / Irix / Lutrinal Spirits, Carbonforged Drum, The Better Part of

@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 249 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 266 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -49,7 +49,10 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 - [x] (2026-12-24) **5. Mission entries 1.04–1.17.** Done when each one is in the table with a test, and none asks Kris to add anything.
   Also done: 1.50 (Journey), which sends you to them; its other destinations (1.18, 1.20, 1.25, 1.32) are step 6. Entries 94.2–94.4 and 94.10, which
   these write above a day, are step 9. Our reading of 1.05: a location already checked off for Rising Waters doesn't flood again.
-- [ ] **6. Mission entries 1.18–1.33,** including The Valley's Secrets (1.33), whose tracker notes are all by hand now. Done as in step 5.
+- [x] (2026-12-24) **6. Mission entries 1.18–1.33,** including The Valley's Secrets (1.33), whose tracker notes are all by hand now. Done as in step 5.
+  The game now counts the thirteen notes and opens 1.33 by itself. The entries that write them belong to steps 7–9 (use the wording of `SECRETS` in
+  `missions.ts`); until then Kris still writes them down. Also for step 9: 74 (Aell, with 74.4 moving a Flood), 76, 93 (the groups saved) and 94.4–94.6.
+  Our readings: resting before 1.21, 1.26 or 1.29a doesn't fail the mission just given; 1.22 read as the day ends = tomorrow starts at Tumbledown.
 - [ ] **7. Mission entries 1.42–1.47, and entries 3–28.** Done as in step 5.
 - [ ] **8. Entries 39–69.** Done as in step 5.
 - [ ] **9. Entries 74–94,** then search all 383 again for any that were missed (about 79 offer a choice). Done when a test lists every entry the

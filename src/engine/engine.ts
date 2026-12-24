@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, optionsOf, promptDoes, type Do, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
-import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, SPIRE_GROUPS, SUBJECTS } from './missions'
+import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
 import { AT_ITS_MOMENT, attachesTo } from './rangercards'
 import { MOMENT_TEXT, scriptFor } from './scripts'
@@ -421,21 +421,26 @@ export function drawRanger(g: Game, r: number, n = 1): boolean {
 	}
 	return true
 }
-function endDay(g: Game, reason: string, camp = false, at?: { id: string; terrain: string }) {
+function endDay(g: Game, reason: string, camp = false, at?: { id: string; terrain: string }, rest = false) {
 	if (g.ended) return
 	const behind = g.jobs.flatMap((j) => j.eff.steps.flatMap((s) => (s.k === 'queueBack' && j.eff.steps.indexOf(s) >= j.i ? s.queue : [])))
 	let entries = [...[...g.queue, ...behind].filter((q) => q.kind === 'guide').map(({ entry, why, pack }) => ({ entry, why, pack })), ...(g.unread ?? [])]
 	// what an entry does without asking anything still happens
-	entries = entries.map((e) => {
+	const carryOut = (e: (typeof entries)[number]) => {
 		const does = promptDoes({ kind: 'guide', ...e }, g.story)
-		if (!does || !asksNothing(does, guideTest(g))) return e
+		if (!does || !asksNothing(does, guideTest(g), g.story)) return e
 		const job: Job = { title: `Guide entry ${e.entry}`, eff: { text: '', pre: [], steps: does.map((d) => ({ k: 'guideDo' as const, d })), auto: true }, src: null, ranger: g.lead, effort: 0, target: null, that: null, stage: 'steps', i: 0, picks: {} }
 		for (; job.i < job.eff.steps.length; job.i++) {
 			const s = job.eff.steps[job.i]
-			if (s.k === 'guideDo') guideStep(g, s.d, job, '')
+			if (s.k === 'guide') job.eff.steps.splice(job.i + 1, 0, ...(promptDoes({ kind: 'guide', entry: s.entry, why: '', pack: s.pack }, g.story) ?? []).map((d) => ({ k: 'guideDo' as const, d })))
+			if (s.k !== 'guideDo') continue
+			// the table is about to be cleared: tomorrow starts over there
+			if (s.d.do === 'travel') at = { id: s.d.to, terrain: s.d.terrain }
+			else guideStep(g, s.d, job, '')
 		}
 		return { ...e, why: `${e.why} (the game has done what it says)` }
-	})
+	}
+	entries = entries.map(carryOut)
 	delete g.unread
 	// Cardiac Therapy, Clear!: "End of the Day: [guide] 1.125a"
 	const lost = mission(g, THERAPY) ?? mission(g, SHOCK)
@@ -445,7 +450,7 @@ function endDay(g: Game, reason: string, camp = false, at?: { id: string; terrai
 	}
 	for (const m of missionsUp(g)) {
 		const e = END_OF_DAY[m.id + m.side]
-		if (e) entries.push({ entry: e, why: `${nameOf(g, m.uid)}: the day ends and you haven't completed it`, pack: card(m.id).pack })
+		if (e && !rest) entries.push(carryOut({ entry: e, why: `${nameOf(g, m.uid)}: the day ends and you haven't completed it`, pack: card(m.id).pack }))
 		// Spire Under Attack!: "End of the Day: Check off one bubble next to this mission."
 		if (m.id === '01427' && m.side === 'A') bubble(g, m)
 	}
@@ -1347,7 +1352,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'endDay':
-			endDay(g, s.reason, !!s.camp, s.camp)
+			endDay(g, s.reason, !!s.camp, s.camp, s.rest)
 			return 'stop'
 		case 'byChallenge': {
 			if (!job.picks[key]) {
@@ -3651,8 +3656,10 @@ function legacySubjectClears(g: Game, m: Inst, i: Inst, how: 'progress' | 'harm'
 	}
 	return null
 }
-function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare'): number {
+function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes'): number {
 	switch (what) {
+		case 'notes':
+			return secretsWritten(written(g))
 		case 'progress':
 		case 'tokens':
 			return m[what]
@@ -4153,6 +4160,7 @@ function gainMission(g: Game, id: string, side: 'A' | 'B' = 'A', subject?: strin
 /** A condition in a guide entry, as things stand. */
 export const guideTest = (g: Game) => (w: When): boolean => {
 	if ('event' in w) return written(g).some((e) => e.toUpperCase().includes(w.event))
+	if ('tomorrow' in w) return !!(g.tomorrow?.includes(w.tomorrow) || g.tracker?.next.includes(w.tomorrow) || g.tracker?.above?.some((a) => a.day === g.day + 1 && a.entry === w.tomorrow))
 	if ('inPlay' in w) return inPlay(g).some((i) => i.id === w.inPlay)
 	if ('on' in w) return missionsUp(g).some((m) => m.id === w.on.id && (!w.on.side || m.side === w.on.side))
 	if ('at' in w) return g.inst[g.location]?.id === w.at
@@ -4220,11 +4228,54 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			break
 		case 'shuffleIn': {
 			let n = 0
-			for (; n < d.n && spare(g, d.id) > 0; n++) g.pathDeck.push(d.id)
-			g.pathDeck = shuffle(g.pathDeck, g.rng)
-			if (n) log(g, `${n} ${card(d.id).name}${n > 1 ? 's are' : ' is'} shuffled into the path deck.`)
+			const side = d.deck ? sideDeck(g, d.deck) : null
+			const deck = side ?? g.pathDeck
+			for (; n < d.n && spare(g, d.id) > 0; n++) deck.push(d.id)
+			deck.splice(0, deck.length, ...shuffle(deck, g.rng))
+			if (n) log(g, `${n} ${card(d.id).name}${n > 1 ? 's are' : ' is'} shuffled into the ${side ? d.deck : 'path'} deck.`)
 			break
 		}
+		case 'afterArrival': {
+			// before the starting hands: arrive() is still to come
+			const waiting = [...g.queue, ...g.jobs.flatMap((j) => j.eff.steps.flatMap((s) => (s.k === 'queueBack' ? s.queue : [])))]
+			const k = g.jobs.findIndex((j) => j.sys === 'moments')
+			if (g.phase === 'setup' && waiting.some((q) => q.kind === 'mulligan')) g.afterArrival = [...(g.afterArrival ?? []), ...d.then]
+			else if (k < 0) next(d.then)
+			else g.jobs.splice(k + 1, 0, afterSetup(g, d.then))
+			break
+		}
+		case 'bring': {
+			if (test({ inPlay: d.id }) || !(spare(g, d.id) > 0 || g.pathDeck.includes(d.id) || g.pathDiscard.includes(d.id))) break
+			const roles = g.rangers.map((R) => R.roleUid)
+			const p = roles.length === 1 ? roles : choose(g, job, key, roles, 1, `${job.title}: ${card(d.id).name} enters play within reach of which Ranger?`)
+			if (!p) return 'wait'
+			takeCopy(g, d.id)
+			putPathInPlay(g, d.id, g.rangers.findIndex((R) => R.roleUid === p[0]), 'is joined by', 'reach', undefined, true)
+			break
+		}
+		case 'endStory':
+			completeStory(g)
+			break
+		case 'reclaimersGone': {
+			const out = isFlood
+			for (const i of Object.values(g.inst)) if (i.kind === 'path' && out(i.id)) removeInst(g, i.uid, 'collection')
+			for (const i of inPlay(g)) if (g.inst[i.uid] && i.kind === 'path' && traitsOf(g, i.uid).includes('reclaimer')) removeInst(g, i.uid, 'collection')
+			g.pathDeck = g.pathDeck.filter((id) => !out(id))
+			g.pathDiscard = g.pathDiscard.filter((id) => !out(id))
+			log(g, 'The Reclaimers in play and the Floods return to the General set.')
+			break
+		}
+		case 'travel':
+			// whatever was going on stops here, as when the way out is taken in the middle of a test
+			g.jobs = []
+			g.queue = []
+			endOfTest(g)
+			g.acting = null
+			goTo(g, d.to, d.terrain, false)
+			break
+		case 'fatigue':
+			for (let r = 0; r < nRangers(g) && !g.ended; r++) sufferFatigue(g, r, d.n, job.title)
+			break
 		case 'enter':
 			if (!(spare(g, d.id) > 0 || g.pathDeck.includes(d.id) || g.pathDiscard.includes(d.id))) break
 			takeCopy(g, d.id)
@@ -4237,7 +4288,10 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			}
 			break
 		case 'endDay':
-			step({ k: 'endDay', reason: d.camp ? `You make camp at ${card(d.camp.at).name}.` : `${job.title}: the day ends.`, ...(d.camp ? { camp: { id: d.camp.at, terrain: d.camp.terrain } } : {}) })
+			if (d.camp === 'here') {
+				const at = g.inst[g.location].id
+				step({ k: 'endDay', reason: `You make camp at ${card(at).name}.`, camp: { id: at, terrain: g.terrain }, rest: true })
+			} else step({ k: 'endDay', reason: d.camp ? `You make camp at ${card(d.camp.at).name}.` : `${job.title}: the day ends.`, ...(d.camp ? { camp: { id: d.camp.at, terrain: d.camp.terrain } } : {}) })
 			break
 		case 'reward':
 			if (g.rewards.includes(d.id)) break
@@ -4270,6 +4324,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			step({ k: 'scoutPath', amt: { n: d.n } })
 			break
 		case 'weather':
+			if (g.weather.some((u) => g.inst[u].id === d.id && g.inst[u].side === 'A')) break
 			for (const u of g.weather) delete g.inst[u]
 			g.weather = [addInst(g, d.id, 'surroundings', null, 'weather')]
 			if (g.skies) g.skies.valley = { id: d.id, side: 'A' }
@@ -4296,6 +4351,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 	}
 	return 'ok'
 }
+const afterSetup = (g: Game, then: Do[]): Job => ({ title: 'Campaign guide', eff: { text: '', pre: [], steps: then.map((d) => ({ k: 'guideDo' as const, d })), auto: true }, src: null, ranger: g.lead, effort: 0, target: null, that: null, stage: 'cond', i: 0, picks: {} })
 function completeMission(g: Game, m: Inst) {
 	log(g, `Mission complete: ${nameOf(g, m.uid)}.`)
 	g.missions = g.missions.filter((u) => u !== m.uid)
@@ -6226,7 +6282,10 @@ export function setAll(g: Game, name: string): string[] {
 	const packs = g.packs ?? ['Core']
 	// "Permanently remove the Crimson Guardian" (entry 1.128)
 	const calm = g.events?.some((e) => /saved the heart/i.test(e))
-	const all = (n: string) => packs.flatMap((p) => setCards(p, n)).filter((id) => !calm || id !== GUARDIAN)
+	// … Aell and Kasende (entries 1.22 and 1.28)
+	const wrote = [...(g.events ?? []), ...(g.tracker?.events ?? [])]
+	const lost = [['01368', /aell lost/i], ['01371', /kasende lost/i]].flatMap(([id, t]) => (wrote.some((e) => (t as RegExp).test(e)) ? [id as string] : []))
+	const all = (n: string) => packs.flatMap((p) => setCards(p, n)).filter((id) => (!calm || id !== GUARDIAN) && !lost.includes(id))
 	const out = all(name)
 	return out.length ? out : all(name.replace(/^The /, '')).length ? all(name.replace(/^The /, '')) : all(`The ${name}`)
 }
@@ -6409,6 +6468,9 @@ function arrive(g: Game, locId: string, travelled = false) {
 		for (const r of rangers) addJob(g, { title: `Arrival at ${c.name}`, eff: a.effect, src: g.location, ranger: r })
 	}
 	addJob(g, SYS('moments', g.lead))
+	// what an entry read before the starting hands leaves for after arrival setup (1.21)
+	if (g.afterArrival?.length) g.jobs.push(afterSetup(g, g.afterArrival))
+	delete g.afterArrival
 }
 /** Moments on the Path / in the Valley: which moments set this location uses. */
 export function momentSet(g: Game, locId: string | undefined): string[] {
@@ -6614,6 +6676,8 @@ export interface DaySetup {
 	under?: { id: string; side?: 'A' | 'B' }
 	/** Notable events on the campaign tracker. */
 	events?: string[]
+	/** Entries written above the next day. */
+	tomorrow?: string[]
 	/** 'LoA': the Legacy of the Ancestors campaign (its guide's version of an entry comes first). */
 	story?: string
 }
@@ -6647,6 +6711,7 @@ export function newDay(s: DaySetup): Game {
 		packs: ['Core', ...(s.packs ?? []).filter((p) => p !== 'Core')],
 	}
 	if (s.story) g.story = s.story
+	if (s.tomorrow?.length) g.tomorrow = s.tomorrow.slice()
 	if (s.events?.length) g.events = s.events.slice()
 	if (s.under) g.skies = { valley: { id: s.weather, side: s.weatherSide ?? 'A' }, under: { id: s.under.id, side: s.under.side ?? 'A' } }
 	const sky = g.skies?.[stratumOf(s.location) ? 'under' : 'valley'] ?? { id: s.weather, side: s.weatherSide ?? ('A' as const) }

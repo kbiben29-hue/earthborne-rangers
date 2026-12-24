@@ -79,8 +79,8 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 // ------------------------------------------------------------------ objectives and entries
 
 export interface Goal {
-	/** boxes: bubbles checked off; power: on the location; fungi: in play; sabotage: on the Heart; bare: 1 when the Prototype has no vines left; prey: cards set aside with it. */
-	what: 'progress' | 'tokens' | 'rangers' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare'
+	/** boxes: bubbles checked off; power: on the location; fungi: in play; sabotage: on the Heart; bare: 1 when the Prototype has no vines left; prey: cards set aside with it; notes: SECRETS written on the tracker. */
+	what: 'progress' | 'tokens' | 'rangers' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare' | 'notes'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
@@ -100,6 +100,7 @@ export const GOALS: Record<string, Goal> = {
 	'01420A': { what: 'progress', n: 3, entry: '1.09', bubble: true }, // Sensor Network
 	'01421A': { what: 'tokens', n: 2, per: true, entry: '1.11', bubble: true }, // Trail of Vines
 	'01422B': { what: 'progress', n: 3, entry: '1.17' }, // Into the Nest
+	'01423B': { what: 'notes', n: 13, entry: '1.33' }, // The Valley's Secrets
 	'01424B': { what: 'progress', n: 1, per: true, plus: 2, entry: '1.23' }, // Washed Away
 	'01425A': { what: 'progress', n: 2, entry: '1.24', bubble: true }, // Worm Food
 	'01429A': { what: 'tokens', n: 4, per: true, entry: '1.45', flips: true }, // Search
@@ -116,6 +117,27 @@ export const GOALS: Record<string, Goal> = {
 	'03369A': { what: 'bare', n: 1, entry: '1.122', pack: 'LoA', flips: true }, // Overgrown → Jury Rigged
 	'03368A': { what: 'rangers', n: 0, entry: '1.118', pack: 'LoA' }, // Contact Nal
 	'03375A': { what: 'fungi', n: 1, per: true, plus: 2, entry: '1.136', pack: 'LoA', flips: true }, // Mycelial Networking
+}
+/** The Valley's Secrets: the thirteen things to have written on the campaign tracker, in capitals without punctuation. */
+export const SECRETS = [
+	'MET AN INTERLOPER',
+	'SPOKE WITH A SPIRIT',
+	'FOUND THE PERFECT FISHING SPOT',
+	'PROVED SILAROS HYPOTHESIS',
+	'SEEN A PERSON FLY',
+	'ERECTED A MIGHTY STATUE',
+	'DISCOVERED THE PHILOSOPHERS HONEY',
+	'CARVED A DOLEWOOD CANOE',
+	'CELEBRATED THE HARVEST FESTIVAL',
+	'FACED YOUR DEEPEST FEARS',
+	'PRUNED THE HYDRAWORM',
+	'WITNESSED A MASTERPIECE',
+	'FOUND TALA A HOME',
+]
+/** How many of them are written, by the game or by hand. */
+export const secretsWritten = (events: string[]) => {
+	const plain = events.map((e) => e.toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/ +/g, ' '))
+	return SECRETS.filter((s) => plain.some((e) => e.includes(s))).length
 }
 /** "End of the Day: If you haven't completed this mission: [guide] …" */
 export const END_OF_DAY: Record<string, string> = { '01424B': '1.22', '01425B': '1.28', '01427B': '1.31', '03368B': '1.120a', '03372A': '1.130', '03372B': '1.130' }

@@ -226,6 +226,10 @@ export interface Game {
 	endAfterTurn?: string
 	/** What a guide entry has the game do once the new round's path cards are drawn. */
 	afterDraw?: Do[]
+	/** The same, once arrival setup is done (read before the starting hands). */
+	afterArrival?: Do[]
+	/** Entries written above the next day when this one began. */
+	tomorrow?: string[]
 	ended?: { reason: string; camp: boolean; /** Where the day ended, if not at the Rangers' location (entry 1.15). */ at?: { id: string; terrain: string }; /** Entries to read before recording the day. */ entries?: { entry: string; why: string; pack?: string }[] }
 	/** Entries met while leaving to make camp: read as the day ends. */
 	unread?: { entry: string; why: string; pack?: string }[]

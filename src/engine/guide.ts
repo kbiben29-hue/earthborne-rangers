@@ -20,6 +20,8 @@ export type When =
 	| { checkedHere: string }
 	/** More tokens of one kind than of the other on Deeper Motives. */
 	| { more: 'inquiry' | 'interrogation' }
+	/** Written above the next day on the tracker. */
+	| { tomorrow: string }
 	/** The Rangers' location. */
 	| { at: string }
 	| { inPlay: string }
@@ -38,14 +40,25 @@ export type Do =
 	| { do: 'go'; entry: string }
 	/** Once the path cards of the new round are drawn. */
 	| { do: 'afterDraw'; then: Do[] }
-	/** Copies shuffled into the path deck. */
-	| { do: 'shuffleIn'; id: string; n: number }
+	/** Once arrival setup is done, before the path cards. */
+	| { do: 'afterArrival'; then: Do[] }
+	/** Copies shuffled into the path deck, or the deck of this name beside it. */
+	| { do: 'shuffleIn'; id: string; n: number; deck?: string }
+	/** Enters play within reach of a Ranger the players choose; its own entry isn't read. */
+	| { do: 'bring'; id: string }
+	/** Every Story and Interlude mission is completed. */
+	| { do: 'endStory' }
+	/** Reclaimers in play and all Floods go back to the General set. */
+	| { do: 'reclaimersGone' }
+	/** Straight to another location, past any obstacle (as the day ends: tomorrow starts there). */
+	| { do: 'travel'; to: string; terrain: string }
+	| { do: 'fatigue'; n: number }
 	/** A card enters play and does what it says it does then. */
 	| { do: 'enter'; id: string }
 	/** Back to its set, not the path discard. */
 	| { do: 'putBack'; id: string }
-	/** `camp`: as if you had camped there, with that path terrain. */
-	| { do: 'endDay'; camp?: { at: string; terrain: string } }
+	/** `camp`: as if you had camped there, with that path terrain; 'here' = where you are, and nothing you were just given counts as failed. */
+	| { do: 'endDay'; camp?: 'here' | { at: string; terrain: string } }
 	| { do: 'reward'; id: string }
 	/** Write an entry above the day this many days from now (once: a copy still ahead stays where it is). */
 	| { do: 'above'; entry: string; days: number }
@@ -95,11 +108,48 @@ const FLOOD = '01335'
 const BIOSIGN = '01222'
 const TOUCH = '01215'
 const MUCUS = '01207'
+const REMOVE = '01423' // Remove the Reclaimers; B = The Valley’s Secrets
+const BROTHER = '01424' // Lost Brother; B = Washed Away
+const WORMS = '01425' // Worm Food; B = Gruesome Feast
+const FALL = '01427' // Spire Under Attack!; B = The Fall of Spire
+const RUINS = '01410'
+const MARSH = '01408'
+const LONE_TREE = '01378'
+const TUMBLEDOWN = '01413'
+const AELL = '01368'
+const KASENDE = '01371'
+const GRUB = '01334'
+const DOWNPOUR = '01374'
+const CONNECTED = '01230'
 const BEFRIENDED = 'BEFRIENDED THE VERDESSIAN'
 const FIXED = 'FIXED UP NORTHERN OUTPOST'
 
 const journey = (subject: string): Do => ({ do: 'gain', id: JOURNEY, side: 'A', subject })
 const arrived = (subject: string): Do => ({ do: 'complete', id: JOURNEY, side: 'A', subject })
+/** Off to report to Elder Thrush (at once if the Rangers have just travelled there). */
+const REPORT: Do[] = [journey(LONE_TREE), { do: 'if', when: { at: LONE_TREE }, then: [{ do: 'go', entry: '1.32' }] }]
+/** Aell calls the flood at the Alluvial Ruins (1.20 and 1.21). */
+const DELUGE: Do[] = [
+	{ do: 'weather', id: DOWNPOUR },
+	{ do: 'bring', id: AELL },
+	{ do: 'shuffleIn', id: SEEKER, n: 5 },
+	{ do: 'shuffleIn', id: GRUB, n: 2 },
+	{ do: 'shuffleIn', id: POLYP, n: 1 },
+	{ do: 'afterArrival', then: [{ do: 'enter', id: FLOOD }] },
+]
+/** Kasende's lure in the Marsh of Rebirth (1.25 and 1.26). */
+const LURE: Do[] = [
+	{ do: 'bring', id: KASENDE },
+	{ do: 'shuffleIn', id: SEEKER, n: 5 },
+]
+/** 1.29b: into Spire. */
+const EVACUATE: Do[] = [
+	{ do: 'complete', id: FALL, side: 'A' },
+	{ do: 'gain', id: FALL, side: 'B' },
+	{ do: 'soothe', n: 2 },
+	{ do: 'shuffleIn', id: SEEKER, n: 5, deck: 'Spire' },
+	{ do: 'find', id: POLYP },
+]
 /** Three bubbles: what the entry has you do then. */
 const full = (id: string, side: 'A' | 'B', then: Do[]): Do => ({ do: 'if', when: { has: { id, side, what: 'boxes', min: 3 } }, then })
 /** One question to the Verdessian. */
@@ -246,15 +296,81 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		// Into the Nest at the Alluvial Ruins (buildPathDeck() leaves Invasion out there)
 		'1.16': [{ do: 'shuffleIn', id: SEEKER, n: 3 }, { do: 'find', id: POLYP }],
 		'1.17': [{ do: 'reward', id: MUCUS }, { do: 'complete', id: NEST, side: 'B' }, journey(MEADOW), { do: 'soothe', n: 2 }, { do: 'putBack', id: BEN }],
+		// Meadow
+		'1.18': [arrived(MEADOW), { do: 'gain', id: REMOVE, side: 'A' }, { do: 'soothe', n: 2 }],
+		// Lost Brother: Aell
+		'1.19': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Snap at Aell', card: BROTHER, then: [{ do: 'event', text: 'BROWBEAT AELL' }] },
+					{ label: 'Inspire Aell', card: AELL, then: [{ do: 'event', text: 'INSPIRED AELL' }] },
+				],
+			},
+			{ do: 'complete', id: BROTHER, side: 'A' },
+			journey(RUINS),
+			{ do: 'soothe', n: 2 },
+			{ do: 'complete', id: WORMS, side: 'A' },
+		],
+		// Alluvial Ruins with Aell: at once, or in the morning
+		'1.20': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Rest first: the day ends here', card: RUINS, then: [arrived(RUINS), { do: 'gain', id: BROTHER, side: 'B' }, { do: 'above', entry: '1.21', days: 1 }, { do: 'endDay', camp: 'here' }] },
+					{ label: 'Call the flood now', card: DOWNPOUR, then: [arrived(RUINS), { do: 'gain', id: BROTHER, side: 'B' }, ...DELUGE] },
+				],
+			},
+		],
+		'1.21': DELUGE,
+		// Washed Away, lost and won
+		'1.22': [{ do: 'endStory' }, { do: 'event', text: 'RECLAIMERS WASHED AWAY' }, { do: 'event', text: 'AELL LOST' }, journey(LONE_TREE), { do: 'reclaimersGone' }, { do: 'travel', to: TUMBLEDOWN, terrain: 'mountain_pass' }],
+		'1.23': [{ do: 'endStory' }, { do: 'event', text: 'RECLAIMERS WASHED AWAY' }, { do: 'event', text: 'AELL REDEEMED' }, { do: 'soothe', n: 2 }, { do: 'putBack', id: AELL }, journey(LONE_TREE), { do: 'reclaimersGone' }],
+		// Worm Food: both lure amplifiers set (the bubble is checked off by the game)
+		'1.24': [{ do: 'if', when: { has: { id: WORMS, side: 'A', what: 'boxes', min: 2 } }, then: [{ do: 'complete', id: WORMS, side: 'A' }, journey(MARSH), { do: 'complete', id: BROTHER, side: 'A' }] }],
+		// Marsh of Rebirth with Kasende: at once, or in the morning
+		'1.25': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Camp first: the day ends here', card: MARSH, then: [arrived(MARSH), { do: 'gain', id: WORMS, side: 'B' }, { do: 'above', entry: '1.26', days: 1 }, { do: 'endDay', camp: 'here' }] },
+					{ label: 'Start the lure now', card: KASENDE, then: [arrived(MARSH), { do: 'gain', id: WORMS, side: 'B' }, ...LURE] },
+				],
+			},
+		],
+		'1.26': LURE,
+		// Gruesome Feast, won and lost
+		'1.27': [{ do: 'endStory' }, { do: 'soothe', n: 2 }, { do: 'event', text: 'RECLAIMERS CONSUMED' }, { do: 'event', text: 'KASENDE ALMOST SMILED' }, ...REPORT],
+		'1.28': [{ do: 'event', text: 'KASENDE LOST' }, { do: 'endStory' }, { do: 'event', text: 'RECLAIMERS CONSUMED' }, journey(LONE_TREE)],
+		// Spire Under Attack!: at once, or in the morning (not if 94.6 comes tomorrow)
+		'1.29': [
+			{ do: 'if', when: { has: { id: FALL, side: 'A', what: 'boxes', min: 3 } }, then: [{ do: 'fatigue', n: 2 }] },
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Rest first: the day ends here', card: SPIRE, not: { tomorrow: '94.6' }, then: [{ do: 'complete', id: FALL, side: 'A' }, { do: 'gain', id: FALL, side: 'B' }, { do: 'above', entry: '1.29a', days: 1 }, { do: 'endDay', camp: 'here' }] },
+					{ label: 'Into Spire now', card: FALL, then: EVACUATE },
+				],
+			},
+		],
+		'1.29a': EVACUATE,
+		'1.29b': EVACUATE,
+		// The Fall of Spire: everyone out, or the day ends first
+		'1.30': [{ do: 'complete', id: FALL, side: 'B' }, { do: 'soothe', n: 4 }, { do: 'event', text: 'SPIRE FALLEN' }, ...REPORT],
+		'1.31': [{ do: 'complete', id: FALL, side: 'B' }, { do: 'event', text: 'SPIRE FALLEN' }, journey(LONE_TREE)],
+		// Back at Lone Tree Station
+		'1.32': [arrived(LONE_TREE), { do: 'gain', id: REMOVE, side: 'B' }, { do: 'endDay', camp: 'here' }],
+		// The Valley’s Secrets: all thirteen written (SECRETS in missions.ts)
+		'1.33': [{ do: 'complete', id: REMOVE, side: 'B' }, { do: 'reward', id: CONNECTED }],
 		// Journey: the entry of the place you've reached
 		'1.50': (
 			[
 				[SPIRE, '1.08'],
 				[BIO, '1.13'],
 				[MEADOW, '1.18'],
-				['01410', '1.20'],
-				['01408', '1.25'],
-				['01378', '1.32'],
+				[RUINS, '1.20'],
+				[MARSH, '1.25'],
+				[LONE_TREE, '1.32'],
 			] as const
 		).map(([at, entry]): Do => ({ do: 'if', when: { at }, then: [{ do: 'go', entry }] })),
 	},
@@ -291,7 +407,19 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 			case 'afterDraw':
 				return guideSays(d.then, test, day).map((s) => `${s} (after the path cards are drawn)`)
 			case 'shuffleIn':
-				return [`shuffles ${d.n} ${card(d.id).name}${d.n > 1 ? 's' : ''} into the path deck`]
+				return [`shuffles ${d.n} ${card(d.id).name}${d.n > 1 ? 's' : ''} into the ${d.deck ?? 'path'} deck`]
+			case 'afterArrival':
+				return guideSays(d.then, test, day).map((s) => `${s} (after arrival setup)`)
+			case 'bring':
+				return test({ inPlay: d.id }) ? [] : [`puts ${card(d.id).name} into play within reach of a Ranger you choose`]
+			case 'endStory':
+				return ['completes your Story and Interlude missions']
+			case 'reclaimersGone':
+				return ['returns the Reclaimers in play and the Floods to their set']
+			case 'travel':
+				return [`takes you to ${card(d.to).name}`]
+			case 'fatigue':
+				return [`has each Ranger suffer ${d.n} fatigue`]
 			case 'enter':
 				return [`puts a ${card(d.id).name} on the card with the highest presence`]
 			case 'putBack':
@@ -324,6 +452,11 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 	})
 }
 export const optionsOf = (d: Extract<Do, { do: 'choose' }>, test: (w: When) => boolean) => d.options.filter((o) => !o.not || !test(o.not))
-/** Can be carried out without asking anything (the day has just ended). */
-export const asksNothing = (list: Do[], test: (w: When) => boolean): boolean =>
-	list.every((d) => (d.do === 'if' ? asksNothing(test(d.when) ? d.then : (d.else ?? []), test) : d.do !== 'choose' && d.do !== 'scout' && d.do !== 'go'))
+/** Can be carried out without asking anything (the day has just ended), the entries it sends you to included. */
+export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: string): boolean =>
+	list.every((d) => {
+		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
+		if (d.do !== 'go') return d.do !== 'choose' && d.do !== 'scout' && d.do !== 'bring'
+		const next = entryDoes(d.entry, 'Core', story)
+		return !!next && asksNothing(next, test, story)
+	})

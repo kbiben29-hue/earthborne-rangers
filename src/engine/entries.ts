@@ -36,6 +36,7 @@ const REPLACE: Record<string, Replace> = {
 	'01421B': { entry: '92', on: (id, at) => at === TUMBLEDOWN && [TUMBLEDOWN, '01344', '01330'].includes(id) }, // Deeper Motives: Tumbledown; Nal and the Mysterious Verdessian there
 	'01422B': { entry: '1.16', on: ids('01410') }, // Into the Nest: Alluvial Ruins
 	'01424A': { entry: '1.19', on: ids('01368') }, // Lost Brother: Aell
+	'01424B': { entry: '1.22', on: ids('01368'), clearedBy: 'harm' }, // Washed Away: Aell cleared by harm
 	'01427B': { entry: '93', on: (id) => card(id).pack === 'Core' && card(id).set === 'Spire' }, // The Fall of Spire: the Spire set
 	'03362B': { entry: '1.108', on: ids('01398') }, // Power Up: The Concordant Ziggurats
 	'03363B': { entry: '1.110', on: (id, _, place) => id === place || TEAM.includes(id) }, // Buried Survey Team: the UNEXPLORED location, the people in the rescue deck
