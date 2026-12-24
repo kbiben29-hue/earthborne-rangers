@@ -1,0 +1,117 @@
+# Earthborne Rangers: to do
+
+**Goal:** the whole *Lure of the Valley* campaign, then every expansion, playing itself on iPhone and iPad. Kris lays his own cards and makes the
+choices; the game does the rest.
+
+**Kris:** start a new chat and say **"Do the next step in TODO.md for Earthborne Rangers"**. One step per chat.
+
+**Claude:** do only the first unticked step (or the one Kris names), then stop.
+
+1. Read the step and the parts of CLAUDE.md it touches ("Layout", "Hard rules"). Don't read `game.json`, `cards.json` or all of `engine.ts`: search them.
+2. Never play Kris's cards for him: he drags them from his hand. Show choices as cards, not text buttons.
+3. No campaign guide text in the repo. Store only what an entry does (mission gained, reward, event written, card found).
+4. Look at it before and after at 932×430 and 430×932, with iPhone safe areas on (Chrome's `Emulation.setSafeAreaInsetsOverride`: 59 at the notch, 34 or 21 at the bottom).
+5. Campaigns already saved must still load (`migrate()` in `engine.ts`). Rules changes get a test. Run `npm run typecheck`, `npm test`, `npm run build`.
+6. In the same commit: change `[ ]` to `[x]` here with the date, and update CLAUDE.md and README.md if they changed.
+   If part of the step is left over, don't tick it: write what is left under it.
+7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
+
+**Where it stands (2026-12-23):** 227 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
+"By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
+steps; the guide counts came from a word search, so take them as close, not exact.
+
+## Part 1: iPhone and iPad
+
+- [ ] **1. Nothing under the notch when the phone is sideways.** `src/ui/styles.css` never uses `safe-area-inset-right`, and only the reference
+  cards use the left one. The ☰ and ☷ buttons, prompts, start of the campaign page and its Start button all sit in the notch or home bar area.
+  Fix the table, prompts, guide window, menus and every other screen. Done when no button, prompt or table card is in a safe area either way
+  up, on iPhone or iPad (1180×820). The fanned hand may run to the bottom edge, but its cards must still be easy to grab.
+- [ ] **2. See the whole table sideways.** At 932×430 only 222 of the table's 404 pixels show: your Ranger's role, gear, piles and the cards
+  within reach are hidden below, and prompts cover the right side and need scrolling to reach "Keep hand". Refit `.felt`, `.tray` and the hand
+  (`Board.tsx`, where `--cw` is worked out, and `styles.css`). Done when a round-5 table shows both areas, the mat and the hand without
+  scrolling, and each prompt's main choice shows at once.
+- [ ] **3. Choices as cards.** In `Board.tsx`, `Ask`, `Travel` and `PickHand` still use text buttons, and `Choose` is a list with thumbnails. Make the
+  card the button: location cards to travel (with camp or not), the cards on the table lit up to choose, card faces for either/or. Yes/No may stay as text
+  if no card fits. Done when each of the four prompts has been seen both ways up.
+
+## Part 2: the campaign guide does its own work (core box)
+
+Today the game opens the right entry, but Kris must add its missions, notable events and cards by hand. Of the 383 core entries, about 91 give a
+mission or reward, write something down, or find a card. The Heart chapter already works the new way: copy `gainMission()`, `onTracker()` and `heartStep()`.
+
+- [ ] **4. Groundwork, and the start of the campaign.** Add a table of what each entry does (new `src/engine/guide.ts`), carried out after
+  "Done reading": missions, rewards, events, entries above days, cards searched for, and the entry's own choices and conditions. Change the `Guide` prompt so it
+  says what the game will do. Fill in entries 1 and 4, including on the campaign page (`Screens.tsx`). Done when a new campaign reaches day 1 with its
+  first mission without using a menu, with tests.
+- [ ] **5. Mission entries 1.04–1.17.** Done when each one is in the table with a test, and none asks Kris to add anything.
+- [ ] **6. Mission entries 1.18–1.33,** including The Valley's Secrets (1.33), whose tracker notes are all by hand now. Done as in step 5.
+- [ ] **7. Mission entries 1.42–1.47, and entries 3–28.** Done as in step 5.
+- [ ] **8. Entries 39–69.** Done as in step 5.
+- [ ] **9. Entries 74–94,** then search all 383 again for any that were missed (about 79 offer a choice). Done when a test lists every entry the
+  game still leaves to Kris, and the list is empty or explained.
+- [ ] **10. Play the campaign to its end.** *Check first:* whether finishing the main story, and running out of days, has a proper ending
+  screen. Write a test that plays every day of a campaign with no hand-done step, and fix what it finds. Also *check first* two core texts the count
+  flagged: Wrist-mounted Darter ("dodge all cards between…") and Search's second Clear line. Done when the test passes.
+
+## Part 3: Stewards of the Valley
+
+24 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
+
+- [ ] **11. Spirits and beings.** First add a test that counts by-hand steps in every box, so the number can only go down. Then: Atrox, Irix and
+  Lutrinal Spirits, Spirit of the Verdessa, and also Sitka Spirit and Spirit of the Silverfin (missing from the list). Done when they run with tests.
+- [ ] **12. Gear and features.** Alloy Recycler, Zoological Recorder and Compendium, Carbonforged Drum, Transverse Ocarina, Superior Trail,
+  Brightfruit Tree, Needle Moss, and Power Cell Recycler (missing from the list). Done when they run with tests.
+- [ ] **13. Moments and the rest.** The Best Teacher, Essays on Shepherding, A Deeper Connection, A Circuitous Route, Show No Fear, All is Clay,
+  The Better Part of Valor, Go Forth Fearless Ranger, The Tale of Two Rivers, Conductor, Influential, Gratitude of the Valley, and The Brilliant
+  Gardener's easier test (missing from the list). Done when `STEWARDS_BY_HAND` is empty.
+
+## Part 4: Spire in Bloom, then Shadow of the Storm
+
+By hand now: 25 cards in Spire in Bloom, 26 in Shadow of the Storm. New effects go in their own file, as `arcology.ts` does for Legacy.
+
+- [ ] **14. Spire in Bloom: the festival.** Cards 04002–04019 and 04029: Spire Crossing, Wild Growth, Busy Marketplace, the townsfolk, Raemon,
+  Olyv, Deadfall, Broken Sculpture, Backalley Shortcut. *Check first:* river travel at Silverfin Docks. Done when none is by hand.
+- [ ] **15. Spire in Bloom: Parental Bond and the young.** The eight cards 04021–04028, which share most of their text. Done as in step 14.
+- [ ] **16. Spire in Bloom: missions.** Lost Letter, Flower Collection, Supply Run, Tracking Destruction (04032–04035). Done as in step 14.
+- [ ] **17. Spire in Bloom: guide entries.** About 32 of 104 (1.201–1.224, 203–216), in the step 4 table. Done as in step 5.
+- [ ] **18. Shadow of the Storm: places, features and effigies.** Cards 04076–04101 that aren't beings: The Otherwoods, Sentinel Peak, The
+  Undergrove, Nimbus Facility, Glade of Effigies, Transdimensional Rift and the rest. Done when none is by hand.
+- [ ] **19. Shadow of the Storm: beings, and its Ranger cards.** Snowtrodding Hare, Viv Terra, Oz Terra, Nimbus Spirit (both), Prismatic Elk, Remi
+  Byrd, Climbing Harness. Done as in step 18.
+- [ ] **20. Shadow of the Storm: missions.** Storm Brewing, To the Summit, Beyond the Mist, Ghost of a Chance, The Other Side, True Colors
+  (04104–04109). Done as in step 18.
+- [ ] **21. Shadow of the Storm: guide entries.** About 31 of 94 (1.226–1.238, 228–246). Done as in step 5.
+
+## Part 5: Moments on the Path, then Moments in the Valley
+
+By hand now: 18 cards on the Path, 17 in the Valley. Reword them in `MOMENT_TEXT` (`scripts.ts`) where that's enough; tests in `moments.test.ts`.
+
+- [ ] **22. Moments on the Path, above ground.** The seven in 03384–03399, among them Lightning Strike!, A Perfect Camping Spot and Echoes of the
+  Invasion. Also scouting a moment. Done when none is by hand.
+- [ ] **23. Moments on the Path, in the arcology.** The eleven in 03400–03414, among them Cave-In!, Glowing Gnat Cloud, Campfire Remains and
+  Awakened Apparatus. Done as in step 22.
+- [ ] **24. Moments in the Valley, first half.** The seven in 04043–04061: Market Sale, Whispers from Afar, Avalanche!, In Digestion, Intestinal
+  Gnats, Burp!, A Serendipitous Sound. Done as in step 22.
+- [ ] **25. Moments in the Valley, second half.** The ten in 04063–04074, among them Grasping Tendrils, Heat Wave, Tremor and The Stranger.
+  Done as in step 22.
+
+## Part 6: Legacy of the Ancestors
+
+- [ ] **26. Kobo's Swap Meet.** The last Legacy mission by hand (03360, its other side is Limited Time Offer): the swappables deck, cards on offer
+  shown as cards, and swapping from your hand. `loamissions.ts`. Done when it plays through in a test.
+- [ ] **27. The last path cards.** Burdened Archelon, Slithering Vines, Spindlescuttler Warren, Sparking Circuits, Sap Applicator. Also stop asking
+  Kris "is this true right now?" for Coruscating Phantom, Veiled Axolotak, Ravenous Selenoch and Elevated Passage. *Check first:* Search Below's two
+  Clear lines (03361B). Done when none is by hand.
+- [ ] **28. Guide entries for the missions,** 1 and 1.101–1.140 (the Heart's are done: skip those). Done as in step 5.
+- [ ] **29. Guide entries 24–136.** Done as in step 5.
+- [ ] **30. Guide entries 139–199,** then a test that plays the Legacy campaign to an ending. *Check first:* the printed tracker's weather after
+  day 30 and its own entries, which aren't known. Done when the test passes.
+
+## Part 7: extras
+
+- [ ] **31. Move and back up campaigns.** Campaigns live only in one browser (`localStorage`, `campaign.ts`), so iPhone and iPad can't share one and
+  clearing Safari loses it. Add save to a file and load from a file on Home. Done when a campaign in the middle of a day moves between two browsers.
+- [ ] **32. Into the Maw's Ranger cards.** Its 5 cards are in `data/by-pack/itm.json` but not in the game. *Check first:* whether more of the box has been
+  published since, and whether there are pictures. Done when they can be picked in the deck editor.
+- [ ] **33. Online play with a friend.** Listed in CLAUDE.md, not started. *Check first:* ask Kris if he still wants it, and split it into smaller steps.

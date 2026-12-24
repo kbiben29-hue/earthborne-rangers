@@ -142,6 +142,8 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Next steps
 
+The to-do list is `TODO.md`: one step per chat, first unticked step first, ticked in the same commit. The notes below are background.
+
 1. Core box Ranger cards, rewards, path cards and locations: all done (`rangercards.ts`, tests in `rangercards.test.ts` / `pathcards.test.ts`).
    Core weather and missions: done (`missions.ts`, tests in `missions.test.ts`); The Valley's Secrets (1.33: all its tracker entries
    written) is still up to the player, and so is what a guide entry itself tells you to do, unless its prompt says the game does it.
