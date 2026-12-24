@@ -87,9 +87,11 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   table `REPLACE`; used on entering play, arrival and clears whose entry is the card's own) and `arrivalEntry()` (a mission's "Arrive at X:
   [guide] n", on travel). A card's own entry is its `[guide] n` line, added by `build-game-data.mjs` from `guide_entry`.
 - `src/engine/guide.ts` — what guide entries do: `ENTRIES[pack][entry]` = a list of `Do` (gain, event, reward, above, find, leaveOut, discard, soothe, scout,
-  weather, if, choose). "Done reading" → `readGuide()` / `guideStep()` in engine.ts, before whatever waits behind it in the queue (`queueBack`); on the
+  weather, if, choose, complete, bubble, answer, go = read another entry next, afterDraw = once the new round's path cards are drawn (`g.afterDraw`),
+  shuffleIn, enter, putBack, endDay with `camp` = the day ends somewhere else, `g.ended.at`). "Done reading" → `readGuide()` / `guideStep()` in engine.ts, before whatever waits behind it in the queue (`queueBack`); on the
   campaign page → `readAtCamp()` in campaign.ts (entry 1 only; if skipped, `dayOpens()` starts day 1 with it). `guideSays()` words the prompt. An entry not in the
   table is still followed by hand. Entries left unread as the day ends are carried out if they ask nothing (`asksNothing`); choices there aren't built yet.
+  In: 1, 4, 4.1, 1.04–1.17, 1.50. `NAMED_BUBBLES` (engine.ts) = missions whose bubbles belong to locations; Deeper Motives' tokens are `Inst.marks`.
   Core entries that the Legacy guide rewrites go in `LOA_OWN`. An "above" entry already waiting on a coming day isn't written twice (our reading).
 - `src/engine/missions.ts` — core missions and weather: `MISSION_BUILT` (effects as steps, same keys as `REWRITE`; `{k:'mission', act}` steps are
   carried out by `missionStep()` in engine.ts), `GOALS` (green boxes: "Have n on this mission"), `END_OF_DAY`, `ATTACH_AT`, `SUBJECTS`, `invasion()`,

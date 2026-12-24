@@ -421,7 +421,7 @@ export function drawRanger(g: Game, r: number, n = 1): boolean {
 	}
 	return true
 }
-function endDay(g: Game, reason: string, camp = false) {
+function endDay(g: Game, reason: string, camp = false, at?: { id: string; terrain: string }) {
 	if (g.ended) return
 	const behind = g.jobs.flatMap((j) => j.eff.steps.flatMap((s) => (s.k === 'queueBack' && j.eff.steps.indexOf(s) >= j.i ? s.queue : [])))
 	let entries = [...[...g.queue, ...behind].filter((q) => q.kind === 'guide').map(({ entry, why, pack }) => ({ entry, why, pack })), ...(g.unread ?? [])]
@@ -450,7 +450,7 @@ function endDay(g: Game, reason: string, camp = false) {
 		if (m.id === '01427' && m.side === 'A') bubble(g, m)
 	}
 	wakeUp(g)
-	g.ended = { reason, camp, ...(entries.length ? { entries } : {}) }
+	g.ended = { reason, camp, ...(at ? { at } : {}), ...(entries.length ? { entries } : {}) }
 	g.phase = 'over'
 	g.jobs = []
 	g.queue = [{ kind: 'dayOver', reason }]
@@ -1347,7 +1347,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'endDay':
-			endDay(g, s.reason)
+			endDay(g, s.reason, !!s.camp, s.camp)
 			return 'stop'
 		case 'byChallenge': {
 			if (!job.picks[key]) {
@@ -3105,6 +3105,8 @@ function subjectClears(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'): E
 	}
 	return null
 }
+/** Missions whose bubbles each belong to a location: Rising Waters, Sensor Network, Survey the Depths. */
+const NAMED_BUBBLES = ['01419', '01420', '03362']
 /** Green objective boxes: "Have n on this mission: [guide] …". */
 function missionGoals(g: Game) {
 	if (g.phase === 'setup' || g.phase === 'over') return
@@ -3130,7 +3132,7 @@ function missionGoals(g: Game) {
 		if (goal.bubble) {
 			m.progress = 0
 			m.tokens = 0
-			bubble(g, m, m.id === '03362' ? g.inst[g.location].id : undefined)
+			bubble(g, m, NAMED_BUBBLES.includes(m.id) ? g.inst[g.location].id : undefined)
 			if (m.id === '03362' && m.attachedTo != null) removeInst(g, m.uid, 'discard')
 			// Rising Waters: the Floods go back to the collection
 			if (m.id === '01419') {
@@ -3323,7 +3325,7 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 			return 'ok'
 		case 'commune': {
 			const both = [named(NAL), named(VERDESSIAN)]
-			if (m && both.every((i) => i && !i.exhausted)) missionEntry(g, '1.12', `${nameOf(g, m.uid)}: Nal and the Mysterious Verdessian are both ready (${m.tokens} token${m.tokens === 1 ? '' : 's'} on the mission)`)
+			if (m && both.every((i) => i && !i.exhausted)) missionEntry(g, '1.12', `${nameOf(g, m.uid)}: Nal and the Mysterious Verdessian are both ready (so far: ${m.marks?.inquiry ?? 0} inquiry, ${m.marks?.interrogation ?? 0} interrogation)`)
 			return 'ok'
 		}
 		case 'strain': {
@@ -4152,7 +4154,19 @@ function gainMission(g: Game, id: string, side: 'A' | 'B' = 'A', subject?: strin
 export const guideTest = (g: Game) => (w: When): boolean => {
 	if ('event' in w) return written(g).some((e) => e.toUpperCase().includes(w.event))
 	if ('inPlay' in w) return inPlay(g).some((i) => i.id === w.inPlay)
-	if ('on' in w) return missionsUp(g).some((m) => m.id === w.on.id)
+	if ('on' in w) return missionsUp(g).some((m) => m.id === w.on.id && (!w.on.side || m.side === w.on.side))
+	if ('at' in w) return g.inst[g.location]?.id === w.at
+	if ('checkedHere' in w) return missionsUp(g).some((m) => m.id === w.checkedHere && !!m.checked?.includes(g.inst[g.location]?.id))
+	if ('has' in w)
+		return missionsUp(g).some((m) => m.id === w.has.id && m.side === w.has.side && (w.has.what === 'boxes' ? (m.boxes ?? 0) : w.has.what === 'days' ? daysSince(g, m) : (m.marks?.inquiry ?? 0) + (m.marks?.interrogation ?? 0)) >= w.has.min)
+	if ('more' in w) {
+		const k = mission(g, '01421B')?.marks ?? {}
+		return (k[w.more] ?? 0) > (k[w.more === 'inquiry' ? 'interrogation' : 'inquiry'] ?? 0)
+	}
+	if ('done' in w) {
+		const { id, side } = w.done
+		return (g.completed ?? []).some((c) => c.id === id && c.side === side) || written(g).some((e) => e.toLowerCase().startsWith(`completed: ${missionTitle(id, side)}`.toLowerCase()))
+	}
 	const { id, subject } = w.met
 	const done = (['A', 'B'] as const).map((side) => `completed: ${missionTitle(id, side, subject)}`.toLowerCase())
 	return missionsUp(g).some((m) => m.id === id && (m.subject ?? '') === (subject ?? '')) || (g.completed ?? []).some((c) => c.id === id && (c.subject ?? '') === (subject ?? '')) || written(g).some((e) => done.some((t) => e.toLowerCase().startsWith(t)))
@@ -4176,8 +4190,54 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 		case 'gain':
 			if (!missionsUp(g).some((m) => m.id === d.id && m.side === d.side && (m.subject ?? '') === (d.subject ?? ''))) gainMission(g, d.id, d.side, d.subject)
 			break
-		case 'event':
-			if (!test({ event: d.text })) onTracker(g, d.text)
+		case 'event': {
+			const text = d.text.replace('{place}', card(g.inst[g.location].id).name.toUpperCase())
+			if (!test({ event: text })) onTracker(g, text)
+			break
+		}
+		case 'complete': {
+			const m = missionsUp(g).find((x) => x.id === d.id && (x.side === d.side || d.id === '01414') && (!d.subject || !x.subject || x.subject === d.subject))
+			if (m) completeMission(g, m)
+			break
+		}
+		case 'bubble': {
+			const m = missionsUp(g).find((x) => x.id === d.id)
+			if (m) bubble(g, m, g.inst[g.location].id)
+			break
+		}
+		case 'answer': {
+			const m = mission(g, '01421B')
+			if (!m) break
+			m.marks = { ...m.marks, [d.mark]: (m.marks?.[d.mark] ?? 0) + 1 }
+			log(g, `1 ${d.mark} token added to ${nameOf(g, m.uid)}.`)
+			break
+		}
+		case 'go':
+			step({ k: 'guide', entry: d.entry, pack: 'Core', why: `${job.title} sends you on` })
+			break
+		case 'afterDraw':
+			g.afterDraw = [...(g.afterDraw ?? []), ...d.then]
+			break
+		case 'shuffleIn': {
+			let n = 0
+			for (; n < d.n && spare(g, d.id) > 0; n++) g.pathDeck.push(d.id)
+			g.pathDeck = shuffle(g.pathDeck, g.rng)
+			if (n) log(g, `${n} ${card(d.id).name}${n > 1 ? 's are' : ' is'} shuffled into the path deck.`)
+			break
+		}
+		case 'enter':
+			if (!(spare(g, d.id) > 0 || g.pathDeck.includes(d.id) || g.pathDiscard.includes(d.id))) break
+			takeCopy(g, d.id)
+			putPathInPlay(g, d.id, g.lead, 'finds')
+			break
+		case 'putBack':
+			for (const i of inPlay(g).filter((x) => x.id === d.id)) {
+				log(g, `${nameOf(g, i.uid)} leaves.`)
+				removeInst(g, i.uid, 'collection')
+			}
+			break
+		case 'endDay':
+			step({ k: 'endDay', reason: d.camp ? `You make camp at ${card(d.camp.at).name}.` : `${job.title}: the day ends.`, ...(d.camp ? { camp: { id: d.camp.at, terrain: d.camp.terrain } } : {}) })
 			break
 		case 'reward':
 			if (g.rewards.includes(d.id)) break
@@ -4239,7 +4299,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 function completeMission(g: Game, m: Inst) {
 	log(g, `Mission complete: ${nameOf(g, m.uid)}.`)
 	g.missions = g.missions.filter((u) => u !== m.uid)
-	g.completed = [...(g.completed ?? []), { id: m.id, side: m.side, ...(m.subject ? { subject: m.subject } : {}) }]
+	g.completed = [...(g.completed ?? []), { id: m.id, side: m.side, ...(m.subject ? { subject: m.subject } : {}), ...(m.gained ? { gained: true } : {}) }]
 	for (const R of g.rangers) if (R.token === m.uid) R.token = null
 	delete g.inst[m.uid]
 }
@@ -6508,7 +6568,11 @@ function newRound(g: Game) {
 			break
 		}
 	}
-	if (!g.ended) g.phase = 'turns'
+	if (g.ended) return
+	g.phase = 'turns'
+	// what a guide entry leaves for after the new round's path cards (1.05)
+	if (g.afterDraw?.length) addJob(g, { title: 'Campaign guide', eff: { text: '', pre: [], steps: g.afterDraw.map((d) => ({ k: 'guideDo' as const, d })), auto: true }, src: null, ranger: g.lead })
+	delete g.afterDraw
 }
 
 function settle(g: Game) {

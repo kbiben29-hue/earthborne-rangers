@@ -1,11 +1,12 @@
 import type { Aspect } from '../data/data'
 import type { Effect, Step } from './dsl'
 import type { Sym } from './text'
+import type { Do } from './guide'
 
 /** Where a card in play sits. */
 export type Zone = 'surroundings' | 'along' | 'reach' | 'player' | 'attached'
 
-export type Mark = 'spore' | 'adapter' | 'guidance' | 'voice' | 'sabotage'
+export type Mark = 'spore' | 'adapter' | 'guidance' | 'voice' | 'sabotage' | 'inquiry' | 'interrogation'
 
 /** A card in play. */
 export interface Inst {
@@ -223,11 +224,13 @@ export interface Game {
 	log: string[]
 	/** Set when a third injury happens: the day ends after this turn. */
 	endAfterTurn?: string
-	ended?: { reason: string; camp: boolean; /** Entries to read before recording the day. */ entries?: { entry: string; why: string; pack?: string }[] }
+	/** What a guide entry has the game do once the new round's path cards are drawn. */
+	afterDraw?: Do[]
+	ended?: { reason: string; camp: boolean; /** Where the day ended, if not at the Rangers' location (entry 1.15). */ at?: { id: string; terrain: string }; /** Entries to read before recording the day. */ entries?: { entry: string; why: string; pack?: string }[] }
 	/** Entries met while leaving to make camp: read as the day ends. */
 	unread?: { entry: string; why: string; pack?: string }[]
 	/** Missions completed today. */
-	completed?: { id: string; side: 'A' | 'B'; subject?: string }[]
+	completed?: { id: string; side: 'A' | 'B'; subject?: string; /** added today too */ gained?: boolean }[]
 	/** Cards the Rangers can add to their decks at camp (campaign rewards). */
 	rewards: string[]
 	/** Rangers that suffered a third injury today (each adds a Lingering Injury). */

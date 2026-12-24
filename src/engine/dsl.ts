@@ -120,7 +120,7 @@ export type Step =
 	| { k: 'discardGear' }
 	| { k: 'discardEnergy'; aspect?: Aspect; n: number; who?: Who }
 	| { k: 'flipIf'; min?: number; max?: number }
-	| { k: 'endDay'; reason: string }
+	| { k: 'endDay'; reason: string; /** you count as having camped there */ camp?: { id: string; terrain: string } }
 	| { k: 'manual'; text: string }
 	| { k: 'byChallenge'; sun: StepWhen[]; mountain: StepWhen[]; crest: StepWhen[] }
 	| { k: 'either'; a: StepWhen[]; b: StepWhen[]; la: string; lb: string }

@@ -205,7 +205,7 @@ export function readAtCamp(c: Campaign, entry: string, option = 0): Campaign {
 	const test = (w: When): boolean => {
 		if ('event' in w) return n.events.some((e) => e.toUpperCase().includes(w.event))
 		if ('on' in w) return n.missions.some((m) => m.id === w.on.id)
-		if ('inPlay' in w) return false
+		if (!('met' in w)) return false
 		const { id, subject } = w.met
 		return n.missions.some((m) => m.id === id && m.subject === subject) || (['A', 'B'] as const).some((s) => n.events.some((e) => e.startsWith(`Completed: ${missionTitle(id, s, subject)}`)))
 	}
@@ -250,8 +250,8 @@ export const PREBUILT_NAMES: Record<string, string> = {
 export function finishDay(c: Campaign, g: Game): Campaign {
 	const n = structuredClone(c)
 	const loc = g.inst[g.location]
-	n.location = loc?.id ?? n.location
-	n.terrain = g.terrain
+	n.location = g.ended?.at?.id ?? loc?.id ?? n.location
+	n.terrain = g.ended?.at?.terrain ?? g.terrain
 	n.camped = !!g.ended?.camp
 	for (const r of g.lingering) {
 		const cr = n.rangers[r]
@@ -277,8 +277,8 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	// Missions completed during the day are crossed off
 	for (const d of g.completed ?? []) {
 		const k = n.missions.findIndex((x) => x.id === d.id && (x.subject ?? '') === (d.subject ?? ''))
-		if (k < 0) continue
-		n.missions.splice(k, 1)
+		if (k < 0 && !d.gained) continue
+		if (k >= 0) n.missions.splice(k, 1)
 		n.events.push(`Completed: ${missionTitle(d.id, d.side, d.subject)} (day ${n.day - 1})`)
 	}
 	// Events and entries the guide has you write down, where the game carried out the entry
