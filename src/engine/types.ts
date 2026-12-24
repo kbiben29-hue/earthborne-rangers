@@ -41,6 +41,8 @@ export interface Inst {
 	mucus?: number
 	/** Tokens a mission has put on this card, by name: spores, adapters, power (on the location), guidance, voice. */
 	marks?: Record<string, number>
+	/** The Heart, the Prototype: the challenge cards attached to it (index into CHALLENGE). */
+	beats?: number[]
 	/** Missions: the location or path card it's about, the day it was received, bubbles checked on the tracker. */
 	subject?: string
 	since?: number
@@ -154,7 +156,7 @@ export type Prompt =
 	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number }
 	/** Pick a card in a Ranger's hand (or discard pile), or from a list of cards. */
 	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard' | 'list'; cards?: string[]; options: number[]; optional: boolean }
-	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[]; /** The challenge card just revealed (Throng of Life, Probability Compass): its picture is shown. */ reveal?: number; /** Card shown on each option. */ cards?: (string | null)[] }
+	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[]; /** The challenge card just revealed (Throng of Life, Probability Compass): its picture is shown. */ reveal?: number; /** Card shown on each option. */ cards?: (string | null)[]; /** Challenge card shown on each option. */ challenges?: number[] }
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
 	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string }
@@ -245,6 +247,18 @@ export interface Game {
 	swap?: { deck: string[]; offer: string[]; discard: string[] }
 	/** Rewards gained during the day. */
 	claimed?: string[]
+	/** Beat Regulator: if the Heart flips after this test, only 1 of its challenge cards resolves. */
+	regulated?: boolean
+	/** A challenge card with the reshuffle icon was discarded during this test. */
+	toShuffle?: boolean
+	/** Notable events on the campaign tracker when the day began, and those the game recorded today. */
+	noted?: string[]
+	wrote?: string[]
+	/** Entries to write above the next day on the tracker; numbers to cross off it (they start with this). */
+	tomorrow?: string[]
+	crossOff?: string
+	/** Missions the game itself gave the Rangers today. */
+	gained?: { id: string; side: 'A' | 'B' }[]
 	/** Spirit Council: the real location, terrain and path decks, set aside until the Rangers wake. */
 	dream?: { loc: Inst; terrain: string; pathDeck: string[]; pathDiscard: string[]; decks?: Record<string, string[]> }
 	/** A test is waiting on what to do with its revealed challenge card: what was committed, and the answers so far. */

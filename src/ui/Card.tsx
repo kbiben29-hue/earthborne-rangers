@@ -1,4 +1,4 @@
-import { card, IMG_BASE, type CardDef } from '../data/data'
+import { CHALLENGE, card, IMG_BASE, type CardDef } from '../data/data'
 import type { Game, Inst } from '../engine/types'
 import { illuminated, nameOf, shines, threshold } from '../engine/engine'
 
@@ -68,8 +68,13 @@ export function CardTile({
 					</span>
 				)}
 				{!!inst.vines && (
-					<span className="badge tok" title="Vine tokens (Trail of Vines)">
-						{inst.vines} vine
+					<span className="badge tok" title="Vine tokens">
+						{inst.vines} vine{inst.vines > 1 ? 's' : ''}
+					</span>
+				)}
+				{!!inst.beats?.length && (
+					<span className="badge tok" title="Challenge cards attached to it: they resolve when it flips">
+						{inst.beats.map((c) => ({ sun: '☀', mountain: '⛰', crest: '⚜' })[CHALLENGE[c].symbol]).join(' ')}
 					</span>
 				)}
 				{!!inst.trails && (
@@ -93,8 +98,8 @@ export function CardTile({
 					</span>
 				)}
 				{!!inst.saved?.length && (
-					<span className="badge tok" title={`${['03362', '03376'].includes(inst.id) ? 'Done' : 'Saved'}: ${inst.saved.map((id) => card(id).name).join(', ')}`}>
-						{inst.saved.length}/{inst.id === '03376' ? 2 : 3} {['03362', '03376'].includes(inst.id) ? 'done' : 'saved'}
+					<span className="badge tok" title={`${['03362', '03369', '03376'].includes(inst.id) ? 'Done' : 'Saved'}: ${inst.saved.map((id) => card(id).name).join(', ')}`}>
+						{inst.saved.length}/{inst.id === '03376' ? 2 : 3} {['03362', '03369', '03376'].includes(inst.id) ? 'done' : 'saved'}
 					</span>
 				)}
 				{inst.kind === 'mission' && !!inst.boxes && (

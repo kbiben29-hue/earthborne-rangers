@@ -1,4 +1,4 @@
-// Legacy of the Ancestors missions (the Heart's and the Prototype's are still by hand), and the General cards they bring along.
+// Legacy of the Ancestors missions, the Heart and the Prototype with their organs and emotions, and the General cards they bring along.
 // Same idea as missions.ts: effects are steps here, `{k:'mission', act}` steps are carried out by missionStep() in engine.ts, and what
 // a mission watches for (cards entering play, clearing, travel, the end of the day) is in missionsOnEnter / OnClear / OnArrive… there.
 // Only entry numbers here, never the guide's text.
@@ -38,6 +38,16 @@ export const LOA_CARDS = {
 	cloud: '03352',
 	ziggurat: '03354',
 	kobo: '01317',
+	cage: '03258',
+	verdant: '03257',
+	heart: '03355',
+	prototype: '03356',
+	regulator: '03327',
+	injector: '03328',
+	capacitor: '03329',
+	verdessian: '03326',
+	leech: '03272',
+	circuits: '03280',
 } as const
 const C = LOA_CARDS
 /** Buried Survey Team: who has to be dug out. */
@@ -46,6 +56,10 @@ export const TEAM: string[] = [C.kal, C.quisi, C.harlan]
 export const ESTIANS: Record<string, string> = { '03316': '02227', '03337': '02211', '03322': '02219' }
 /** Kobo's Swap Meet: the core rewards that can be on offer. */
 export const SWAPPABLES = ['01211', '01223', '01213', '01212', '01229', '01206', '01201', '01227', '01218', '01228', '01204', '01208', '01219', '01210']
+/** The Heart's Confusion, Anger, Sorrow and Fear. */
+export const EMOTIONS = ['03348', '03349', '03350', '03351']
+/** Crimson Guardian of the Arcology set: gone for good once the heart is saved. */
+export const ARCOLOGY_GUARDIAN = '03340'
 /** Rattling the Cage: the entry read this many days after receiving it. */
 export const RATTLING: Record<number, string> = { 3: '196.1', 6: '196.2', 9: '196.3', 11: '196.4', 12: '196.5', 13: '196.6' }
 
@@ -65,7 +79,56 @@ export const LOA_MISSION_REWRITE: Record<string, string> = {
 const vault: Cond = { c: 'at', name: "Orlin's Vault" }
 const hostReady: Cond = { c: 'hostIs', f: { ready: true } }
 const escape = act('If there are fewer than 1 Shifting Rubble per Ranger in play, put another into play.', 'debris')
+const cage = eff('The Heart enters play, Expanded side faceup. Then draw a path card.', [{ k: 'mission', act: 'theHeart' }, { k: 'drawPath', amt: { n: 1 } }])
+const pulse = (n: number) => act(`Draw and attach 1 challenge card to this organ. If there are ${n} or more, it flips once all sun effects have resolved.`, 'pulse')
+const spot = eff('Discard fractures from this mission equal to your effort.', [{ k: 'remTok', what: 'tokens', amt: { effort: true }, to: self }])
+const shocked: Cond = { c: 'selfTok', what: 'tokens', min: 1, per: true }
+const emotion = (id: string): Record<string, () => Effect> => ({
+	[`${id}A:enters`]: act('Attach to The Heart.', 'grip'),
+	[`${id}A:test0`]: act('Attach this emotion to a different organ.', 'settle'),
+	[`${id}A:sun`]: act('Discard 1 power from the attached organ, or attach this emotion to The Heart.', 'flare'),
+})
 export const LOA_MISSION_BUILT: Record<string, () => Effect> = {
+	// The Cage, the Heart, the Prototype
+	'03258A:arrival0': cage,
+	'03258B:arrival0': cage,
+	'03355A:sun': pulse(3),
+	'03355B:sun': pulse(3),
+	'03355A:crest': () => ({
+		text: 'Move 1 power from one machine to another. Then add 1 harm to this feature. ⏩ Spend 1 AWA or suffer 1 injury.',
+		pre: [{ k: 'mission', act: 'movePower' }, { k: 'addTok', what: 'harm', amt: { n: 1 }, to: self }],
+		steps: unless('AWA', 'Suffer 1 injury', [{ k: 'injury', amt: { n: 1 }, who: 'you' }]),
+		auto: true,
+	}),
+	'03356A:sun': pulse(2),
+	'03356B:sun': pulse(2),
+	// Beat Regulator, Nutrient Injector, Vagus Capacitor
+	'03327A:test0': act('Discard 1 challenge card attached to The Heart.', 'stimulate'),
+	'03327A:sun': act('Powered [1]: If The Heart flips after this test, choose and resolve only 1 of the attached challenge cards when it does.', 'regulate', { c: 'powered', n: 1 }),
+	'03328A:crest': act('Powered [1 per Ranger]: Discard 1 harm from The Heart. If you cannot, draw 1 challenge card and attach it to The Heart instead.', 'inject', { c: 'powered', n: 'rangers' }),
+	'03329A:crest': eff(
+		'If your Ranger token is on this feature, discard 1 power per Ranger from it or suffer 1 injury.',
+		[
+			{ k: 'either', la: 'Discard 1 power per Ranger from it', lb: 'Suffer 1 injury', a: [{ k: 'mission', act: 'discharge' }], b: [{ k: 'injury', amt: { n: 1 }, who: 'you' }], when: shocked },
+			{ k: 'injury', amt: { n: 1 }, who: 'you', when: { c: 'not', x: shocked } },
+		],
+		{ c: 'tokenOnSelf' },
+	),
+	// The Heart's emotions
+	...emotion('03348'),
+	...emotion('03349'),
+	...emotion('03350'),
+	...emotion('03351'),
+	'03350A:crest': act('If this emotion is attached to The Heart, discard 1 power from each card in play.', 'drain', { c: 'attachedTo', name: 'The Heart' }),
+	// Overgrown, Jury Rigged
+	'03369A:test0': act('Move 1 vine from the Prototype to an active flora.', 'untangle'),
+	'03369A:sun': act('If a card within reach has 2 or more vines, suffer 1 fatigue.', 'snagged'),
+	'03369B:test0': eff('Read entry 1.123.', [{ k: 'guide', entry: '1.123', why: 'Jury Rigged: you combine the components (the game completes the mission and records that you jury rigged a solution)' }, { k: 'mission', act: 'juryDone' }]),
+	// Cardiac Therapy, Clear!, The Cage Crumbles
+	'03370A:test0': eff('Read entry 1.126.', [{ k: 'guide', entry: '1.126', why: 'Cardiac Therapy: you revitalize the heart (the game asks what you choose and carries it out)' }, { k: 'mission', act: 'revived' }]),
+	'03371A:test0': eff('Read entry 1.127.', [{ k: 'guide', entry: '1.127', why: 'Clear!: you deliver the final shock (the game asks what you choose and carries it out)' }, { k: 'mission', act: 'shocked' }]),
+	'03370B:test0': spot,
+	'03371B:test0': spot,
 	// Kobo's Swap Meet
 	'03360B:test0': act('Trade a card from your hand for one on offer that you meet the requirements for. Then a new card is flipped.', 'barter'),
 	'03360B:sun': act('If there is no active predator, discard 1 random card on offer and flip a new one.', 'swapOut', { c: 'exists', f: { words: ['predator'], active: true }, negate: true, bind: false }),

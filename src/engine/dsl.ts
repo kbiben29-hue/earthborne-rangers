@@ -288,6 +288,9 @@ export type MissionAct =
 	| 'lead' | 'lurk' | 'hunted' | 'homecoming' | 'dark' | 'ziggurats' | 'zigUp' | 'zigDown' | 'surge' | 'explore' | 'rescueDeck' | 'dig' | 'digDraw' | 'dugOut' | 'reburied' | 'aftershock'
 	| 'collect' | 'spread' | 'bloom' | 'distribute' | 'extract' | 'arc' | 'error' | 'council' | 'journey' | 'wake' | 'speak' | 'leadOn' | 'debris' | 'blind' | 'hold' | 'letGo'
 	| 'voice' | 'voiceMove' | 'voiceDim' | 'voiceLost' | 'overrun' | 'reclaim' | 'swapMeet' | 'swapSetup' | 'barter' | 'swapOut' | 'swapOutEach'
+	// the Heart, the Prototype and their missions
+	| 'theHeart' | 'pulse' | 'contract' | 'oneBeat' | 'beat' | 'regulate' | 'stimulate' | 'inject' | 'movePower' | 'discharge' | 'grip' | 'settle' | 'flare' | 'drain'
+	| 'confront' | 'heartKilled' | 'revived' | 'shocked' | 'restHere' | 'prototype' | 'untangle' | 'wrench' | 'snagged' | 'jury' | 'juryDone'
 	| 'track' | 'deluge' | 'sweep' | 'collapse' | 'poach' | 'provoke' | 'prowl' | 'bring' | 'bringAttach' | 'carry' | 'help' | 'storm'
 
 /** A step with an optional condition ("If X, Y" in the middle of an effect). */
@@ -553,11 +556,7 @@ function sentence0(raw: string): Step[] | null {
 	if (/^for the remainder of this test, all areas (?:are|count as) illuminated$/i.test(s)) return [{ k: 'litTest' }]
 	if (/^that \w+ gains illumination until the end of the turn$/i.test(s)) return [{ k: 'light', to: { r: 'that' } }]
 	if ((m = s.match(new RegExp(`^add ${N} power to the machine with the least power$`, 'i')))) return [{ k: 'addTok', what: 'tokens', amt: { n: num(m[1]) }, to: { r: 'leastTok', f: { words: ['machine'] } } }]
-	if (/^move 1 power from one machine to another$/i.test(s))
-		return [
-			{ k: 'remTok', what: 'tokens', amt: { n: 1 }, to: { r: 'choose', f: { words: ['machine'], hasTok: 1 } } },
-			{ k: 'addTok', what: 'tokens', amt: { same: true }, to: { r: 'choose', f: { words: ['machine'], notThat: true } } },
-		]
+	if (/^move 1 power from one machine to another$/i.test(s)) return [{ k: 'mission', act: 'movePower' }]
 	if ((m = s.match(new RegExp(`^(add|discard) ${N} unique tokens? (?:to|from) (an?|another|an equipped|one of your equipped) (machine or tech|machine, tech, or gear|tech|gear)( for every (\\d+) effort)?$`, 'i')))) {
 		const add = m[1].toLowerCase() === 'add'
 		const f: Filter = { words: words(m[4].replace(/, or /, ' or ')) }

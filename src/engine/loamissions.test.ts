@@ -93,11 +93,10 @@ const clearIt = (g: Game, uid: number, a: Answers = {}, what: 'progress' | 'harm
 	return nudge(g, a)
 }
 
-test('no Legacy mission leaves a step by hand, but the Heart’s and the Prototype’s', () => {
-	const later = ['03367', '03369', '03370', '03371']
+test('no Legacy mission leaves a step by hand', () => {
 	const hand: string[] = []
 	for (const c of Object.values(CARDS)) {
-		if (c.pack !== 'LoA' || c.type !== 'Mission' || later.includes(c.id)) continue
+		if (c.pack !== 'LoA' || c.type !== 'Mission') continue
 		for (const side of ['A', 'B'] as const) {
 			const p = parsedOf(c.id, side)
 			JSON.stringify([p.challenge, p.tests.map((t) => [t.success, t.fail]), p.startOfDay, p.refresh], (_, v) => {

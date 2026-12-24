@@ -1289,6 +1289,22 @@ details summary {
 	margin-top: calc(var(--cw) * -0.5);
 	margin-left: calc(var(--cw) * 0.18);
 }
+/* several cards attached to one (the Heart's emotions): fanned side by side, not in a tall pile */
+.board.tabletop .atts {
+	display: flex;
+	margin-top: calc(var(--cw) * -0.5);
+}
+.board.tabletop .atts .attached {
+	flex: none;
+	width: calc(var(--cw) * 0.74);
+	margin-top: 0;
+}
+.board.tabletop .atts .tile-name {
+	visibility: hidden;
+}
+.board.tabletop .atts .attached + .attached {
+	margin-left: calc(var(--cw) * -0.34);
+}
 .glow-use .tile img {
 	box-shadow: 0 0 0 3px #4fe3a0, 0 0 16px 3px #36f08a99;
 	animation: glow-green 1.6s ease-in-out infinite alternate;
@@ -2210,7 +2226,8 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 }
 .felt {
 	grid-area: felt;
-	grid-template-rows: auto auto auto;
+	/* full height of what's in each row, so the fit in Board.tsx sees it (auto rows stop at min-height when space is short) */
+	grid-template-rows: max-content max-content max-content;
 	align-content: center;
 }
 .board.tabletop .along {

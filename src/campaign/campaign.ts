@@ -233,6 +233,11 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	n.weatherSide = 'A'
 	n.weatherManual = false
 	delete n.under
+	// Missions the game itself gave the Rangers, what it wrote on the tracker, and entries above the next day
+	for (const { id, side } of g.gained ?? []) if (!n.missions.some((x) => x.id === id && x.side === side)) n.missions.push({ id, side, day: g.day, note: '', boxes: 0 })
+	for (const e of g.wrote ?? []) if (!n.events.some((x) => x.toLowerCase().includes(e.toLowerCase()))) n.events.push(e)
+	if (g.crossOff) n.dayEntries = Object.fromEntries(Object.entries(n.dayEntries ?? {}).map(([d, l]) => [d, l.filter((e) => !e.startsWith(g.crossOff!))]))
+	if (g.tomorrow?.length) n.dayEntries = { ...n.dayEntries, [n.day]: [...new Set([...(n.dayEntries?.[n.day] ?? []), ...g.tomorrow])] }
 	// Missions completed during the day are crossed off
 	for (const d of g.completed ?? []) {
 		const at = n.missions.findIndex((x) => x.id === d.id && (x.subject ?? '') === (d.subject ?? ''))

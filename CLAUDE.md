@@ -98,7 +98,11 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   tests plus the ones missions give it (`GRANTS`): use it, not `P().tests`. `challengeOf()` = challenge effects, unless a Spore Cloud replaces them. `missionsSetUp()` = what a
   mission sets up at a location before Arrival Setup, travelled or not. `g.decks.rescue` = Buried Survey Team's rescue deck; `g.swap` = Kobo's Swap Meet; `g.dream` = the real
   location and path decks while in Spirit Council's vision (`wakeUp()`). `Inst.saved` = which places / people the bubbles are for, kept in `CampaignMission.saved`. Collapse!'s
-  subject is the UNEXPLORED location. `completeMission()` when the game itself finishes one.
+  subject is the UNEXPLORED location. `completeMission()` when the game itself finishes one, `gainMission()` when it gives one (`g.gained`, added to the campaign by `finishDay`).
+- The Heart and the Prototype (`LOA.heart` / `LOA.prototype`, tests in `heart.test.ts`): `Inst.beats` = challenge cards attached to them (out of the challenge deck until `dropBeat()`).
+  Sun = `pulse` (attach, then `contract` once every sun effect is done) → `flip()` → `organFlipped()`: exhausts it, then one `beat` job per card, each running `resolveIcon()` on the active
+  cards. `g.regulated` = Beat Regulator (only 1 card, picked from their pictures: prompt `ask.challenges`). `confront` = entry 107's choices; `heartFate()` = how it ends: completes the story
+  missions, `record()`s the event (`g.wrote`; `g.noted` = events already on the tracker, `recorded()` checks both), writes `g.tomorrow` entries (1.129 → Escape! next day). Vines: `Inst.vines`.
 - `src/campaign/campaign.ts` — campaign tracker, Ranger builder rules, `finishDay()`, localStorage.
 - Community decks: `scripts/update-decks.mjs` → `data/community-decks.json` (published RangersDB decks: name, author, cards, likes; no write-ups; Mondays, in the
   "Update Earthborne cards" workflow). RangersDB's API refuses other sites' pages (CORS), so the game reads this file from raw.githubusercontent, or the copy
@@ -155,9 +159,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
-   (in: see Layout; missions done, but the Heart's. Still by hand, in this order: the Heart and Prototype, their emotions, organs (Beat Regulator, Nutrient
-   Injector, Vagus Capacitor) and missions (Heart Attack 03367B, Overgrown / Jury Rigged 03369, Cardiac Therapy 03370, Clear! 03371, The Cage Crumbles; give their tests with
-   `GRANTS`); then Burdened Archelon, Sparking Circuits, Spindlescuttler Warren, Slithering Vines, Sap Applicator; the printed
+   (in: see Layout; missions, the Heart and the Prototype done. Still by hand: Burdened Archelon, Sparking Circuits, Spindlescuttler Warren, Slithering Vines, Sap Applicator; the printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
    sets, missions, weather, Otherworld deck, effigies, Arcology…). Into the Maw: only its 5 Ranger cards exist.

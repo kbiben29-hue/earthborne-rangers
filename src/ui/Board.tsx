@@ -161,7 +161,7 @@ export function Board({
 		return () => window.removeEventListener('keydown', onKey)
 	}, [g.rangers.length])
 	// every card on the table fits on screen: the table's card size shrinks (or grows a little) to fit
-	useLayoutEffect(() => {
+	const fitTable = () => {
 		const felt = boardRef.current?.querySelector<HTMLElement>('.felt')
 		if (!felt) return
 		const W = window.innerWidth
@@ -191,7 +191,18 @@ export function Board({
 			if (Math.abs(next - cw) < 0.5) break
 			cw = next
 		}
-	})
+	}
+	useLayoutEffect(fitTable)
+	// … and again when the room for it changes (the hand gets taller once its pictures load)
+	const refit = useRef(fitTable)
+	refit.current = fitTable
+	useLayoutEffect(() => {
+		const felt = boardRef.current?.querySelector<HTMLElement>('.felt')
+		if (!felt || typeof ResizeObserver === 'undefined') return
+		const ro = new ResizeObserver(() => refit.current())
+		ro.observe(felt)
+		return () => ro.disconnect()
+	}, [])
 	// how tall the hand + test buttons are, so pop-ups (tray, aim bar) sit just above them
 	useLayoutEffect(() => {
 		const root = boardRef.current
@@ -301,16 +312,17 @@ export function Board({
 		if (!inst) return null
 		const att = attachments(g, uid)
 		const glow = hint.uids?.includes(uid) && (!choosing || choosing.options.includes(uid)) && (!pick || pick.ok(uid)) ? 'coach' : choosing?.options.includes(uid) ? 'pick' : pick?.ok(uid) ? 'pick' : usable(uid) ? 'use' : ''
+		const under = att.map((a) => (
+			<div className="attached" key={a.uid} onContextMenu={(e) => inspect(a.uid, e)}>
+				<CardTile g={g} inst={a} small onClick={(e) => tap(a.uid, e)} pickable={!!choosing?.options.includes(a.uid) || (!!pick && pick.ok(a.uid))} />
+			</div>
+		))
 		return (
 			<div className={`stack ${small ? 'small' : ''}`} key={uid}>
 				<div onContextMenu={(e) => inspect(uid, e)} className={`glow-${glow}`}>
 					<CardTile g={g} inst={inst} small={small} onClick={(e) => tap(uid, e)} selected={(sel?.kind === 'inst' && sel.uid === uid) || bubble?.uid === uid} pickable={glow === 'pick'} />
 				</div>
-				{att.map((a) => (
-					<div className="attached" key={a.uid} onContextMenu={(e) => inspect(a.uid, e)}>
-						<CardTile g={g} inst={a} small onClick={(e) => tap(a.uid, e)} pickable={!!choosing?.options.includes(a.uid) || (!!pick && pick.ok(a.uid))} />
-					</div>
-				))}
+				{under.length > 1 ? <div className="atts">{under}</div> : under}
 			</div>
 		)
 	}
@@ -1263,10 +1275,11 @@ function Ask({ head, dispatch }: { head: Extract<Prompt, { kind: 'ask' }>; dispa
 				</p>
 			)}
 			{head.options && head.options.length > 0 ? (
-				<div className={`btns options ${head.cards ? 'with-cards' : ''}`}>
+				<div className={`btns options ${head.cards || head.challenges ? 'with-cards' : ''}`}>
 					{head.options.map((o, k) => (
-						<button key={k} className={k === 0 && !head.cards ? 'primary' : ''} onClick={() => dispatch({ t: 'answer', yes: k === 0, pick: k })}>
+						<button key={k} className={k === 0 && !head.cards && !head.challenges ? 'primary' : ''} onClick={() => dispatch({ t: 'answer', yes: k === 0, pick: k })}>
 							{head.cards && <img src={head.cards[k] ? cardImg(head.cards[k]!) : imgUrl(`${CHALLENGE[head.reveal ?? 0].id}.jpg`)} alt="" />}
+							{head.challenges?.[k] != null && <img src={imgUrl(`${CHALLENGE[head.challenges[k]].id}.jpg`)} alt="" />}
 							<IconText text={o} />
 						</button>
 					))}

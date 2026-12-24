@@ -88,6 +88,7 @@ export default function App() {
 			weatherSide: c.weatherSide,
 			missions: c.missions.map((m) => ({ id: m.id, side: m.side, subject: m.subject, day: m.day, boxes: m.boxes, saved: m.saved })),
 			rewards: c.rewards,
+			events: c.events,
 			lead: c.lead,
 			packs: c.expansions ?? [],
 			under: hasArcology(c) ? (c.under ?? underForDay(c.day)) : undefined,

@@ -80,7 +80,7 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 
 export interface Goal {
 	/** power: on the location; attached: path cards under the mission; fungi: in play; boxes: bubbles checked off. */
-	what: 'progress' | 'tokens' | 'rangers' | 'power' | 'attached' | 'fungi' | 'boxes'
+	what: 'progress' | 'tokens' | 'rangers' | 'power' | 'attached' | 'fungi' | 'boxes' | 'sabotage'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
@@ -112,6 +112,7 @@ export const GOALS: Record<string, Goal> = {
 	'03365B': { what: 'attached', n: 3, entry: '1.114' }, // Spore Specimens
 	'03366A': { what: 'tokens', n: 1, per: true, plus: 1, entry: '1.115', bubble: true }, // Artificial Adaptation
 	'03366B': { what: 'progress', n: 1, per: true, plus: 1, entry: '1.116' }, // Assembly Required
+	'03367B': { what: 'sabotage', n: 1, per: true, plus: 2, entry: '1.125', then: 'heartKilled' }, // Heart Attack
 	'03368A': { what: 'rangers', n: 0, entry: '1.118', then: 'council' }, // Contact Nal
 	'03375A': { what: 'fungi', n: 1, per: true, plus: 2, entry: '1.136', flips: true, then: 'voice' }, // Mycelial Networking
 }
@@ -140,7 +141,7 @@ export const TODAY_ONLY = ['01415', '01416', '03359']
 /** The other side is only for today ("don't change your mission log"): the card starts tomorrow on its first side again. */
 export const DAY_FLIP = ['01428', '03368', '03374', '03375', '03376']
 /** Their bubbles are for a place or a person each: which ones is kept with the campaign. */
-export const NAMED_BOXES = ['03362', '03363', '03376']
+export const NAMED_BOXES = ['03362', '03363', '03369', '03376']
 /** Rescue, Return to Base Camp: the person it's about stays with you, attached to it. */
 export const RESCUE = ['01429', '03361']
 export const shortName = (id: string) => card(id).name.replace(/,.*$/, '')
