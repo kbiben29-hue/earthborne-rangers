@@ -32,7 +32,7 @@ steps; the guide counts came from a word search, so take them as close, not exac
   (`Board.tsx`, where `--cw` is worked out, and `styles.css`). Done when a round-5 table shows both areas, the mat and the hand without
   scrolling, and each prompt's main choice shows at once.
   Left as is: with 4 Rangers on a smaller phone (844×390), or 2 or more on an iPhone SE, the table still scrolls a little.
-- [ ] **3. Choices as cards.** In `Board.tsx`, `Ask`, `Travel` and `PickHand` still use text buttons, and `Choose` is a list with thumbnails. Make the
+- [x] (2026-12-23) **3. Choices as cards.** In `Board.tsx`, `Ask`, `Travel` and `PickHand` still use text buttons, and `Choose` is a list with thumbnails. Make the
   card the button: location cards to travel (with camp or not), the cards on the table lit up to choose, card faces for either/or. Yes/No may stay as text
   if no card fits. Done when each of the four prompts has been seen both ways up.
 

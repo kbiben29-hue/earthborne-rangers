@@ -114,6 +114,9 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
   `STEWARDS_BY_HAND` (rangercards.ts) warns about cards still by hand: take a card off it when it's done.
 - `src/ui/` — `Board.tsx` (Holodeck-style table: felt, Ranger mats with piles, fanned hand with green glow on playable cards, click or drag to play, tap a card for its action bubble, right-click / "Look closer" to inspect; prompts float in `.tray`), `motion.ts` (cards fly between piles and zones, keyed by `data-uid` / `data-anchor`), `Screens.tsx` (home, new
   campaign, builder, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
+- `src/ui/Choices.tsx` — prompts whose buttons are the cards: `Ask` (an option shows its own `cards` / `faces`, else the card its label names, else the card
+  asking; `PLAIN` answers like Yes / No / a number stay words), `PickHand`, `Travel` (tap the place, then travel or camp). Choosing cards in play is done on
+  the table: `choosing` / `chosen` in Board.tsx, confirmed in the `.aimbar`; an option with no place on the table shows there as a card (`unseen`).
 - `src/ui/look.ts` — `useLongPress()`: hold any card to read it (elements with `data-uid`, `data-look` = card id,
   `data-look-img`; the hand fan opts out with `data-look-skip`) and shows just the card (`.peek` overlay, tap to close; right-click /
   "Look closer" still open the full viewer with actions). Board uses it on the table; `LookLayer` in App.tsx on

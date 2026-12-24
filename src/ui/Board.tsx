@@ -14,7 +14,6 @@ import {
 	availableTests,
 	between,
 	canTakeTurn,
-	canTravel, travelWays,
 	commonTargetOk,
 	freeTest,
 	costOf,
@@ -36,6 +35,7 @@ import {
 
 import { missionChoices, missionPick, type MissionPick } from '../engine/missions'
 import type { Game, Intent, ManualOp, Prompt } from '../engine/types'
+import { Ask, Choice, PickHand, Travel } from './Choices'
 import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, RulesText, shownName } from './Card'
 
 type Dispatch = (it: Intent) => string | null
@@ -280,6 +280,20 @@ export function Board({
 	const myTurnOk = turnWhy == null || turnWhy === 'role'
 	const useRole = turnWhy === 'role'
 	const choosing = head?.kind === 'choose' ? head : null
+	// a card in play to choose: the cards light up, one tap takes a single one, several are marked and then confirmed
+	const [chosen, setChosen] = useState<number[]>([])
+	const [unseen, setUnseen] = useState<number[]>([])
+	useEffect(() => setChosen([]), [head])
+	useLayoutEffect(() => {
+		// anything offered that has no place on the table is shown above the hand instead
+		const l = (choosing?.options ?? []).filter((u) => !boardRef.current?.querySelector(`.felt [data-uid="${u}"]`)?.getClientRects().length)
+		setUnseen((x) => (x.join() === l.join() ? x : l))
+	}, [head])
+	const choose = (uid: number) => {
+		if (!choosing) return
+		if (choosing.max === 1) dispatch({ t: 'choose', uids: [uid] })
+		else setChosen((x) => (x.includes(uid) ? x.filter((y) => y !== uid) : x.length < choosing.max ? [...x, uid] : x))
+	}
 	const idle = !head && g.phase === 'turns'
 
 	// What a tap on a card in play can do right now
@@ -301,8 +315,8 @@ export function Board({
 	const usable = (uid: number) => idle && myTurnOk && cardActions(uid).some((a) => !a.aspect || R.energy[a.aspect] > 0 || freeTest(g, uid))
 
 	const tap = (uid: number, e: React.MouseEvent) => {
-		if (choosing && choosing.max === 1 && choosing.options.includes(uid)) {
-			dispatch({ t: 'choose', uids: [uid] })
+		if (choosing?.options.includes(uid)) {
+			choose(uid)
 			return
 		}
 		if (pick) {
@@ -336,11 +350,11 @@ export function Board({
 		return (
 			<div className={`stack ${small ? 'small' : ''}`} key={uid}>
 				<div onContextMenu={(e) => inspect(uid, e)} className={`glow-${glow}`}>
-					<CardTile g={g} inst={inst} small={small} onClick={(e) => tap(uid, e)} selected={(sel?.kind === 'inst' && sel.uid === uid) || bubble?.uid === uid} pickable={glow === 'pick'} />
+					<CardTile g={g} inst={inst} small={small} onClick={(e) => tap(uid, e)} selected={(sel?.kind === 'inst' && sel.uid === uid) || bubble?.uid === uid || chosen.includes(uid)} pickable={glow === 'pick' && !chosen.includes(uid)} />
 				</div>
 				{att.map((a) => (
 					<div className="attached" key={a.uid} onContextMenu={(e) => inspect(a.uid, e)}>
-						<CardTile g={g} inst={a} small onClick={(e) => tap(a.uid, e)} pickable={!!choosing?.options.includes(a.uid) || (!!pick && pick.ok(a.uid))} />
+						<CardTile g={g} inst={a} small onClick={(e) => tap(a.uid, e)} selected={chosen.includes(a.uid)} pickable={(!!choosing?.options.includes(a.uid) && !chosen.includes(a.uid)) || (!!pick && pick.ok(a.uid))} />
 					</div>
 				))}
 			</div>
@@ -636,10 +650,27 @@ export function Board({
 				)}
 			</section>
 
-			{(pick || (choosing && choosing.max === 1)) && (
-				<div className="aimbar">
-					{pick ? pick.why : `${choosing!.title}: ${choosing!.text}`}
+			{(pick || choosing) && (
+				<div className={`aimbar ${!pick && unseen.length ? 'with-cards' : ''}`}>
+					{!pick && unseen.length > 0 && (
+						<div className="choices">
+							{unseen.filter((u) => g.inst[u]).map((u) => {
+								const i = g.inst[u]
+								return <Choice key={u} className={chosen.includes(u) ? 'on' : ''} face={i.faceDown ? undefined : { id: i.id, side: i.side }} img={i.faceDown ? imgUrl(card(i.id).back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : undefined} title={shownName(g, i)} onClick={() => choose(u)} />
+							})}
+						</div>
+					)}
+					<span>
+						{pick ? pick.why : `${choosing!.title}: ${choosing!.text}`}
+						{!pick && choosing!.max > 1 && ` (${chosen.length} of ${choosing!.min < choosing!.max ? 'up to ' : ''}${choosing!.max})`}
+					</span>
 					{pick && <button onClick={() => setPick(null)}>Cancel</button>}
+					{!pick && choosing!.max === 1 && choosing!.min === 0 && <button onClick={() => dispatch({ t: 'choose', uids: [] })}>None</button>}
+					{!pick && choosing!.max > 1 && (
+						<button disabled={chosen.length < choosing!.min} onClick={() => dispatch({ t: 'choose', uids: chosen })}>
+							{chosen.length || choosing!.min ? 'Done' : 'None'}
+						</button>
+					)}
 				</div>
 			)}
 
@@ -666,8 +697,8 @@ export function Board({
 				</div>
 			)}
 
-			<div className={`tray ${head && !(choosing && choosing.max === 1) ? 'asking' : ''} ${tucked ? 'tucked' : ''}`} data-anchor="tray">
-				{head && !(choosing && choosing.max === 1) && (
+			<div className={`tray ${head && !choosing ? 'asking' : ''} ${tucked ? 'tucked' : ''}`} data-anchor="tray">
+				{head && !choosing && (
 					<button className="tuck" onClick={() => setTucked(!tucked)}>
 						{tucked ? '▴ Back to your choice' : '▾ See the table'}
 					</button>
@@ -716,7 +747,7 @@ export function Board({
 						</span>
 					</button>
 				)}
-				{head && !(choosing && choosing.max === 1) && (
+				{head && !choosing && (
 					<div className={`asks ${coachOn && hint.buttons?.length ? `coached ${hint.buttons.map((b) => `c-${b}`).join(' ')}` : ''}`}>
 						<PromptPanel g={g} head={head} dispatch={dispatch} setPick={setPick} onDayOver={onDayOver} hooks={hooks} coachEnergy={coachOn ? hint.energy : undefined} tutorial={lesson} />
 					</div>
@@ -904,9 +935,9 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 		case 'test':
 			return <Commit key={g.log.length} g={g} head={head} dispatch={dispatch} coachEnergy={coachEnergy} />
 		case 'choose':
-			return <Choose g={g} head={head} dispatch={dispatch} />
+			return null // on the table: see `choosing`
 		case 'ask':
-			return <Ask head={head} dispatch={dispatch} />
+			return <Ask key={g.log.length + head.title + head.text} g={g} head={head} dispatch={dispatch} />
 		case 'pickHand':
 			return <PickHand key={head.key + g.log.length} g={g} head={head} dispatch={dispatch} />
 		case 'manual':
@@ -939,7 +970,14 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 				</div>
 			)
 		case 'travel':
-			return <Travel g={g} dispatch={dispatch} />
+			return (
+				<Travel g={g} dispatch={dispatch}>
+					<details>
+						<summary>{stratumOf(g.inst[g.location].id) ? 'Map of the arcology' : 'Map of the Valley'}</summary>
+						<MapView g={g} />
+					</details>
+				</Travel>
+			)
 		case 'dayOver':
 			return (
 				<div className="panel prompt over">
@@ -1220,98 +1258,6 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	)
 }
 
-function PickHand({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 'pickHand' }>; dispatch: Dispatch }) {
-	const R = g.rangers[head.ranger]
-	const pile = head.from === 'list' ? (head.cards ?? []) : head.from === 'hand' ? R.hand : R.discard
-	const [sel, setSel] = useState<number | null>(head.options.length === 1 ? head.options[0] : null)
-	return (
-		<div className="panel prompt">
-			<h3>{head.title}</h3>
-			<p>{head.text}</p>
-			<div className="hand mini">
-				{head.options.map((k) => (
-					<HandCard key={k} id={pile[k]} selected={sel === k} onClick={() => setSel(k)} />
-				))}
-			</div>
-			<div className="btns">
-				<button className="primary" disabled={sel == null} onClick={() => dispatch({ t: 'pickHand', index: sel })}>
-					{sel != null ? `Choose ${card(pile[sel]).name}` : 'Choose a card'}
-				</button>
-				{head.optional && <button onClick={() => dispatch({ t: 'pickHand', index: null })}>Skip</button>}
-			</div>
-		</div>
-	)
-}
-
-function Choose({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 'choose' }>; dispatch: Dispatch }) {
-	const [sel, setSel] = useState<number[]>([])
-	return (
-		<div className="panel prompt">
-			<h3>{head.title}</h3>
-			<p>{head.text}</p>
-			<p className="sub">{head.max === 1 ? 'Tap a glowing card on the table, or pick it here.' : head.min < head.max ? `Pick up to ${head.max}.` : `Pick ${head.max}.`}</p>
-			<ul className="options">
-				{head.options.map((u) => (
-					<li key={u}>
-						<button
-							className={sel.includes(u) ? 'on' : ''}
-							onClick={() => {
-								if (head.max === 1) dispatch({ t: 'choose', uids: [u] })
-								else setSel((x) => (x.includes(u) ? x.filter((y) => y !== u) : x.length < head.max ? [...x, u] : x))
-							}}
-						>
-							<img src={g.inst[u].faceDown ? imgUrl(card(g.inst[u].id).back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(g.inst[u].id, g.inst[u].side)} alt="" />
-							{shownName(g, g.inst[u])}
-						</button>
-					</li>
-				))}
-			</ul>
-			{head.max === 1 && head.min === 0 && <button onClick={() => dispatch({ t: 'choose', uids: [] })}>None</button>}
-			{head.max > 1 && (
-				<button className="primary" disabled={sel.length < head.min} onClick={() => dispatch({ t: 'choose', uids: sel })}>
-					Done
-				</button>
-			)}
-		</div>
-	)
-}
-
-function Ask({ head, dispatch }: { head: Extract<Prompt, { kind: 'ask' }>; dispatch: Dispatch }) {
-	return (
-		<div className="panel prompt">
-			<h3>{head.title}</h3>
-			{head.reveal != null && !head.cards && <img className="revealed" src={imgUrl(`${CHALLENGE[head.reveal].id}.jpg`)} alt="The challenge card you revealed" />}
-			{head.yes ? (
-				<p>{head.text}</p>
-			) : (
-				<p>
-					Is this true right now? <b>“{head.text}”</b>
-				</p>
-			)}
-			{head.options && head.options.length > 0 ? (
-				<div className={`btns options ${head.cards || head.faces ? 'with-cards' : ''}`}>
-					{head.options.map((o, k) => (
-						<button key={k} className={k === 0 && !head.cards && !head.faces ? 'primary' : ''} onClick={() => dispatch({ t: 'answer', yes: k === 0, pick: k })}>
-							{head.faces?.[k] != null && <img src={imgUrl(`${CHALLENGE[head.faces[k]!].id}.jpg`)} alt="" />}
-							{head.cards && <img src={head.cards[k] ? cardImg(head.cards[k]!) : imgUrl(`${CHALLENGE[head.reveal ?? 0].id}.jpg`)} alt="" />}
-							<IconText text={o} />
-						</button>
-					))}
-				</div>
-			) : (
-				<div className="btns">
-					<button className="primary" onClick={() => dispatch({ t: 'answer', yes: true })}>
-						<IconText text={head.yes ?? 'Yes'} />
-					</button>
-					<button onClick={() => dispatch({ t: 'answer', yes: false })}>
-						<IconText text={head.no ?? 'No'} />
-					</button>
-				</div>
-			)}
-		</div>
-	)
-}
-
 function Manual({ head, dispatch }: { head: Extract<Prompt, { kind: 'manual' }>; dispatch: Dispatch }) {
 	return (
 		<div className="panel prompt">
@@ -1427,48 +1373,6 @@ function Scout({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: '
 			<button className="primary" onClick={() => dispatch({ t: 'scouted', top: order.filter((x) => !x.bottom).map((x) => x.id), bottom: order.filter((x) => x.bottom).map((x) => x.id) })}>
 				Done{head.drawAfter ? ' and draw' : ''}
 			</button>
-		</div>
-	)
-}
-
-function Travel({ g, dispatch }: { g: Game; dispatch: Dispatch }) {
-	const why = canTravel(g)
-	const here = card(g.inst[g.location].id)
-	// places a card adds can be many (Elevated Passage): the map's own paths first
-	const ways = travelWays(g)
-	return (
-		<div className="panel prompt">
-			<h3>Travel?</h3>
-			{why ? <p className="warn">{why}</p> : <p>You've made enough progress at {here.name} to travel. Choose a nearby location, or stay.</p>}
-			{!why && (
-				<ul className="links">
-					{ways.map((l) => (
-						<li key={l.to + l.path + (l.via ?? '')}>
-							<span>
-								<b>{card(l.to).name}</b> <small>by {TERRAINS[l.path] ?? l.path}</small>
-								{card(l.to).pivotal && <small className="pivotal"> ✦ pivotal</small>}
-								{l.via && <small> · {l.via}</small>}
-								{l.why && l.path !== 'river' && <small className="locked"> 🔒 {l.why}</small>}
-							</span>
-							<span className="btns">
-								<button className="go-btn" disabled={!!l.why} title={l.why ?? ''} onClick={() => dispatch({ t: 'travel', to: l.to, camp: false, path: l.path })}>
-									Travel
-								</button>
-								<button disabled={!!l.why} onClick={() => dispatch({ t: 'travel', to: l.to, camp: true, path: l.path })}>
-									Travel &amp; camp
-								</button>
-							</span>
-						</li>
-					))}
-				</ul>
-			)}
-			<button className="primary stay-btn" onClick={() => dispatch({ t: 'stay' })}>
-				Stay here
-			</button>
-			<details>
-				<summary>{stratumOf(here.id) ? 'Map of the arcology' : 'Map of the Valley'}</summary>
-				<MapView g={g} />
-			</details>
 		</div>
 	)
 }

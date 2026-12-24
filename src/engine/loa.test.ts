@@ -98,6 +98,7 @@ test('down through the Arcology Threshold: Spire → the Chimney, the weather ch
 	g = apply(g, { t: 'guideRead' })
 	const ask = g.queue[0]
 	assert.ok(ask.kind === 'ask' && ask.options!.length === 3, 'travel, travel and camp, stay')
+	assert.deepEqual(ask.cards, ['03251', '03251', '01385'], 'each choice is a location card')
 	g = apply(g, { t: 'answer', yes: true, pick: 0 })
 	assert.equal(g.inst[g.location].id, '03251')
 	assert.equal(g.terrain, 'ancient_ruins')

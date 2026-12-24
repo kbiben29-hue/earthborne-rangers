@@ -1498,7 +1498,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				job.option = undefined
 				job.asked = undefined
 				const options = [...s.to.flatMap((d) => [`Travel to ${card(d.id).name}`, `Travel to ${card(d.id).name} and make camp`]), 'Stay here for now']
-				g.queue.unshift({ kind: 'ask', title: job.title, text: 'You can travel right away, even past ready obstacles:', ranger: r, options })
+				g.queue.unshift({ kind: 'ask', title: job.title, text: 'You can travel right away, even past ready obstacles:', ranger: r, options, cards: [...s.to.flatMap((d) => [d.id, d.id]), g.inst[g.location].id] })
 				job.picks[key] = [-1]
 				return 'wait'
 			}

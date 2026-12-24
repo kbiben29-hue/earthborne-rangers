@@ -910,19 +910,6 @@ img.big {
 .scout .hand-card {
 	width: 80px;
 }
-.links {
-	list-style: none;
-	padding: 0;
-}
-.links li {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
-	border-top: 1px solid var(--line);
-	padding: 6px 0;
-}
 .pivotal {
 	color: var(--gold);
 	font-weight: 700;
@@ -1064,23 +1051,6 @@ details summary {
 	}
 }
 
-.options {
-	list-style: none;
-	padding: 0;
-	display: grid;
-	gap: 6px;
-}
-.options button {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 100%;
-	text-align: left;
-}
-.options img {
-	width: 44px;
-	border-radius: 4px;
-}
 .last-test {
 	display: grid;
 	grid-template-columns: 54px 1fr;
@@ -2190,8 +2160,6 @@ body:has(.board.tabletop) {
 .moment-tag { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: rgba(30, 24, 12, 0.92); color: #f4ead2; border: 1px solid #e9c46a; border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; pointer-events: auto; }
 .moment-tag img { width: 38px; border-radius: 4px; }
 .moment-tag small { opacity: 0.7; }
-.btns.options { flex-direction: column; align-items: stretch; }
-.btns.options button { text-align: left; }
 .group-tag { margin-left: 6px; font-size: 0.7em; background: #e9c46a; color: #2b2010; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
 .helper { border-top: 1px dashed rgba(255, 255, 255, 0.2); margin-top: 6px; padding-top: 4px; }
 
@@ -2336,9 +2304,6 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 .badge.lamp {
 	background: rgba(255, 232, 160, 0.95);
 }
-.links .locked {
-	display: block;
-}
 
 /* the challenge card just revealed, and the cards that can change it */
 .prompt img.revealed {
@@ -2346,30 +2311,6 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line, #bbb); bord
 	border-radius: 6px;
 	display: block;
 	margin: 0 auto 8px;
-}
-.btns.options.with-cards {
-	display: flex;
-	flex-flow: row nowrap;
-	align-items: stretch;
-	overflow-x: auto;
-	gap: 8px;
-	padding-bottom: 6px;
-}
-.btns.options.with-cards button {
-	width: 112px;
-	flex: none;
-	padding: 6px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	font-size: 12px;
-	line-height: 1.25;
-	white-space: normal;
-}
-.btns.options.with-cards button > img {
-	width: 88px;
-	border-radius: 6px;
 }
 /* locations offered as a choice are printed sideways */
 .hand.mini .hand-card.land {
@@ -2585,6 +2526,104 @@ body::before {
 		left: max(8px, var(--sal));
 		right: max(8px, var(--sar));
 	}
+}
+
+/* choices are the cards themselves (Choices.tsx) */
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	margin: 6px 0;
+}
+.choice {
+	flex: 0 1 112px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 5px;
+	border-radius: 10px;
+	background: #fffaf0;
+	color: var(--ink);
+	border: 2px solid var(--gold);
+	font-weight: 400;
+	text-align: center;
+	white-space: normal;
+}
+.choice.land {
+	flex-basis: 146px;
+}
+.choice-pic {
+	position: relative;
+	display: block;
+}
+.choice-pic img {
+	display: block;
+	width: 100%;
+	aspect-ratio: 5 / 7;
+	object-fit: cover;
+	border-radius: 6px;
+}
+.choice.land .choice-pic img {
+	aspect-ratio: 7 / 5;
+}
+.choice.camp img {
+	filter: brightness(0.5) saturate(0.7) hue-rotate(-20deg);
+}
+.choice-camp {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	font-size: 2.2rem;
+}
+.choice-text {
+	font-size: 0.8rem;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+.choice-text small {
+	display: block;
+	color: var(--muted);
+}
+.choice:disabled {
+	border-color: var(--line);
+}
+.choice:disabled img {
+	filter: grayscale(1);
+}
+.choice.on {
+	box-shadow: 0 0 0 3px var(--forest);
+}
+/* marked on the table, waiting for Done */
+.board.picking .tile.selected::after {
+	content: '✓';
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	width: 30px;
+	height: 30px;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--forest);
+	color: #fff;
+	font-weight: 700;
+	z-index: 4;
+}
+.prompt img.revealed.land {
+	width: 118px;
+}
+.aimbar.with-cards {
+	flex-wrap: wrap;
+	justify-content: center;
+	border-radius: 16px;
+	max-height: 60dvh;
+	overflow: auto;
+}
+.aimbar.with-cards .choices {
+	flex-basis: 100%;
 }
 
 /* ------------------------------------------------ phone on its side (isSideways() in safe.ts is the same test)
@@ -2832,35 +2871,19 @@ body::before {
 		bottom: 52px;
 		z-index: 2;
 	}
-	.tray .prompt .btns.options.with-cards {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
-	}
-	.tray .prompt .btns.options.with-cards button {
-		min-width: 0;
-		width: auto;
-		padding: 6px;
-		font-size: 0.8rem;
-	}
-	.tray .prompt .btns.options.with-cards img {
-		max-width: 100%;
-	}
-	.tray .prompt .links {
+	.tray .prompt .choices {
+		gap: 6px;
 		margin: 4px 0;
 	}
-	.tray .prompt .links li {
-		padding: 3px 0;
-		gap: 2px 6px;
+	.choice {
+		flex-basis: 98px;
+		padding: 4px;
 	}
-	.tray .prompt .links .btns {
-		margin: 0;
-		flex-wrap: nowrap;
+	.choice.land {
+		flex-basis: 100px;
 	}
-	.tray .prompt .links button {
-		min-height: 32px;
-		padding: 2px 8px;
-		font-size: 0.82rem;
-		white-space: nowrap;
+	.choice-text {
+		font-size: 0.75rem;
 	}
 	/* the last test result shows over the surroundings, clear of the next prompt */
 	.board.tabletop .tray .last-test {
