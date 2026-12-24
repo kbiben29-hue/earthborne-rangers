@@ -10,7 +10,7 @@ older than the site; to build them, run **Actions → Release → Run workflow**
 Earthborne Rangers lets you play **Earthborne Rangers** (Earthborne Games) in a web browser: the whole
 *Lure of the Valley* campaign, day by day, for 1 to 4 Rangers on one device. It's a fan project with no
 official standing, and you need your own copy of the game: when a card or location sends you to the
-campaign guide, the game tells you which entry to read. For some entries (so far the start of the campaign, the Northern Outpost, and the missions from Rising Waters to The Valley's Secrets) it
+campaign guide, the game tells you which entry to read. For some entries (so far the start of the campaign, every location in the core box, the missions from Rising Waters to The Valley's Secrets, and Lure, Search and Rescue) it
 also adds the mission and writes on the tracker itself.
 
 ## What it does

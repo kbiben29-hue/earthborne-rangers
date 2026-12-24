@@ -226,6 +226,8 @@ export interface Game {
 	endAfterTurn?: string
 	/** What a guide entry has the game do once the new round's path cards are drawn. */
 	afterDraw?: Do[]
+	/** No path cards in the coming round (Meadow's festival, entry 8.2). */
+	noDraw?: boolean
 	/** The same, once arrival setup is done (read before the starting hands). */
 	afterArrival?: Do[]
 	/** Entries written above the next day when this one began. */

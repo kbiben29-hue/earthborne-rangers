@@ -1,9 +1,9 @@
 // Campaign guide entries the game carries out by itself (guide.ts), and the start of a campaign.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { card, CARDS, PREBUILT } from '../data/data'
+import { card, CARDS, CHALLENGE, PREBUILT } from '../data/data'
 import { dayOpens, finishDay, newCampaign, prebuiltRanger, readAtCamp, startChoices, startUnread, tutorialCampaign, type Campaign } from '../campaign/campaign'
-import { apply, guideTest, newDay, type DaySetup } from './engine'
+import { apply, guideTest, newDay, setAll, type DaySetup } from './engine'
 import { ENTRIES, entryDoes, guideSays, type Do } from './guide'
 import type { Game } from './types'
 
@@ -503,9 +503,238 @@ test('1.33: The Valley’s Secrets, once all thirteen are written, by the game o
 	assert.deepEqual([names(n), n.rewards], [[], ['01230']])
 	assert.ok(n.events.includes('Completed: The Valley’s Secrets (day 5)'))
 })
+// ---- Lure, Search and Rescue; the locations
+const QUIET = '01327'
+const KASENDE = '01371'
+const has = (g: Game, id: string) => Object.values(g.inst).find((i) => i.id === id && i.kind === 'path')
+const at = (location: string, day = 5, more: Partial<Campaign> = {}) => under({ location, day, history: [{ day: day - 1, summary: '' }], ...more })
+/** Someone who came along, with Helping Hand on them. */
+const helping = (id: string) => (g: Game) => {
+	added(g, id)
+	const uid = g.next++
+	g.inst[uid] = { uid, id: '01415', side: 'A', exhausted: false, progress: 0, harm: 0, tokens: 0, zone: 'attached', owner: null, attachedTo: uid - 1, kind: 'mission' }
+	g.missions.push(uid)
+}
+/** Puts challenge cards with these icons on top; `swap` = with the reshuffle icon. */
+const stackIcons = (g: Game, ...want: [sym: string, swap?: boolean][]) => {
+	const all = [...g.challenge, ...g.challengeDiscard.splice(0)]
+	const top = want.map(([sym, swap]) => all.splice(all.findIndex((c) => CHALLENGE[c].symbol === sym && !!CHALLENGE[c].reshuffle === !!swap), 1)[0])
+	g.challenge = [...top, ...all]
+}
+test('1.42: Lure turns to Confront once, the predator comes, and understanding the Mulcher helps', () => {
+	for (const wise of [true, false]) {
+		const c = under({ missions: [on('01428', 'A', { subject: QUIET })], events: wise ? ['Understood the Mulcher (day 2)'] : [] })
+		const { g } = reads(c, '1.42', [], (x) => {
+			// as on arrival: the job that sends you there still means to turn the mission (saves from before this did)
+			x.jobs = [{ title: 'Lure', eff: { text: '', pre: [], steps: [{ k: 'flip', to: { r: 'self' } }], auto: true }, src: x.missions[0], ranger: 0, effort: 0, target: null, that: null, stage: 'steps', i: 0, picks: {} }]
+		})
+		assert.deepEqual(missions(g), [`01428B:${QUIET}`])
+		assert.equal(has(g, QUIET)!.zone, 'reach')
+		assert.equal(has(g, QUIET)!.progress, wise ? 2 : 0)
+		// not dealt with today: it's still Lure on the tracker
+		assert.deepEqual(names(next(c, g)), [`01428A:${QUIET}`])
+	}
+})
+test('1.43 and 1.44: the predator is befriended or killed, and never comes back', () => {
+	for (const [entry, subject, reward] of [['1.43', QUIET, '01209'], ['1.43', '01326', '01217'], ['1.43', '01328', '01202'], ['1.44', QUIET, '01201'], ['1.44', '01326', '01210'], ['1.44', '01328', '01202']]) {
+		const c = under({ missions: [on('01428', 'B', { subject })] })
+		const { g } = reads(c, entry, [], (x) => added(x, subject))
+		assert.deepEqual(missions(g), [])
+		assert.ok(!setAll(g, 'The Valley').includes(subject))
+		const n = next(c, g)
+		assert.deepEqual([names(n), n.rewards], [[], [reward]])
+		assert.ok(!setAll(start(n), 'The Valley').includes(subject))
+		assert.ok(setAll(start(n), 'The Valley').length > 10)
+	}
+	// clearing it on the table: out of play, not in the path discard
+	const c = under({ missions: [on('01428', 'B', { subject: QUIET })] })
+	let g = structuredClone(open(start(c)).g)
+	if (!has(g, QUIET)) added(g, QUIET)
+	g = apply(g, { t: 'manual', op: { op: 'tokens', uid: has(g, QUIET)!.uid, what: 'progress', delta: 30 } })
+	const o = open(g)
+	assert.ok(o.read.includes('1.43'))
+	assert.equal(everywhere(o.g, QUIET), 0)
+})
+test('1.45: found in time, or with a predator about', () => {
+	for (const [day, wild] of [[5, 0], [3, 1]]) {
+		const c = under({ missions: [on('01429', 'A', { subject: LUNN, day })] })
+		const { g } = reads(c, '1.45', [], (x) => {
+			for (const i of Object.values(x.inst)) if (i.kind === 'path') delete x.inst[i.uid]
+			x.pathDeck = ['01340', '01326', ...x.pathDeck.filter((id) => !/Predator/.test(card(id).traits ?? ''))]
+		})
+		assert.equal(onTable(g, '01326') ? 1 : 0, wild)
+		assert.deepEqual(missions(g), [`01429B:${LUNN}`])
+		assert.equal(g.inst[g.missions[0]].attachedTo, has(g, LUNN)!.uid)
+		const n = next(c, g)
+		assert.deepEqual([names(n), n.missions[0].day], [[`01429B:${LUNN}`], 5])
+		// the next morning: 1.47 leaves nothing to do by hand
+		const morning = open(start({ ...n, location: '01380' }))
+		assert.ok(morning.read.includes('1.47'))
+		assert.equal(morning.g.inst[morning.g.missions[0]].attachedTo, has(morning.g, LUNN)!.uid)
+	}
+	// the goal met on the table: turned once, not twice
+	const c = under({ missions: [on('01429', 'A', { subject: LUNN })] })
+	const g = structuredClone(open(start(c)).g)
+	g.inst[g.missions[0]].tokens = 4
+	assert.deepEqual(missions(open(apply(g, { t: 'manual', op: { op: 'tokens', uid: g.location, what: 'progress', delta: 1 } })).g), [`01429B:${LUNN}`])
+})
+test('1.46: safe at a Ranger Station', () => {
+	for (const [subject, name] of [[LUNN, 'LUNN'], ['01348', 'VIRA'], [KASENDE, 'KASENDE']]) {
+		const c = under({ missions: [on('01429', 'B', { subject })] })
+		const r = reads(c, '1.46')
+		assert.equal(has(r.g, subject), undefined)
+		assert.deepEqual(r.read, ['1.46'])
+		const n = next(c, r.g)
+		assert.deepEqual(names(n), [])
+		assert.ok(n.events.includes(`SAVED ${name} (day 5)`))
+	}
+	const k = under({ missions: [on('01429', 'B', { subject: KASENDE }), on('01423')] })
+	assert.deepEqual(reads(k, '1.46').read, ['1.46', '76.1'])
+})
+test('floods leave damage at White Sky, Golden Shore and Kobo’s Market', () => {
+	for (const [place, name, entry] of [['01377', 'WHITE SKY', '3.1'], ['01381', 'GOLDEN SHORE', '12.2'], ['01386', 'KOBO’S MARKET', '16.2']]) {
+		const wet = open(start(at(place, 9, { events: [`${name} FLOODED (day 5)`] })))
+		assert.ok(wet.read.includes(entry), entry)
+		assert.ok(onTable(wet.g, '01336'))
+		assert.ok(!open(start(at(place, 9))).read.includes(entry))
+	}
+})
+test('White Sky under the waning moon: up to three humans of the Valley, picked as cards', () => {
+	const c = at('01377', 15)
+	const plain = open(start(at('01377', 14)))
+	assert.ok(!plain.read.includes('3.2'))
+	const o = open(start(c))
+	assert.ok(o.read.includes('3.2'))
+	assert.equal(o.asked.length, 3)
+	assert.ok(o.asked[0].length > o.asked[1].length && o.asked[0].at(-1) === 'Done')
+	const human = (id: string) => /Human/.test(card(id).traits ?? '') && card(id).set === 'The Valley'
+	assert.equal([...o.g.pathDeck, ...Object.values(o.g.inst).map((i) => i.id)].filter(human).length, 3)
+	// or nobody
+	const none = open(start(c), 99)
+	assert.equal(none.asked.length, 1)
+})
+test('Meadow’s festival: no setup, no path card, a partner each', () => {
+	const MEADOW = '01397'
+	const c = at(MEADOW, 6, { rangers: [prebuiltRanger('UndauntedSeeker', 'Ash'), prebuiltRanger('VoiceoftheElders', 'Bryn')] })
+	const { g, read, asked } = open(start(c), 2)
+	assert.ok(read.includes('8.2'))
+	assert.equal(asked.length, 2)
+	assert.equal(g.round, 1)
+	const table = Object.values(g.inst).filter((i) => i.kind === 'path')
+	const partners = table.filter((i) => /Human/.test(card(i.id).traits ?? ''))
+	assert.equal(table.length, 3)
+	assert.equal(partners.length, 2)
+	for (const [k, R] of g.rangers.entries()) assert.equal(g.inst[R.token!].owner, k)
+	assert.ok(onTable(g, '01331'))
+	assert.equal(path(g, '01328'), 1)
+	assert.ok(!g.noDraw)
+	// celebrated already, or another day: the usual setup
+	assert.ok(open(start({ ...c, events: ['CELEBRATED THE HARVEST FESTIVAL (day 6)'], day: 12 })).read.includes('8.1'))
+	const usual = open(start({ ...c, day: 7 }))
+	assert.ok(!usual.read.includes('8.2') && !onTable(usual.g, '01331'))
+	// the predator is gone once its Lure is done
+	assert.equal(path(open(start({ ...c, events: ['Completed: Confront (Ol’ Bloody Clicker) (day 3)'.replace('’', "'")] })).g, '01328'), 0)
+})
+test('Tumbledown: Kasende stays out until you look for her', () => {
+	const TUMBLEDOWN = '01413'
+	assert.equal(everywhere(open(start(at(TUMBLEDOWN))).g, KASENDE), 0)
+	assert.equal(everywhere(open(start(at(TUMBLEDOWN, 5, { events: [`Completed: Rescue (Kasende) (day 4)`] }))).g, KASENDE), 1)
+})
+test('the swamp ruins: a way on, or the Topographone', () => {
+	const away = reads(at('01380'), '9.2', [], (x) => added(x, '01316'))
+	assert.equal(has(away.g, '01316')!.exhausted, true)
+	const c = at('01408')
+	const r = reads(c, '9.2')
+	assert.deepEqual(r.read, ['9.2', '9.3'])
+	assert.deepEqual(next(c, r.g).rewards, ['01208'])
+	assert.deepEqual(next(c, reads(c, '23.1').g).rewards, ['01224'])
+})
+test('Helping Hand kept: Ar Tel, Nal and Dace', () => {
+	for (const [place, entry, sub, who, reward, event] of [
+		['01381', '12', '12.1', '01347', '01211', 'FOUND THE PERFECT FISHING SPOT'],
+		['01386', '16', '16.1', '01344', '01225', 'SPOKE WITH A SPIRIT'],
+		['01394', '19', '19.1', '01361', '01205', 'SEEN A PERSON FLY'],
+	]) {
+		const c = at(place)
+		const r = reads(c, entry, [], helping(who))
+		assert.deepEqual(r.read, [entry, sub])
+		assert.deepEqual(missions(r.g), [])
+		assert.equal(has(r.g, who), undefined)
+		const n = next(c, r.g)
+		assert.deepEqual([n.rewards, n.events], [[reward], [`${event} (day 5)`]])
+	}
+})
+test('The High Basin with Lyn: a Rotting Dolewood, only from the path deck', () => {
+	const c = at('01390')
+	for (const there of [true, false]) {
+		const { g, read } = reads(c, '18', [], (x) => {
+			helping('01354')(x)
+			for (const i of Object.values(x.inst)) if (i.id === '01287') delete x.inst[i.uid]
+			x.pathDeck = [...x.pathDeck.filter((id) => id !== '01287'), ...(there ? ['01287'] : [])]
+		})
+		assert.deepEqual(read, ['18', '18.1'])
+		assert.equal(onTable(g, '01287'), there)
+	}
+})
+test('24.1: the night on Greenbriar Knoll', () => {
+	const c = at('01395', 5, { rangers: [prebuiltRanger('UndauntedSeeker', 'Ash'), prebuiltRanger('VoiceoftheElders', 'Bryn')] })
+	let g = structuredClone(open(start(c)).g)
+	helping('01365')(g)
+	g.lead = 0
+	const energy = g.rangers[0].energy.AWA
+	const hurt = g.rangers[1].injuries
+	g.queue.unshift({ kind: 'guide', entry: '24', why: 'test', pack: 'Core' })
+	g = apply(apply(g, { t: 'guideRead' }), { t: 'guideRead' })
+	const total = g.challenge.length + g.challengeDiscard.length
+	g = structuredClone(g)
+	stackIcons(g, ['sun'], ['crest'], ['sun', true], ['crest'], ['mountain'], ['mountain'])
+	const draw = () => (g = apply(g, { t: 'answer', yes: true, pick: 0 }))
+	draw() // Ash: sun
+	draw() // Bryn: crest
+	draw() // Ash: sun with the reshuffle icon: in front of whom?
+	const who = g.queue[0]
+	assert.ok(who.kind === 'ask' && who.options?.length === 2 && who.cards?.every((x) => x && card(x).type === 'Role'))
+	draw() // kept: a pair
+	assert.ok(g.rewards.includes('01221'))
+	draw() // Bryn: a pair of crests
+	assert.equal(g.rangers[1].injuries, hurt + 1)
+	draw() // Ash: mountain
+	draw() // Ash again (Bryn is out): a pair
+	assert.equal(g.rangers[0].energy.AWA, energy + 1)
+	const scout = g.queue[0]
+	assert.ok(scout.kind === 'scout' && scout.ranger === 0 && scout.cards.length === 6)
+	g = apply(g, { t: 'scouted', top: scout.cards, bottom: [] })
+	assert.ok(g.queue[0].kind === 'ask')
+	g = apply(g, { t: 'answer', yes: false, pick: 1 })
+	assert.equal(g.challenge.length + g.challengeDiscard.length, total)
+	assert.equal(new Set(g.challenge).size, total)
+	assert.deepEqual([missions(g), has(g, '01365')], [[], undefined])
+	const n = next(c, g)
+	assert.deepEqual([n.rewards, n.events], [['01221'], ['FACED YOUR DEEPEST FEARS (day 5)']])
+})
+test('28.1: two ways through the Terravore', () => {
+	const c = at('01403')
+	for (const [pick, sym, tired, hurt] of [[0, 'sun', 0, 0], [0, 'mountain', 3, 0], [1, 'mountain', 0, 0], [1, 'crest', 0, 1]] as const) {
+		let before = [0, 0]
+		const { g } = reads(c, '28.1', [pick], (x) => {
+			stackIcons(x, [sym])
+			before = [x.rangers[0].fatigue.length, x.rangers[0].injuries]
+		})
+		if (!hurt) assert.equal(g.rangers[0].fatigue.length - before[0], tired)
+		assert.equal(g.rangers[0].injuries - before[1], hurt)
+		assert.deepEqual(next(c, g).rewards, ['01223'])
+	}
+})
+test('entries 3–28 and 1.42–1.47 are all in the table; the Legacy guide keeps its own', () => {
+	const all = ['1.42', '1.43', '1.44', '1.45', '1.46', '1.47', ...Array.from({ length: 26 }, (_, k) => String(k + 3)), '3.1', '3.2', '4.1', '8.1', '8.2', '9.1', '9.2', '9.3', '12.1', '12.2', '16.1', '16.2', '17.1', '18.1', '19.1', '23.1', '24.1', '28.1']
+	for (const e of all) assert.ok(entryDoes(e), e)
+	for (const e of ['5', '14', '15', '16', '19', '19.1', '23', '23.1', '24', '24.1', '25']) assert.equal(entryDoes(e, 'Core', 'LoA'), null)
+	const g = start(campaign())
+	for (const e of all) assert.ok(guideSays(entryDoes(e)!, guideTest(g), 5).every((s) => s && !/undefined/.test(s)), e)
+})
 test('the table names real cards', () => {
-	const look = (d: Do): string[] => [...('id' in d ? [d.id] : []), ...(d.do === 'travel' ? [d.to] : []), ...(d.do === 'if' ? [...d.then, ...(d.else ?? [])].flatMap(look) : []), ...(d.do === 'afterDraw' || d.do === 'afterArrival' ? d.then.flatMap(look) : []), ...(d.do === 'choose' ? d.options.flatMap((o) => [o.card, ...o.then.flatMap(look)]) : [])]
+	const look = (d: Do): string[] => [...('id' in d ? [d.id] : []), ...(d.do === 'travel' ? [d.to] : []), ...(d.do === 'if' ? [...d.then, ...(d.else ?? [])].flatMap(look) : []), ...(d.do === 'afterDraw' || d.do === 'afterArrival' || d.do === 'afterwards' ? d.then.flatMap(look) : []), ...(d.do === 'choose' ? d.options.flatMap((o) => [o.card, ...o.then.flatMap(look)]) : [])]
 	for (const book of Object.values(ENTRIES)) for (const list of Object.values(book)) for (const id of list.flatMap(look)) assert.ok(CARDS[id], id)
 	assert.ok(PREBUILT.UndauntedSeeker)
-	assert.equal(entryDoes('3'), null)
+	assert.equal(entryDoes('39'), null)
 })

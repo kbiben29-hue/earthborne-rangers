@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 266 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 280 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -53,7 +53,10 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
   The game now counts the thirteen notes and opens 1.33 by itself. The entries that write them belong to steps 7–9 (use the wording of `SECRETS` in
   `missions.ts`); until then Kris still writes them down. Also for step 9: 74 (Aell, with 74.4 moving a Flood), 76, 93 (the groups saved) and 94.4–94.6.
   Our readings: resting before 1.21, 1.26 or 1.29a doesn't fail the mission just given; 1.22 read as the day ends = tomorrow starts at Tumbledown.
-- [ ] **7. Mission entries 1.42–1.47, and entries 3–28.** Done as in step 5.
+- [x] (2026-12-24) **7. Mission entries 1.42–1.47, and entries 3–28.** Done as in step 5.
+  Entries 53.6 (Silaro), 84.7–84.9, 84.10, 84.11 (Tala) and 76.1, which these send you to, are still by hand until steps 8 and 9. The Legacy guide's own
+  versions of 5, 14–16, 19, 23–25 are by hand too. Also for step 9: 1.40, 1.41, 1.48, 1.49 and 95 (cross off FLOODED).
+  Our readings: 8.2 skips arrival setup, not the path deck; in 24.1 each pair counts once per Ranger; a finished Lure's predator is gone for good either way.
 - [ ] **8. Entries 39–69.** Done as in step 5.
 - [ ] **9. Entries 74–94,** then search all 383 again for any that were missed (about 79 offer a choice). Done when a test lists every entry the
   game still leaves to Kris, and the list is empty or explained.

@@ -11,7 +11,9 @@ export type When =
 	/** Gained or completed, either side of the card. */
 	| { met: { id: string; subject?: string } }
 	/** A mission card in play (that side up, if it matters). */
-	| { on: { id: string; side?: 'A' | 'B' } }
+	| { on: { id: string; side?: 'A' | 'B'; subject?: string } }
+	/** One of these days. */
+	| { day: number[] }
 	/** A mission completed, that side of the card. */
 	| { done: { id: string; side: 'A' | 'B' } }
 	/** A mission in play with at least this many bubbles checked off / interview tokens / days since it was received. */
@@ -60,10 +62,34 @@ export type Do =
 	/** `camp`: as if you had camped there, with that path terrain; 'here' = where you are, and nothing you were just given counts as failed. */
 	| { do: 'endDay'; camp?: 'here' | { at: string; terrain: string } }
 	| { do: 'reward'; id: string }
+	/** Turn this mission to its other side (Lure → Confront, Search → Rescue): its subject joins a Ranger the players choose. */
+	| { do: 'turn'; id: string }
+	/** Once what this entry puts into play is there. */
+	| { do: 'afterwards'; then: Do[] }
+	/** Progress per Ranger on the predator of Confront. */
+	| { do: 'calm'; n: number }
+	/** The next predator of the path deck, within reach of a Ranger the players choose. */
+	| { do: 'bringNext' }
+	/** Out of its set for the rest of the campaign (`goneForGood()` reads it off the tracker). */
+	| { do: 'forGood'; id: string }
+	/** The Helping Hand on this card goes back to the collection. */
+	| { do: 'helped'; id: string }
+	| { do: 'exhaustBeings' }
+	/** Up to this many humans of the Valley set, chosen by the players, shuffled into the path deck. */
+	| { do: 'guests'; n: number }
+	/** Meadow's festival: no arrival setup and no path card in the first round. */
+	| { do: 'noSetup' }
+	/** Each Ranger's dancing partner: any human, within their reach, with their Ranger token. */
+	| { do: 'partners' }
+	/** Draw a challenge card; without one of these icons, … */
+	| { do: 'draw'; safe: ('sun' | 'mountain' | 'crest')[]; else: Do[] }
+	| { do: 'injury'; n: number }
+	/** The night on Greenbriar Knoll (24.1). `at`: how it stands, by Ranger. */
+	| { do: 'night'; at?: Night }
 	/** Write an entry above the day this many days from now (once: a copy still ahead stays where it is). */
 	| { do: 'above'; entry: string; days: number }
-	/** Search the box or the path deck for a path card and put it into play. */
-	| { do: 'find'; id: string }
+	/** Search the box or the path deck (`deck`: only there) for a path card and put it into play. */
+	| { do: 'find'; id: string; deck?: boolean }
 	/** This path card isn't in the path deck here. */
 	| { do: 'leaveOut'; id: string }
 	| { do: 'discard'; id: string }
@@ -75,6 +101,14 @@ export type Do =
 	| { do: 'if'; when: When; then: Do[]; else?: Do[] }
 	/** `not`: can't be chosen then. With one option left, it's taken. */
 	| { do: 'choose'; options: GuideOption[] }
+export interface Night {
+	turn: number
+	/** Challenge cards in front of each Ranger. */
+	front: number[][]
+	out: boolean[]
+	/** Pairs already dealt with. */
+	got: string[][]
+}
 export interface GuideOption {
 	label: string
 	/** The card shown for it. */
@@ -121,6 +155,19 @@ const KASENDE = '01371'
 const GRUB = '01334'
 const DOWNPOUR = '01374'
 const CONNECTED = '01230'
+const LURED = '01428' // Lure; B = Confront
+const VIRA = '01348'
+const QUIET = '01327'
+const UMBRA = '01326'
+const CLICKER = '01328'
+const SILARO = '01350'
+const TALA = '01322'
+const AR_TEL = '01347'
+const SEILO = '01355'
+const LYN = '01354'
+const DACE = '01361'
+const JARIS = '01365'
+const DAMAGE = '01336'
 const BEFRIENDED = 'BEFRIENDED THE VERDESSIAN'
 const FIXED = 'FIXED UP NORTHERN OUTPOST'
 
@@ -179,6 +226,26 @@ const VERDESSIAN_TRAIL: { id: string; side: 'A' | 'B' }[] = [
 	{ id: VINES, side: 'A' },
 	{ id: VINES, side: 'B' },
 ]
+
+/** Confront: this predator is dealt with, one way or the other (1.43 and 1.44). */
+const predators = (rewards: Record<string, string>): Do[] =>
+	Object.entries(rewards).map(
+		([subject, reward]): Do => ({
+			do: 'if',
+			when: { on: { id: LURED, side: 'B', subject } },
+			then: [{ do: 'complete', id: LURED, side: 'B', subject }, { do: 'forGood', id: subject }, { do: 'reward', id: reward }, { do: 'soothe', n: 2 }],
+		}),
+	)
+/** Someone brought to a Ranger Station (1.46). */
+const saved = (subject: string, name: string, ...more: Do[]): Do => ({
+	do: 'if',
+	when: { on: { id: SEARCH, side: 'B', subject } },
+	then: [{ do: 'putBack', id: subject }, { do: 'complete', id: SEARCH, side: 'B', subject }, { do: 'event', text: `SAVED ${name}` }, { do: 'soothe', n: 2 }, ...more],
+})
+/** "If … is in play, go to …" at the top of a location's entry; the rest of it is read afterwards. */
+const visit = (id: string, entry: string): Do => ({ do: 'if', when: { inPlay: id }, then: [{ do: 'go', entry }] })
+/** A Helping Hand done at the place it was about. */
+const favour = (id: string, reward: string, event: string): Do[] => [{ do: 'reward', id: reward }, { do: 'helped', id }, { do: 'discard', id }, { do: 'event', text: event }]
 
 /** By guide (pack of the box), then entry. */
 export const ENTRIES: Record<string, Record<string, Do[]>> = {
@@ -362,6 +429,19 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		'1.32': [arrived(LONE_TREE), { do: 'gain', id: REMOVE, side: 'B' }, { do: 'endDay', camp: 'here' }],
 		// The Valley’s Secrets: all thirteen written (SECRETS in missions.ts)
 		'1.33': [{ do: 'complete', id: REMOVE, side: 'B' }, { do: 'reward', id: CONNECTED }],
+		// Lure: the predator comes (the sub-entries A–D are all here)
+		'1.42': [
+			{ do: 'turn', id: LURED },
+			{ do: 'if', when: { event: 'UNDERSTOOD THE MULCHER' }, then: [{ do: 'afterwards', then: [{ do: 'calm', n: 2 }, { do: 'soothe', n: 1 }] }] },
+		],
+		// Confront, by progress and by harm
+		'1.43': predators({ [QUIET]: '01209', [UMBRA]: '01217', [CLICKER]: '01202' }),
+		'1.44': predators({ [QUIET]: '01201', [UMBRA]: '01210', [CLICKER]: '01202' }),
+		// Search: found, with a predator about if it took 2 days or more
+		'1.45': [{ do: 'if', when: { has: { id: SEARCH, side: 'A', what: 'days', min: 2 } }, then: [{ do: 'bringNext' }] }, { do: 'turn', id: SEARCH }],
+		'1.46': [saved(LUNN, 'LUNN'), saved(VIRA, 'VIRA'), saved(KASENDE, 'KASENDE', { do: 'if', when: { on: { id: REMOVE, side: 'A' } }, then: [{ do: 'go', entry: '76.1' }] })],
+		// Rescue in the morning: morning() in engine.ts puts them into play
+		'1.47': [],
 		// Journey: the entry of the place you've reached
 		'1.50': (
 			[
@@ -373,13 +453,83 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 				[LONE_TREE, '1.32'],
 			] as const
 		).map(([at, entry]): Do => ({ do: 'if', when: { at }, then: [{ do: 'go', entry }] })),
+		// ---- Locations. White Sky
+		'3': [
+			visit(SILARO, '53.6'),
+			visit(TALA, '84.7'),
+			{ do: 'if', when: { event: 'WHITE SKY FLOODED' }, then: [{ do: 'go', entry: '3.1' }], else: [{ do: 'if', when: { day: [15, 16, 17, 18, 19, 20] }, then: [{ do: 'go', entry: '3.2' }] }] },
+		],
+		'3.1': [{ do: 'find', id: DAMAGE }],
+		'3.2': [{ do: 'guests', n: 3 }],
+		// Spire, Branch, The Fractured Wall
+		'5': [visit(SILARO, '53.6'), visit(TALA, '84.8')],
+		'6': [visit(SILARO, '53.6'), visit(TALA, '84.9')],
+		'7': [],
+		// Meadow, and its festival
+		'8': [
+			visit(TALA, '84.10'),
+			{ do: 'if', when: { event: 'CELEBRATED THE HARVEST FESTIVAL' }, then: [{ do: 'go', entry: '8.1' }], else: [{ do: 'if', when: { day: [6, 12, 18, 24, 30] }, then: [{ do: 'go', entry: '8.2' }] }] },
+		],
+		'8.1': [],
+		'8.2': [{ do: 'noSetup' }, { do: 'find', id: '01331' }, { do: 'shuffleIn', id: CLICKER, n: 1 }, { do: 'partners' }],
+		// Marsh of Rebirth; Heart of the Swamp; the Overgrown Ruins
+		'9': [],
+		'9.1': [],
+		'9.2': [{ do: 'if', when: { at: MARSH }, then: [{ do: 'go', entry: '9.3' }], else: [{ do: 'exhaustBeings' }] }],
+		'9.3': [{ do: 'reward', id: '01208' }],
+		// Tumbledown
+		'10': [visit(TALA, '84.11'), { do: 'if', when: { met: { id: SEARCH, subject: KASENDE } }, then: [], else: [{ do: 'leaveOut', id: KASENDE }] }],
+		'11': [],
+		// Golden Shore
+		'12': [{ do: 'if', when: { inPlay: AR_TEL }, then: [{ do: 'go', entry: '12.1' }], else: [{ do: 'if', when: { event: 'GOLDEN SHORE FLOODED' }, then: [{ do: 'go', entry: '12.2' }] }] }],
+		'12.1': favour(AR_TEL, '01211', 'FOUND THE PERFECT FISHING SPOT'),
+		'12.2': [{ do: 'find', id: DAMAGE }],
+		'13': [],
+		'14': [],
+		'15': [],
+		// Kobo's Market
+		'16': [{ do: 'if', when: { inPlay: NAL }, then: [{ do: 'go', entry: '16.1' }], else: [{ do: 'if', when: { event: "KOBO'S MARKET FLOODED" }, then: [{ do: 'go', entry: '16.2' }] }] }],
+		'16.1': favour(NAL, '01225', 'SPOKE WITH A SPIRIT'),
+		'16.2': [{ do: 'find', id: DAMAGE }],
+		// The Philosopher's Garden and The High Basin: what clearing Seilo or Lyn there does is in their own entries
+		'17': [visit(SEILO, '17.1')],
+		'17.1': [],
+		'18': [visit(LYN, '18.1')],
+		'18.1': [{ do: 'find', id: '01287', deck: true }],
+		// The Plummet
+		'19': [visit(DACE, '19.1')],
+		'19.1': favour(DACE, '01205', 'SEEN A PERSON FLY'),
+		'20': [],
+		'21': [],
+		'22': [],
+		// Headwaters Station: the dive
+		'23': [],
+		'23.1': [{ do: 'reward', id: '01224' }],
+		// Greenbriar Knoll
+		'24': [visit(JARIS, '24.1')],
+		'24.1': [{ do: 'night' }, { do: 'helped', id: JARIS }, { do: 'discard', id: JARIS }, { do: 'event', text: 'FACED YOUR DEEPEST FEARS' }],
+		'25': [],
+		'26': [],
+		'27': [],
+		// Terravore
+		'28': [],
+		'28.1': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Take the path along the side: a sun is safe, or 3 fatigue each', card: '01403', then: [{ do: 'draw', safe: ['sun'], else: [{ do: 'fatigue', n: 3 }] }] },
+					{ label: 'Take the log through the pool: a sun or a mountain is safe, or 1 injury each', card: '01287', then: [{ do: 'draw', safe: ['sun', 'mountain'], else: [{ do: 'injury', n: 1 }] }] },
+				],
+			},
+			{ do: 'reward', id: '01223' },
+		],
 	},
 	LoA: {
 		'1': [{ do: 'weather', id: '01374' }, { do: 'gain', id: DESCENT, side: 'A' }],
 	},
 }
 /** Entries of the core guide that the Legacy guide has its own version of (it comes first in that campaign). */
-const LOA_OWN = ['1']
+const LOA_OWN = ['1', '5', '14', '15', '16', '19', '19.1', '23', '23.1', '24', '24.1', '25']
 
 /** What an entry does, or null when it's still followed by hand. */
 export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | null {
@@ -431,7 +581,33 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 			case 'above':
 				return [`writes entry ${d.entry} above day ${day + d.days}`]
 			case 'find':
-				return test({ inPlay: d.id }) ? [] : [`puts ${card(d.id).name} into play`]
+				return test({ inPlay: d.id }) ? [] : [d.deck ? `puts ${card(d.id).name} into play, if there’s one in the path deck` : `puts ${card(d.id).name} into play`]
+			case 'turn':
+				return test({ on: { id: d.id, side: 'A' } }) ? [`turns ${missionTitle(d.id)} over to ${missionTitle(d.id, 'B')} and puts the one it’s about into play within reach of a Ranger you choose`] : []
+			case 'afterwards':
+				return guideSays(d.then, test, day)
+			case 'calm':
+				return [`adds ${d.n} progress per Ranger to the predator`]
+			case 'bringNext':
+				return ['puts the next predator from the path deck within reach of a Ranger you choose']
+			case 'forGood':
+				return [`takes ${card(d.id).name} out of the Valley set for good`]
+			case 'helped':
+				return ['takes back Helping Hand']
+			case 'exhaustBeings':
+				return ['exhausts each being']
+			case 'guests':
+				return [`lets you pick up to ${d.n} humans from the Valley set to shuffle into the path deck`]
+			case 'noSetup':
+				return ['skips arrival setup and the first round’s path cards']
+			case 'partners':
+				return ['lets each Ranger pick a dancing partner']
+			case 'draw':
+				return ['draws a challenge card']
+			case 'injury':
+				return [`has each Ranger suffer ${d.n} ${d.n > 1 ? 'injuries' : 'injury'}`]
+			case 'night':
+				return ['deals the challenge cards, asking each Ranger in turn to draw or pass']
 			case 'leaveOut':
 				return [`leaves ${card(d.id).name} out of the path deck`]
 			case 'discard':
@@ -456,7 +632,7 @@ export const optionsOf = (d: Extract<Do, { do: 'choose' }>, test: (w: When) => b
 export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: string): boolean =>
 	list.every((d) => {
 		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
-		if (d.do !== 'go') return d.do !== 'choose' && d.do !== 'scout' && d.do !== 'bring'
+		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night'].includes(d.do)
 		const next = entryDoes(d.entry, 'Core', story)
 		return !!next && asksNothing(next, test, story)
 	})
