@@ -219,6 +219,12 @@ export type Step =
 	| { k: 'asRanger'; steps: StepWhen[] }
 	/** The Better Part of Valor, with the being just chosen */
 	| { k: 'valor' }
+	/** All is Clay: move beings and features, each area keeping its number of path cards. */
+	| { k: 'clay' }
+	/** A move that Essays on Shepherding could have stopped, and didn't. */
+	| { k: 'moveNow'; zone: 'along' | 'reach' | 'surroundings' | 'player'; owner: number; noAmbush?: boolean; nextTo?: number }
+	/** Gratitude of the Valley, for one Ranger. */
+	| { k: 'gratitude' }
 	| { k: 'exhaustAll'; f: Filter }
 	/** Discard the facedown cards attached to this card. */
 	| { k: 'dropFacedown' }

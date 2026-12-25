@@ -27,3 +27,6 @@ Moved from CLAUDE.md (index there).
 - During a test: Conductor is a `TestExtra` with `hand` (tapped in the hand on the test screen) and `double`. Influential: `commit()` queues the `sway` step at
   the being's place in the challenge order, instead of its effects; it asks again after each pick. Go Forth, Fearless Ranger: `goForth` sets `g.bonus` with
   `bold` (who played it); `startTest()` doubles the difficulty (`bold.n` on the prompt = before doubling), `commit()` soothes and records the feats.
+- Moving: All is Clay is the `clay` step (`clay()` = what can move; the prompt's `even` makes the `choose` intent refuse an uneven pick, `uneven()`).
+  Essays on Shepherding: `moveCard()` calls `shepherd()`, which puts the question in front and makes the move later (`moveNow`); pass `own` for a move the
+  Ranger chose. Gratitude of the Valley: `gratitude` step per Ranger, `thanks()` = the gear it can help (not offered when there is none).

@@ -1134,7 +1134,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 					let area = s.area
 					if (area === 'sameAsThat') {
 						const t = job.that?.[0] != null ? g.inst[job.that[0]] : null
-						if (t && !staysPut(g, u, t.zone, t.owner)) {
+						if (t && !staysPut(g, u, t.zone, t.owner) && !(!rangersOwn(g, job) && shepherd(g, u, { k: 'moveNow', zone: t.zone as 'reach', owner: t.owner ?? r, nextTo: t.uid }))) {
 							i.zone = t.zone
 							i.owner = t.owner
 							i.attachedTo = null
@@ -1147,11 +1147,11 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 						if (!others.length) return
 						const pick = job.picks[key + 'r']?.[0]
 						const R = pick != null ? g.rangers.findIndex((x) => x.roleUid === pick) : others[0]
-						moveCard(g, u, 'reach', R >= 0 ? R : others[0])
+						moveCard(g, u, 'reach', R >= 0 ? R : others[0], false, false, rangersOwn(g, job))
 						return
 					}
 					if (!area || area === 'other') area = i.zone === 'reach' ? 'along' : 'reach'
-					moveCard(g, u, area, i.zone === 'reach' && area === 'reach' ? (i.owner ?? r) : r, s.noAmbush)
+					moveCard(g, u, area, i.zone === 'reach' && area === 'reach' ? (i.owner ?? r) : r, s.noAmbush, false, rangersOwn(g, job))
 				},
 				'a card to move',
 			)
@@ -1966,6 +1966,74 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			for (const u of got) addTokens(g, u, 'progress', 1)
 			return 'ok'
 		}
+		case 'moveNow': {
+			const u = job.that?.[0]
+			if (u == null || !g.inst[u]) return 'ok'
+			moveCard(g, u, s.zone, s.owner, s.noAmbush || s.nextTo != null, true)
+			return 'ok'
+		}
+		case 'clay': {
+			const all = clay(g)
+			const got = job.picks[key]
+			if (!got) {
+				if (!clayFits(g)) return 'ok'
+				g.queue.unshift({ kind: 'choose', title: job.title, text: 'Tap the beings and features that trade places.', options: all, min: 0, max: all.length, key, ranger: r, even: true })
+				return 'wait'
+			}
+			const areas = ['along', ...g.rangers.map((_, k) => `reach:${k}`)]
+			const cardOf = (a: string) => (a === 'along' ? g.location : g.rangers[Number(a.slice(6))].roleUid)
+			const moves: [number, string][] = []
+			const uids = got.filter((u) => g.inst[u])
+			// a path card takes the place of another one that moves, never in its own area
+			let left = uids.filter((u) => g.inst[u].kind === 'path')
+			const free = left.map((u) => areaOf(g, u))
+			for (const u of [...left, ...uids.filter((x) => g.inst[x].kind !== 'path')]) {
+				const path = g.inst[u].kind === 'path'
+				if (path) left = left.filter((x) => x !== u)
+				const to = areas.filter((a) => {
+					if (a === areaOf(g, u)) return false
+					if (!path) return true
+					const f = free.slice()
+					if (!f.includes(a)) return false
+					f.splice(f.indexOf(a), 1)
+					return areas.every((b) => left.filter((x) => areaOf(g, x) === b).length + f.filter((x) => x === b).length <= left.length)
+				})
+				if (!to.length) return 'ok'
+				const p = to.length === 1 ? [cardOf(to[0])] : choose(g, job, `${key}:${u}`, to.map(cardOf), 1, `Where does ${nameOf(g, u)} go? Tap a Ranger (within their reach)${to.includes('along') ? ' or the location (along the way)' : ''}.`)
+				if (!p) return 'wait'
+				const a = to.find((x) => cardOf(x) === p[0]) ?? to[0]
+				if (path) free.splice(free.indexOf(a), 1)
+				moves.push([u, a])
+			}
+			for (const [u, a] of moves) moveCard(g, u, a === 'along' ? 'along' : 'reach', a === 'along' ? r : Number(a.slice(6)), true, true)
+			return 'ok'
+		}
+		case 'gratitude': {
+			const R = g.rangers[r]
+			const { gear, hand } = thanks(g, r)
+			const p = job.picks[`${key}h`]
+			if (hand.length && !p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `${R.name}: equip a gear from your hand for free?${gear.length ? ' Or skip, to add 2 tokens to one of your equipped gear.' : ''}`, ranger: r, key: `${key}h`, from: 'hand', options: hand, optional: true })
+				return 'wait'
+			}
+			if (p && p[0] >= 0) {
+				const [id] = R.hand.splice(p[0], 1)
+				if (/\bUnique\b/.test((card(id).text ?? '').split('\n')[0])) for (const o of zoneCards(g, 'player', r)) if (o.id === id) removeInst(g, o.uid, 'discard')
+				const uid = addInst(g, id, 'player', r, 'ranger')
+				g.inst[uid].deckOf = r
+				log(g, `${R.name} equips ${card(id).name} for free.`)
+				inline(g, () => gearPlayed(g, r, uid))
+				return 'ok'
+			}
+			if (!gear.length) return 'ok'
+			const to = job.picks[`${key}t`]
+			if (!to) {
+				g.queue.unshift({ kind: 'choose', title: job.title, text: `${R.name}: add 2 tokens to which of your gear?`, options: gear, min: 0, max: 1, key: `${key}t`, ranger: r })
+				return 'wait'
+			}
+			if (to.length) addTokens(g, to[0], 'tokens', 2)
+			return 'ok'
+		}
 		case 'valor': {
 			// The Better Part of Valor: "That being fatigues that Ranger … a number of path cards equal to the chosen being's presence"
 			const u = job.that?.[0]
@@ -2387,7 +2455,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			if (!p) return 'wait'
 			R.token = p[0]
 			log(g, `${R.name}'s Ranger token moves to ${nameOf(g, p[0])}.`)
-			if (g.inst[p[0]].zone !== 'reach' || g.inst[p[0]].owner !== r) moveCard(g, p[0], 'reach', r)
+			if (g.inst[p[0]].zone !== 'reach' || g.inst[p[0]].owner !== r) moveCard(g, p[0], 'reach', r, false, false, true)
 			return 'ok'
 		}
 		case 'flood': {
@@ -2976,6 +3044,9 @@ function attachRangerCard(g: Game, r: number, id: string, host: number) {
 	const ap = flat(id).match(/Attach to an? \w+, and add (\d+) ?\[progress\] to it/i)
 	if (ap) addTokens(g, host, 'progress', hammock(g, r, host, Number(ap[1])))
 }
+const CLAY = '03034'
+const ESSAYS = '03010'
+const GRATITUDE = '03201'
 const NO_FEAR = '03028'
 const VALOR = '03058'
 const DEEPER = '03012'
@@ -4228,7 +4299,7 @@ function legacyStep(g: Game, act: MissionAct, job: Job, key: string, pickOne: (o
 			if (!c.length) return 'ok'
 			const p = pickOne(c, 'which being leads the way?')
 			if (!p) return 'wait'
-			moveCard(g, p[0], 'along', r)
+			moveCard(g, p[0], 'along', r, false, false, true)
 			addMark(g, p[0], 'guidance', mark(g, p[0], 'guidance'))
 			return 'ok'
 		}
@@ -5527,6 +5598,7 @@ function offers(g: Game, ev: Ev): Offer[] {
 			if (seen.has(`${id}/${via}`)) continue
 			seen.add(`${id}/${via}`)
 			if (ev.e === 'success' && SUCCESS_RESPONSE.test(flat(id))) continue
+			if (id === GRATITUDE && !g.rangers.some((_, n) => Object.values(thanks(g, n)).some((x) => x.length))) continue
 			for (const a of parsedOf(id).abilities) {
 				if (a.kind !== 'response' || !a.timing) continue
 				if (timingOf(a.timing)?.some((on) => onMatches(g, on, ev, null, k))) out.push({ src: null, id, ctl: k, a, moment: true, via })
@@ -6677,8 +6749,51 @@ function staysPut(g: Game, uid: number, zone: Inst['zone'], owner: number | null
 	if (i.faceDown || nameOf(g, uid) !== 'Romping Lutrinal' || (i.zone === zone && (zone !== 'reach' || i.owner === owner))) return false
 	return spiritPays(g, '03054', 1, 'the Romping Lutrinal stays where it is')
 }
-function moveCard(g: Game, uid: number, zone: 'along' | 'reach' | 'surroundings' | 'player', owner: number, noAmbush = false, byHand = false) {
+/** The effect comes from a Ranger's own card: nobody is asked whether to stop that move. */
+function rangersOwn(g: Game, job: Job): boolean {
+	const i = job.src != null ? g.inst[job.src] : undefined
+	if (i) return i.kind === 'ranger' || i.kind === 'role'
+	return g.rangers.some((R) => R.discard.some((id) => card(id).name === job.title))
+}
+/** Essays on Shepherding: "Use 1 essay: When a being would move, it does not." True: the move waits for the answer. */
+function shepherd(g: Game, uid: number, to: Extract<Step, { k: 'moveNow' }>): boolean {
+	const i = g.inst[uid]
+	if (i.faceDown || typeOf(g, uid) !== 'Being' || (i.zone === to.zone && (to.zone !== 'reach' || i.owner === to.owner))) return false
+	const book = Object.values(g.inst).find((x) => x.id === ESSAYS && x.zone === 'player' && x.kind === 'ranger' && !x.faceDown && x.tokens > 0)
+	if (!book) return false
+	const name = nameOf(g, uid)
+	const where = to.zone === 'reach' ? `within reach of ${rangerName(g, to.owner)}` : to.zone === 'along' ? 'along the way' : 'away'
+	const a: Step[] = [{ k: 'payCard', uid: book.uid, exhaust: false, use: 1 }, { k: 'note', text: `${name} does not move.` }]
+	addJob(g, { title: nameOf(g, book.uid), eff: { text: '', pre: [], steps: [{ k: 'either', a, b: [to], la: `${nameOf(g, book.uid)} (1 essay): ${name} stays where it is`, lb: `${name} moves ${where}` }], auto: true }, src: book.uid, ranger: controller(g, book) ?? 0, that: [uid] }, 'front')
+	return true
+}
+/** All is Clay: what it can move. (A Romping Lutrinal its spirit would hold back can't trade places.) */
+function clay(g: Game): number[] {
+	const held = Object.values(g.inst).some((i) => i.id === '03054' && i.kind === 'ranger' && !i.faceDown && i.progress >= 1)
+	return onTable(g)
+		.filter((i) => !i.faceDown && i.attachedTo == null && ['along', 'reach'].includes(i.zone) && ['Being', 'Feature'].includes(typeOf(g, i.uid)) && !(held && nameOf(g, i.uid) === 'Romping Lutrinal'))
+		.map((i) => i.uid)
+}
+/** Is there any move All is Clay could make? */
+function clayFits(g: Game): boolean {
+	const all = clay(g)
+	return all.some((u) => g.inst[u].kind !== 'path') || new Set(all.map((u) => areaOf(g, u))).size > 1
+}
+/** All is Clay: path cards only trade places, so no area can send out more than the others together. */
+function uneven(g: Game, uids: number[]): boolean {
+	const from = uids.filter((u) => g.inst[u]?.kind === 'path').map((u) => areaOf(g, u))
+	return from.some((a) => from.filter((b) => b === a).length * 2 > from.length)
+}
+/** Gratitude of the Valley: the gear of Ranger k that can get tokens, and the gear in their hand. */
+function thanks(g: Game, k: number): { gear: number[]; hand: number[] } {
+	return {
+		gear: zoneCards(g, 'player', k).filter((i) => !i.faceDown && typeOf(g, i.uid) === 'Gear' && matches(g, i.uid, { hasTokens: true }, null)).map((i) => i.uid),
+		hand: g.rangers[k].hand.map((id, n) => (card(id).type === 'Gear' ? n : -1)).filter((n) => n >= 0),
+	}
+}
+function moveCard(g: Game, uid: number, zone: 'along' | 'reach' | 'surroundings' | 'player', owner: number, noAmbush = false, byHand = false, own = false) {
 	if (!byHand && staysPut(g, uid, zone, owner)) return
+	if (!byHand && !own && shepherd(g, uid, { k: 'moveNow', zone, owner, noAmbush })) return
 	const i = g.inst[uid]
 	i.zone = zone
 	i.owner = zone === 'reach' || zone === 'player' ? owner : null
@@ -6832,7 +6947,7 @@ export function equipUsed(g: Game, r: number) {
 		return s + Math.max(Math.min(1, e), e - pouch)
 	}, 0)
 }
-export const isResponse = (id: string) => /^\s*Res?ponse:/i.test(flat(id).replace(/^Manifestation\. ?/, ''))
+export const isResponse = (id: string) => /^\s*Res?ponse:/i.test(flat(id).replace(/^(Manifestation\.|Personal Reward \([^)]*\)\.) ?/, ''))
 
 function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 	const r = it.ranger
@@ -6869,6 +6984,7 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 	if (c.type === 'Attachment' && it.target != null && !inReachOf(g, r, id, it.target)) return `${c.name} attaches to a being within reach.`
 	if (id === NO_FEAR && !candidates(g, POWERLESS, { ranger: r } as Job).length) return `${c.name}: no being in play has 0 presence.`
 	if (id === GO_FORTH && !g.rangers.some((x) => ASPECTS.some((a) => x.energy[a] - (x === R && a === c.aspect ? Number(costOf(id)) || 0 : 0) > 0))) return `${c.name}: no Ranger has energy left for a test.`
+	if (id === CLAY && !clayFits(g)) return `${c.name}: nothing can trade places right now.`
 	if (id === VALOR && !candidates(g, NEAR_ANYONE, { ranger: r } as Job).length) return `${c.name}: there is no being within reach.`
 	const response = isResponse(id)
 	if (!response) {
@@ -7872,6 +7988,7 @@ function step(g: Game, it: Intent): string | null {
 		case 'choose': {
 			if (head?.kind !== 'choose') return 'Nothing to choose.'
 			if (it.uids.length < head.min || it.uids.length > head.max || it.uids.some((u) => !head.options.includes(u))) return `Choose ${head.min === head.max ? head.min : `${head.min}–${head.max}`}.`
+			if (head.even && uneven(g, it.uids)) return 'Path cards trade places: pick as many in one area as in the others.'
 			const job = g.jobs[0]
 			if (job) job.picks[head.key] = it.uids
 			g.queue.shift()

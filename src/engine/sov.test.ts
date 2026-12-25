@@ -592,3 +592,110 @@ test('Go Forth, Fearless Ranger: a test at double difficulty; success soothes 2 
 	poor.rangers[0].energy = { AWA: 0, FIT: 1, FOC: 0, SPI: 0 }
 	assert.match(playIt(poor, '03061').err ?? '', /no Ranger has energy/)
 })
+
+const clear2 = (): Game => {
+	const g = structuredClone(settle(newDay({ ...setup(), rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('UndauntedSeeker', 'Bo')] })))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	for (const R of g.rangers) Object.assign(R, { hand: [], energy: { AWA: 5, FIT: 5, FOC: 5, SPI: 5 } })
+	return g
+}
+const reload = (g: Game): Game => JSON.parse(JSON.stringify(g))
+
+test('All is Clay: path cards trade places, without ambush, and each area keeps its number', () => {
+	const g0 = table()
+	put(g0, '01083', 'player') // Stave of the Sun: a conduit
+	const doe = path(g0, '01264', 'along')
+	assert.match(playIt(g0, '03034').err ?? '', /trade places/)
+	const hare = path(g0, '01262', 'along')
+	const lut = path(g0, '01276', 'reach') // ambush
+	const irix = path(g0, '01268', 'reach')
+	const g = reload(playIt(g0, '03034').g)
+	const h = g.queue[0]
+	assert.ok(h?.kind === 'choose')
+	assert.deepEqual(h.options.slice().sort(), [doe, hare, lut, irix].sort())
+	assert.match(tryApply(g, { t: 'choose', uids: [doe] }).err ?? '', /as many/)
+	assert.match(tryApply(g, { t: 'choose', uids: [doe, hare, lut] }).err ?? '', /as many/)
+	const x = apply(g, { t: 'choose', uids: [doe, lut] })
+	assert.deepEqual([doe, hare, lut, irix].map((u) => x.inst[u].zone), ['reach', 'along', 'along', 'reach'])
+	const back = playIt({ ...x, rangers: x.rangers.map((R) => ({ ...R, rested: false })), inst: { ...x.inst, [put(x, '01083', 'player')]: x.inst[x.next - 1] } }, '03034')
+	assert.equal(back.err, null)
+	const f = back.g.rangers[0].fatigue.length
+	const y = apply(back.g, { t: 'choose', uids: [doe, lut] })
+	assert.deepEqual([y.inst[lut].zone, y.rangers[0].fatigue.length], ['reach', f])
+	assert.equal(apply(g, { t: 'choose', uids: [] }).inst[doe].zone, 'along')
+})
+
+test('All is Clay with two Rangers: asks where a card goes only when there is a choice', () => {
+	const g0 = clear2()
+	put(g0, '01083', 'player')
+	const a = path(g0, '01264', 'along')
+	const b = path(g0, '01262', 'reach', { owner: 0 })
+	const c = path(g0, '01268', 'reach', { owner: 1 })
+	let g = apply(playIt(g0, '03034').g, { t: 'choose', uids: [a, b, c] })
+	const h = g.queue[0]
+	assert.ok(h?.kind === 'choose')
+	assert.deepEqual(h.options, g.rangers.map((R) => R.roleUid))
+	g = apply(g, { t: 'choose', uids: [g.rangers[1].roleUid] })
+	assert.equal(g.queue[0]?.kind, undefined)
+	assert.deepEqual([a, b, c].map((u) => [g.inst[u].zone, g.inst[u].owner]), [['reach', 1], ['along', null], ['reach', 0]])
+})
+
+test('Essays on Shepherding: 1 essay stops a being that would move, not one you move yourself', () => {
+	const g0 = table()
+	const book = put(g0, '03010', 'player')
+	const irix = path(g0, '01268', 'along')
+	const flora = path(g0, '01262', 'reach')
+	// the Irix's sun effect: "If this being is along the way, move it within reach."
+	let g = apply(g0, { t: 'test', ranger: 0, src: null, test: 'connect', target: flora })
+	g = apply(top(g, 'sun'), { t: 'commit', energy: 1, discards: [], extra: 0 })
+	for (let k = 0; k < 9 && g.queue.length && !(g.queue[0].kind === 'ask' && /Essays/.test(g.queue[0].title)); k++) g = apply(g, g.queue[0].kind === 'ask' ? { t: 'answer', yes: false } : { t: 'choose', uids: (g.queue[0] as { options: number[] }).options.slice(0, 1) })
+	g = reload(g)
+	assert.equal(g.queue[0]?.kind, 'ask')
+	assert.equal(g.inst[irix].zone, 'along')
+	const stop = apply(g, { t: 'answer', yes: true })
+	assert.deepEqual([stop.inst[irix].zone, stop.inst[book].tokens], ['along', 1])
+	const go = apply(g, { t: 'answer', yes: false })
+	assert.deepEqual([go.inst[irix].zone, go.inst[book].tokens], ['reach', 2])
+	// its own first line: no question
+	let own = apply(g0, { t: 'ability', ranger: 0, uid: book, line: 0 })
+	own = apply(own, { t: 'choose', uids: [irix] })
+	assert.deepEqual([own.queue.length, own.inst[irix].zone, own.inst[book].tokens], [0, 'reach', 1])
+})
+
+test('Gratitude of the Valley: on arrival each Ranger adds 2 tokens to a gear or equips one for free', () => {
+	const g0 = clear2()
+	assert.match(playIt(g0, '03201').err ?? '', /Response/)
+	g0.inst[g0.location].progress = 99
+	g0.rangers[0].hand = ['03201']
+	g0.rangers[1].hand = ['03010']
+	const stave = put(g0, '01083', 'player')
+	let g = g0
+	for (const r of [0, 1]) g = apply(g, { t: 'rest', ranger: r })
+	const asked = (x: Game) => x.queue[0]?.kind === 'ask' && /Gratitude/.test(x.queue[0].title)
+	for (let k = 0; k < 20 && !asked(g); k++) {
+		const h = g.queue[0]
+		if (h?.kind === 'travel') {
+			g = apply(g, { t: 'travel', to: card(g.inst[g.location].id).links![0].to, camp: false, path: card(g.inst[g.location].id).links![0].path })
+		} else if (h?.kind === 'ask') g = apply(g, { t: 'answer', yes: false })
+		else if (h?.kind === 'choose') g = apply(g, { t: 'choose', uids: h.options.slice(0, h.min) })
+		else if (h?.kind === 'guide') g = apply(g, { t: 'guideRead' })
+		else break
+	}
+	assert.ok(asked(g), 'offered on arrival')
+	g = apply(g, { t: 'answer', yes: true })
+	assert.ok(g.rangers[0].discard.includes('03201'))
+	const seen: string[] = []
+	for (let k = 0; k < 4 && g.queue.length && 'title' in g.queue[0] && /Gratitude/.test(g.queue[0].title); k++) {
+		const h = g.queue[0]
+		seen.push(`${h.kind}${'ranger' in h ? h.ranger : ''}`)
+		if (h.kind === 'choose') {
+			const n = g.inst[stave].tokens
+			g = apply(g, { t: 'choose', uids: [stave] })
+			assert.equal(g.inst[stave].tokens, n + 2)
+		} else if (h.kind === 'pickHand' && h.ranger === 0) g = apply(g, { t: 'pickHand', index: null })
+		else if (h.kind === 'pickHand') g = apply(g, { t: 'pickHand', index: h.options.find((n) => g.rangers[1].hand[n] === '03010')! })
+	}
+	assert.ok(seen.includes('choose0') && seen.includes('pickHand1'), seen.join())
+	const essays = Object.values(g.inst).find((i) => i.id === '03010')
+	assert.deepEqual([essays?.owner, essays?.tokens, g.rangers[1].hand.includes('03010')], [1, 2, false])
+})

@@ -2763,6 +2763,9 @@ body::before {
 	font-size: 0.85rem;
 	white-space: nowrap;
 }
+.aimbar > button {
+	flex: none;
+}
 .drawer.mini,
 .board.tabletop .tray.asking.tucked {
 	display: none;

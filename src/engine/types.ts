@@ -166,7 +166,7 @@ export type Prompt =
 			/** Group test: every Ranger may commit energy and icons. */
 			group?: boolean
 	  }
-	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number }
+	| { kind: 'choose'; title: string; text: string; options: number[]; min: number; max: number; key: string; ranger: number; /** All is Clay: the choice must leave each area its number of path cards. */ even?: boolean }
 	/** Pick a card in a Ranger's hand (or discard pile), or from a list of cards. */
 	| { kind: 'pickHand'; title: string; text: string; ranger: number; key: string; from: 'hand' | 'discard' | 'list'; cards?: string[]; options: number[]; optional: boolean }
 	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[]; /** The challenge card just revealed (Throng of Life, Probability Compass): its picture is shown. */ reveal?: number; /** Card shown on each option. */ cards?: (string | null)[]; /** Challenge card shown on each option (numbers in CHALLENGE). */ faces?: (number | null)[] }
