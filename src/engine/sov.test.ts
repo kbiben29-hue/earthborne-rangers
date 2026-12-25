@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { card, CARDS, PREBUILT } from '../data/data'
-import { apply, availableTests, canTravel, commonTargetOk, equipUsed, newDay, testOptions, tryApply, zoneCards, type DaySetup } from './engine'
+import { apply, availableTests, canTravel, commonTargetOk, equipUsed, newDay, parsedOf, testOptions, tryApply, zoneCards, type DaySetup } from './engine'
 import type { Game, Inst } from './types'
 import { finishDay, newCampaign } from '../campaign/campaign'
 
@@ -502,4 +502,93 @@ test('The Better Part of Valor: fatigued by the being, it is shuffled away, then
 	assert.ok(q?.kind === 'scout' && q.cards.length === 2)
 	const d = apply(g, { t: 'scouted', top: [q.cards[1]], bottom: [q.cards[0]] })
 	assert.ok(d.log.some((l) => l.includes(`draws ${card(q.cards[1]).name}`)), d.log.slice(-5).join('\n'))
+})
+
+const P1 = (id: string) => parsedOf(id).challenge
+/** Starts a common test on a being, with these cards in hand. */
+function testOn(g0: Game, hand: string[], target: number, key = 'connect'): Game {
+	const g = structuredClone(g0)
+	g.rangers[0].hand = hand
+	return apply(g, { t: 'test', ranger: 0, src: null, test: key, target })
+}
+/** A challenge card with this icon on top, no modifier in SPI below 0. */
+function top(g: Game, sym: string): Game {
+	g = structuredClone(g)
+	g.challenge.unshift(CHALLENGE.findIndex((c) => c.symbol === sym && c.SPI >= 0 && !c.reshuffle))
+	return g
+}
+
+test('Conductor: fits any test for a conduit token and 1 fatigue each, and doubles the energy', () => {
+	const g0 = table()
+	const buck = path(g0, '01262', 'reach')
+	const none = testOn(g0, ['03035'], buck)
+	assert.ok(none.queue[0]?.kind === 'test' && !testOptions(none, none.queue[0]).extras.some((x) => x.double), 'no conduit')
+	const rod = put(g0, '01092', 'player', { tokens: 1 })
+	const one = testOn(g0, ['03035', '03035'], buck)
+	assert.ok(one.queue[0]?.kind === 'test')
+	assert.deepEqual(testOptions(one, one.queue[0]).extras.filter((x) => x.double).map((x) => x.hand), [0], 'one token, one Conductor')
+
+	const g = commit(one, 2, ['c0'])
+	assert.equal(g.lastTest?.base, 4)
+	assert.deepEqual([g.rangers[0].hand, g.rangers[0].discard.includes('03035'), g.rangers[0].energy.SPI], [['03035'], true, 3])
+	assert.ok(g.log.some((l) => /1 fatigue.*Conductor|Conductor.*1 fatigue/.test(l)), g.log.slice(-8).join('\n'))
+	assert.equal(g.inst[rod].tokens, g.log.some((l) => /1 song/i.test(l)) ? 1 : 0)
+	const both = structuredClone(one)
+	both.inst[rod].tokens = 2
+	assert.equal(commit(both, 2, ['c0', 'c1']).lastTest?.base, 8)
+})
+
+test('Influential: after a success you pick which of the being\'s challenge effects resolve, or none', () => {
+	const being = Object.values(CARDS).find((c) => c.pack === 'Core' && c.back === 'path' && c.type === 'Being' && Object.keys(P1(c.id)).length === 2 && !/Obstacle|Friendly|Disconnected/.test(c.text ?? ''))!.id
+	const syms = Object.keys(P1(being))
+	const g0 = table()
+	const u = path(g0, being, 'reach')
+	g0.inst[u].progress = 0
+	const start = top(testOn(g0, ['03030'], u), syms[0])
+	const go = (discards: number[], diff = 1) => apply(start, { t: 'commit', energy: 1, discards, extra: 0, diff })
+	const asked = go([0])
+	const q = asked.queue[0]
+	assert.ok(q?.kind === 'ask' && q.title === 'Influential' && q.options!.length === 3, JSON.stringify(q))
+	assert.ok(q.options![0].includes(P1(being)[syms[0] as 'sun']!.text), 'the revealed one first')
+	assert.deepEqual(q.cards, [being, being, null])
+	const no = apply(asked, { t: 'answer', yes: true, pick: 2 })
+	assert.ok(no.log.some((l) => /no challenge effect of/.test(l)))
+	assert.deepEqual([no.chal?.done.length ?? 0, no.jobs.length, no.queue.length], [0, 0, 0])
+	// not committed, or failed: as usual
+	for (const g of [go([]), go([0], 9)]) assert.ok(!g.queue.some((x) => x.kind === 'ask' && x.title === 'Influential'))
+	// the other effect instead of the revealed one
+	const other = apply(asked, { t: 'answer', yes: true, pick: 1 })
+	const next = other.queue[0]
+	assert.ok(next?.kind === 'ask' && next.options!.length === 2 && next.options![1] === 'No more')
+})
+
+test('Go Forth, Fearless Ranger: a test at double difficulty; success soothes 2 and records the first difficulty in feats', () => {
+	const two = structuredClone(settle(newDay({ ...setup(), rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('UndauntedSeeker', 'Bo')] })))
+	for (const i of Object.values(two.inst)) if (i.kind === 'path') delete two.inst[i.uid]
+	for (const R of two.rangers) R.energy = { AWA: 5, FIT: 5, FOC: 5, SPI: 5 }
+	const buck = path(two, '01262', 'along')
+	two.rangers[1].rested = true
+	two.rangers[1].fatigue = two.rangers[1].deck.splice(0, 4)
+	const ask = playIt(two, '03061').g
+	assert.ok(ask.queue[0]?.kind === 'choose' && ask.queue[0].options.length === 2)
+	const ready = apply(ask, { t: 'choose', uids: [ask.rangers[1].roleUid] })
+	assert.deepEqual([ready.bonus, ready.lastTurn], [{ ranger: 1, bold: 0 }, 0])
+	const t = apply(ready, { t: 'test', ranger: 1, src: null, test: 'connect', target: buck })
+	const h = t.queue[0]
+	assert.ok(h?.kind === 'test' && h.bold)
+	assert.deepEqual([h.diff, h.again], [2 * h.bold.n, undefined])
+	const f0 = t.rangers[1].fatigue.length
+	const won = commit(t, 5)
+	assert.ok(won.lastTest?.success)
+	assert.deepEqual(won.records, [{ ranger: 0, what: 'feat', n: h.bold.n }])
+	assert.ok(won.log.some((l) => /soothes 2/.test(l)) && f0 >= 4)
+	assert.deepEqual([won.bonus, won.lastTurn, won.acting, won.rangers[1].rested], [undefined, 0, null, true])
+	const lost = apply(top(t, 'sun'), { t: 'commit', energy: 1, discards: [], extra: 0, diff: 20 })
+	assert.equal(lost.records?.length ?? 0, 0)
+	// a table saved while the test is waiting loads as it was
+	assert.equal(apply(JSON.parse(JSON.stringify(ready)), { t: 'test', ranger: 1, src: null, test: 'connect', target: buck }).queue[0]?.kind, 'test')
+	// no energy left for a test: it can't be played
+	const poor = table()
+	poor.rangers[0].energy = { AWA: 0, FIT: 1, FOC: 0, SPI: 0 }
+	assert.match(playIt(poor, '03061').err ?? '', /no Ranger has energy/)
 })

@@ -261,9 +261,9 @@ export function Board({
 	}, [lk, lessonOn, g])
 
 	useEffect(() => {
-		const r = head && 'ranger' in head ? head.ranger : g.acting
+		const r = head && 'ranger' in head ? head.ranger : (g.acting ?? g.bonus?.ranger)
 		if (r != null && r >= 0 && r < g.rangers.length && (!seat || seat.includes(r))) setMe(r)
-	}, [head, g.acting, g.rangers.length, seat?.join()])
+	}, [head, g.acting, g.bonus?.ranger, g.rangers.length, seat?.join()])
 	// a Ranger just became someone else's: go to one of yours
 	useEffect(() => {
 		if (seat?.length && !seat.includes(me)) setMe(seat[0])
@@ -305,7 +305,7 @@ export function Board({
 	const coachBtn = (k: string) => (hint.buttons?.includes(k) ? 'coach' : '')
 
 	const R = g.rangers[me]
-	// Dace: one more test right away
+	// Dace, or Go Forth, Fearless Ranger: a test right away
 	const again = g.bonus?.ranger === me
 	const turnWhy = canTakeTurn(g, me, again)
 	const myTurnOk = turnWhy == null || turnWhy === 'role'
@@ -501,7 +501,7 @@ export function Board({
 		g.phase === 'turns' && !head
 			? g.rangers.every((r) => r.rested)
 				? ''
-				: `${R.name}${again ? ' may take another test (dodging every path card)' : `'s turn${useRole ? ' (exhausts role)' : ''}`}`
+				: `${R.name}${again ? (g.bonus?.bold != null ? ': ×2 difficulty test' : ' may take another test (dodging every path card)') : `'s turn${useRole ? ' (exhausts role)' : ''}`}`
 			: PHASE[g.phase]
 	const lastPath = g.pathDiscard[g.pathDiscard.length - 1]
 
@@ -1149,7 +1149,8 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	const tok = tokenEffort(g, head.ranger, head.target)
 	const free = xsOn.some((x) => x.free)
 	const minE = free || (head.group && helpEnergy > 0) ? 0 : 1
-	const total = Math.max(0, Math.min(energy, max) + icons + tok + extra + boosts.length + helpEnergy + helpIcons + xsOn.reduce((n, x) => n + x.effort, 0) + opt.mods.reduce((n, m) => n + m.effort, 0))
+	const times = 2 ** xsOn.filter((x) => x.double).length
+	const total = Math.max(0, (Math.min(energy, max) + helpEnergy) * times + icons + tok + extra + boosts.length + helpIcons + xsOn.reduce((n, x) => n + x.effort, 0) + opt.mods.reduce((n, m) => n + m.effort, 0))
 	const dodges = (dodgeRole ? 1 : 0) + xsOn.reduce((n, x) => n + x.dodge, 0) + resp.reduce((n, h) => n + (opt.responses.find((x) => x.hand === h && x.kind === 'dodge')?.n ?? 0), 0)
 	const hurting = opt.inWay.filter((u) => !has(g, u, 'Friendly')).sort((a, b) => presence(g, b) - presence(g, a))
 	const fat = hurting.slice(dodges).reduce((n, u) => n + Math.max(0, presence(g, u) - buffers), 0)
@@ -1162,6 +1163,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 				{head.group && <small className="group-tag">group test</small>}
 			</h3>
 			{head.mt != null && head.src != null && g.inst[head.src] && <p className="sub">{nameOf(g, head.src)} asks for this test{head.group ? ': every Ranger can add energy and icons.' : '.'} Difficulty {head.diff}.</p>}
+			{head.bold && <p className="sub">Go Forth, Fearless Ranger: the difficulty is doubled, from {head.bold.n} to {2 * head.bold.n}.</p>}
 			{head.card && <p className="sub">From {card(head.card).name}. Difficulty {head.diff}.</p>}
 			{head.target != null && g.inst[head.target] && <p className="sub">Interacting with {nameOf(g, head.target)}.</p>}
 			{hurting.length > 0 && (
@@ -1205,6 +1207,8 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 					if (respIdx.has(i)) return null
 					const n = iconsOf(i)
 					const canV = opt.versatile.includes(i)
+					const any = opt.extras.find((x) => x.hand === i)
+					if (any) return <HandCard key={i} id={id} selected={xs.includes(any.key)} note="energy ×2" onClick={() => toggleX(any)} />
 					return (
 						<HandCard
 							key={i}
@@ -1225,6 +1229,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 					)
 				})}
 			</div>
+			{times > 1 && <p className="sub">Conductor: your energy counts double. It costs 1 token from a conduit and 1 fatigue each.</p>}
 			{vers.length > 0 && <p className="sub">Versatile: you suffer 1 fatigue for each one you commit this way.</p>}
 			{opt.boosts.length > 0 && (
 				<div className="checks">
@@ -1235,7 +1240,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 					))}
 				</div>
 			)}
-			{(opt.extras.length > 0 || opt.mods.length > 0) && (
+			{(opt.extras.some((x) => x.hand == null) || opt.mods.length > 0) && (
 				<div className="checks">
 					{opt.mods.map((m, k) => (
 						<p className="sub" key={k}>
@@ -1253,7 +1258,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 							</div>
 						</>
 					)}
-					{opt.extras.filter((x) => !x.card).map((x) => (
+					{opt.extras.filter((x) => !x.card && x.hand == null).map((x) => (
 						<label className="check" key={x.key}>
 							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => toggleX(x)} /> {x.label}
 						</label>

@@ -294,6 +294,10 @@ export type Step =
 	| { k: 'salvage'; id?: string; from?: number }
 	/** Carbonforged Drum: resolve one more challenge effect of an active being this test. */
 	| { k: 'drum' }
+	/** Influential: the player picks which challenge effects of the tested being (`target`) resolve; `done`: those already picked. */
+	| { k: 'sway'; done: string[] }
+	/** Go Forth, Fearless Ranger: a Ranger may take a test now, at double difficulty. */
+	| { k: 'goForth' }
 	/** Gus the Mole: the top path card's presence as progress on a card in play of its type. */
 	| { k: 'topCard' }
 	/** The fatigue you suffered this test goes to the bottom of your deck. */

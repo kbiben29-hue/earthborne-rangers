@@ -24,3 +24,6 @@ Moved from CLAUDE.md (index there).
 - A Deeper Connection: `addTokens()` discards it instead of adding harm; `inReachOf()` = "Attach to a being within reach". Show No Fear and The Better
   Part of Valor (`valor` step): `play()` refuses them when no being fits. The Brilliant Gardener: `cardTest` picks a feature (or none), `easier()` lowers
   the difficulty for flora, for the moment and for the aspiration card alike.
+- During a test: Conductor is a `TestExtra` with `hand` (tapped in the hand on the test screen) and `double`. Influential: `commit()` queues the `sway` step at
+  the being's place in the challenge order, instead of its effects; it asks again after each pick. Go Forth, Fearless Ranger: `goForth` sets `g.bonus` with
+  `bold` (who played it); `startTest()` doubles the difficulty (`bold.n` on the prompt = before doubling), `commit()` soothes and records the feats.

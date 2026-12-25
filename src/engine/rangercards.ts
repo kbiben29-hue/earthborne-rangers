@@ -251,6 +251,8 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	'03016A:test0': eff('Add 1 progress to the feature and record 1 seed.', { k: 'addTok', what: 'progress', amt: one, to: { r: 'target' } }, { k: 'record', what: 'seed', n: 1 }),
 	'03028A:play': eff('Discard a being with 0 presence (a predator goes on top of the path deck).', { k: 'chooseSome', f: POWERLESS, amt: one, min: 1 }, { k: 'topOfPath', to: that, when: { c: 'thatIs', f: w('predator') } }, { k: 'discard', to: that }),
 	'03058A:play': eff('Choose a being: it fatigues the Ranger it is within reach of and is shuffled into the path deck. They scout cards equal to its presence, then draw 1.', { k: 'chooseSome', f: NEAR_ANYONE, amt: one, min: 1 }, { k: 'valor' }),
+	// Go Forth, Fearless Ranger (startTest() doubles the difficulty, commit() records the feats). Conductor: testExtras(); Influential: commit()
+	'03061A:play': eff('Choose a Ranger to perform a test at double difficulty. If they succeed: they soothe 2 fatigue, and you record feats equal to the difficulty before doubling.', { k: 'goForth' }),
 	'03204A:ab0': eff('Gain 1 energy of any type.', { k: 'energy', n: 1, gain: true }),
 
 	// ---- Rewards
@@ -403,4 +405,4 @@ export function attachesTo(text: string): Filter {
 	return { words: [what] }
 }
 /** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
-export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Essays on Shepherding', 'A Circuitous Route', 'All is Clay', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Conductor', 'Influential', 'Gratitude of the Valley'])
+export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Essays on Shepherding', 'A Circuitous Route', 'All is Clay', 'The Tale of Two Rivers', 'Gratitude of the Valley'])
