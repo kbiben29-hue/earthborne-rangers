@@ -183,6 +183,7 @@ export function presence(g: Game, uid: number, who: number | null = g.acting ?? 
 	const boat = who != null ? g.rangers[who]?.token : null
 	if (boat != null && g.inst[boat]?.owner === who && /treat the presence of all water features as 1 lower/i.test(flat(g.inst[boat].id)) && typeOf(g, uid) === 'Feature') n += traitsOf(g, uid).includes('water') ? -1 : 1
 	if (i.zone === 'reach' && lantern(g, i.owner)) n += 1
+	n -= g.dim?.[uid] ?? 0
 	return Math.max(0, n)
 }
 export function keywords(g: Game, uid: number): string[] {
@@ -594,7 +595,7 @@ export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', are
 	const p = parsedOf(id)
 	if (p.guide && !quiet) readEntry(g, id, p.guide, `${c.name} entered play`)
 	missionsOnEnter(g, uid, r)
-	if (zone === 'reach' && p.keywords.includes('Ambush') && has(g, uid, 'Ambush') && ambush !== 'none') {
+	if (zone === 'reach' && p.keywords.includes('Ambush') && has(g, uid, 'Ambush') && ambush !== 'none' && !(c.name === 'Pouncing Atrox' && spiritPays(g, '03046', 2, 'the Atrox enters play without ambush'))) {
 		if (ambush === 'injury') injure(g, r, 1)
 		else sufferFatigue(g, r, presence(g, uid, r), `${c.name} (ambush)`)
 	}
@@ -722,6 +723,7 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 		if (typeof t !== 'number' || i.harm >= t) return false
 	}
 	if (f.presenceWithinTokens && presence(g, uid) > (job?.src != null ? (g.inst[job.src]?.tokens ?? 0) : 0)) return false
+	if (f.presenceWithinProgress && presence(g, uid) > (job?.src != null ? (g.inst[job.src]?.progress ?? 0) : 0)) return false
 	if (f.presenceWithinEffort && presence(g, uid) > ((job as Job | null)?.effort ?? 0)) return false
 	if (f.mine && (i.zone !== 'player' || i.owner !== job?.ranger)) return false
 	// path moments don't enter play (unless one stays in the surroundings or attached)
@@ -875,8 +877,10 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 		case 'selfZone': {
 			const i = job.src != null ? g.inst[job.src] : null
 			const z = i ? (i.attachedTo != null ? g.inst[i.attachedTo]?.zone : i.zone) : null
-			const ok = z === c.zone
-			return c.negate ? !ok : ok
+			const ok = (z === c.zone) !== !!c.negate
+			// "If this being is along the way, move it …": "it" is this card, not the one being tested (Circling Irix)
+			if (ok && i && job.that == null) job.that = [i.uid]
+			return ok
 		}
 		case 'selfTok': {
 			const i = job.src != null ? g.inst[job.src] : null
@@ -1122,7 +1126,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 					let area = s.area
 					if (area === 'sameAsThat') {
 						const t = job.that?.[0] != null ? g.inst[job.that[0]] : null
-						if (t) {
+						if (t && !staysPut(g, u, t.zone, t.owner)) {
 							i.zone = t.zone
 							i.owner = t.owner
 							i.attachedTo = null
@@ -1246,9 +1250,10 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				if (s.then === 'discard') {
 					g.pathDiscard.push(id)
 					log(g, `${card(id).name} is found in the path deck and discarded.`)
-				} else putPathInPlay(g, id, r, 'finds')
+				} else job.that = [putPathInPlay(g, id, r, 'finds')]
 				return 'ok'
 			}
+			job.that = []
 			log(g, `No ${s.f.words?.join(' or ') ?? 'card'} to find.`)
 			return 'ok'
 		}
@@ -2092,6 +2097,25 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				},
 				'a card',
 			)
+		case 'dim':
+			return each(
+				s.to,
+				(u) => {
+					const n = job.lastAmt ?? 0
+					g.dim = { ...(g.dim ?? {}), [u]: (g.dim?.[u] ?? 0) + n }
+					log(g, `${nameOf(g, u)}'s presence is ${n} lower until the end of the turn.`)
+				},
+				'a card',
+			)
+		case 'hush':
+			return each(
+				s.to,
+				(u) => {
+					g.hush = [...(g.hush ?? []), u]
+					log(g, `${nameOf(g, u)}'s challenge effects don't resolve for the rest of this test.`)
+				},
+				'a card',
+			)
 		case 'cardTest': {
 			const t = parsedOf(s.id).tests[s.i]
 			const R = g.rangers[r]
@@ -2117,7 +2141,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			const u = job.that?.[0]
 			if (u == null || !g.inst[u]) return 'ok'
 			const syms = (['sun', 'mountain', 'crest'] as Sym[]).filter((y) => P(g, u).challenge[y])
-			const jobFor = (y: Sym): Job => ({ ...job, title: `${nameOf(g, u)} ${SYM_LABEL[y]}`, src: u, eff: P(g, u).challenge[y]!, stage: 'cond', i: 0, picks: {}, that: null, target: null })
+			const jobFor = (y: Sym): Job => ({ ...job, title: `${nameOf(g, u)} ${SYM_LABEL[y]}`, src: u, eff: P(g, u).challenge[y]!, stage: 'cond', i: 0, picks: {}, that: null, target: null, chal: job.chal && !g.inst[u].exhausted })
 			if (s.k === 'resolveOne' && syms.length > 1) {
 				if (!job.picks[key]) {
 					job.option = undefined
@@ -2855,7 +2879,7 @@ function runJobs(g: Game) {
 		if (job.stage === 'cond') {
 			// Rulebook, Challenge Effects: cards cleared or exhausted by the test or an earlier challenge effect don't resolve theirs.
 			const si = job.chal && job.src != null ? g.inst[job.src] : null
-			if (job.chal && (!si || (si.exhausted && si.kind === 'path') || (si.exhausted && si.kind === 'ranger'))) {
+			if (job.chal && (!si || g.hush?.includes(si.uid) || (si.exhausted && si.kind === 'path') || (si.exhausted && si.kind === 'ranger'))) {
 				g.jobs.shift()
 				continue
 			}
@@ -2930,6 +2954,7 @@ function endOfTest(g: Game) {
 	g.testFatigue = {}
 	g.testCleared = []
 	g.allLit = false
+	delete g.hush
 	delete g.steady
 }
 /** Shuffles the challenge deck. Stave of the Sun: "After the challenge deck is shuffled, add 1 glint to this conduit." */
@@ -5390,6 +5415,7 @@ function endTurn(g: Game, r: number) {
 	g.lit = []
 	if (g.unfriendly) g.unfriendly = Object.fromEntries(Object.entries(g.unfriendly).map(([u, n]) => [u, n - 1] as const).filter(([, n]) => n > 0))
 	if (g.calm) g.calm = Object.fromEntries(Object.entries(g.calm).map(([u, n]) => [u, n - 1] as const).filter(([, n]) => n > 0))
+	delete g.dim
 	if (g.endAfterTurn && !g.ended) endDay(g, g.endAfterTurn)
 }
 
@@ -6343,7 +6369,22 @@ function flip(g: Game, uid: number) {
 function equipMission(g: Game, uid: number) {
 	addJob(g, { title: `${nameOf(g, uid)}: who equips it?`, eff: { text: '', pre: [], steps: [{ k: 'asRanger', steps: [{ k: 'equipMission' }] }], auto: true }, src: uid, ranger: g.lead })
 }
-function moveCard(g: Game, uid: number, zone: 'along' | 'reach' | 'surroundings' | 'player', owner: number, noAmbush = false) {
+/** Atrox, Irix and Lutrinal Spirits: a Response on a card in play must resolve if it can, so the spirit pays its progress without asking. */
+function spiritPays(g: Game, id: string, n: number, what: string): boolean {
+	const s = Object.values(g.inst).find((i) => i.id === id && i.kind === 'ranger' && !i.faceDown && i.progress >= n)
+	if (!s) return false
+	s.progress -= n
+	log(g, `${nameOf(g, s.uid)} discards ${n} progress: ${what}.`)
+	return true
+}
+/** Lutrinal Spirit: "Before a Romping Lutrinal would move, discard 1[progress] from this spirit to prevent it." */
+function staysPut(g: Game, uid: number, zone: Inst['zone'], owner: number | null): boolean {
+	const i = g.inst[uid]
+	if (i.faceDown || nameOf(g, uid) !== 'Romping Lutrinal' || (i.zone === zone && (zone !== 'reach' || i.owner === owner))) return false
+	return spiritPays(g, '03054', 1, 'the Romping Lutrinal stays where it is')
+}
+function moveCard(g: Game, uid: number, zone: 'along' | 'reach' | 'surroundings' | 'player', owner: number, noAmbush = false, byHand = false) {
+	if (!byHand && staysPut(g, uid, zone, owner)) return
 	const i = g.inst[uid]
 	i.zone = zone
 	i.owner = zone === 'reach' || zone === 'player' ? owner : null
@@ -6624,6 +6665,7 @@ function ability(g: Game, it: Extract<Intent, { t: 'ability' }>): string | null 
 		const price = ab.effect.pre.find((s) => s.k === 'remTok' && s.to.r === 'self' && 'n' in s.amt)
 		if (price?.k === 'remTok' && 'n' in price.amt && i[price.what] < price.amt.n) return `${nameOf(g, it.uid)} needs ${price.amt.n} ${price.what} on it (it has ${i[price.what]}).`
 		if (ab.effect.steps.some((s) => s.k === 'dropShape') && !shapeOf(g, it.uid)) return `${nameOf(g, it.uid)} has no being attached: take a shape first.`
+		if (!i.progress && ab.effect.steps.some((s) => s.k === 'number' && 'progressSelf' in s.max)) return `${nameOf(g, it.uid)} has no progress on it.`
 		if (ab.use && i.tokens < ab.use) return `${nameOf(g, it.uid)} has no tokens left.`
 		// "use X": the effect asks how many
 		const x = ab.effect.steps.some((s) => s.k === 'spendX' || (s.k === 'chooseSome' && s.f.presenceWithinTokens))
@@ -6662,6 +6704,7 @@ function rest(g: Game, r: number): string | null {
 		sufferFatigue(g, r, n, `${nameOf(g, i.uid)} (fatiguing)`)
 	}
 	g.lastTurn = r
+	delete g.dim
 	if (g.endAfterTurn && !g.ended) endDay(g, g.endAfterTurn)
 	if (!g.ended && g.rangers.every((x) => x.rested)) startTravelPhase(g)
 	return null
@@ -7017,6 +7060,10 @@ function goTo(g: Game, to: string, path: string, camp: boolean) {
 	delete g.bonus
 	// Mound of the Navigator: "When you travel, add 2[progress] to your destination for each route on this location."
 	const routes = /When you travel, add 2 ?\[progress\] to your destination for each route on this location/i.test(textOf(g, g.location)) ? g.inst[g.location].tokens : 0
+	// Irix Spirit: "When you travel, discard 2[progress] from this spirit to treat all Circling Irix as if they did not have persistent."
+	const irix = (u: number) => !g.inst[u].faceDown && nameOf(g, u) === 'Circling Irix'
+	const shaken = Object.values(g.inst).some((i) => irix(i.uid) && has(g, i.uid, 'Persistent')) && spiritPays(g, '03050', 2, 'no Circling Irix follows you')
+	const follows = (u: number) => has(g, u, 'Persistent') && !(shaken && irix(u))
 	for (const i of Object.values(g.inst)) {
 		if (!g.inst[i.uid]) continue
 		if (i.kind === 'role' || i.kind === 'weather' || i.kind === 'mission' || i.kind === 'location') continue
@@ -7024,9 +7071,9 @@ function goTo(g: Game, to: string, path: string, camp: boolean) {
 		if (i.attachedTo != null) {
 			const host = g.inst[i.attachedTo]
 			if (host && (host.kind === 'role' || host.zone === 'player' || host.kind === 'mission' || host.kind === 'weather')) continue
-			if (host && has(g, host.uid, 'Persistent')) continue
+			if (host && follows(host.uid)) continue
 		}
-		if (has(g, i.uid, 'Persistent') && !i.faceDown && i.attachedTo !== g.location) continue
+		if (follows(i.uid) && !i.faceDown && i.attachedTo !== g.location) continue
 		removeInst(g, i.uid, i.kind === 'path' ? 'collection' : 'discard')
 	}
 	const from = g.inst[g.location].id
@@ -7301,7 +7348,7 @@ function manual(g: Game, m: ManualOp): string | null {
 			g.inst[m.uid].exhausted = false
 			return null
 		case 'move':
-			moveCard(g, m.uid, m.zone, m.owner ?? g.acting ?? g.lead)
+			moveCard(g, m.uid, m.zone, m.owner ?? g.acting ?? g.lead, false, true)
 			return null
 		case 'discard':
 			discardCard(g, m.uid)

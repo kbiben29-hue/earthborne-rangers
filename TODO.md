@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 319 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 336 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -78,10 +78,13 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 
 ## Part 3: Stewards of the Valley
 
-24 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
+20 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
 
-- [ ] **11. Spirits and beings.** First add a test that counts by-hand steps in every box, so the number can only go down. Then: Atrox, Irix and
+- [x] (2026-12-24) **11. Spirits and beings.** First add a test that counts by-hand steps in every box, so the number can only go down. Then: Atrox, Irix and
   Lutrinal Spirits, Spirit of the Verdessa, and also Sitka Spirit and Spirit of the Silverfin (missing from the list). Done when they run with tests.
+  All seven done (`spirits.test.ts`, `docs/stewards.md`). Our readings: the Atrox, Irix and Lutrinal Responses happen without asking (rulebook: a Response
+  in play must resolve if it can), even when you wanted the Lutrinal to move; Sitka Spirit's Response still asks. Also fixed: "If this being is along the
+  way, move it" moved or exhausted the tested card instead (Circling Irix, Umbra, Wading Ursus, Shale Scree).
 - [ ] **12. Gear and features.** Alloy Recycler, Zoological Recorder and Compendium, Carbonforged Drum, Transverse Ocarina, Superior Trail,
   Brightfruit Tree, Needle Moss, and Power Cell Recycler (missing from the list). Done when they run with tests.
 - [ ] **13. Moments and the rest.** The Best Teacher, Essays on Shepherding, A Deeper Connection, A Circuitous Route, Show No Fear, All is Clay,

@@ -35,6 +35,7 @@ export interface Filter {
 	/** Presence no more than this card's tokens / the test's effort. */
 	presenceWithinTokens?: boolean
 	presenceWithinEffort?: boolean
+	presenceWithinProgress?: boolean
 	minPresence?: number
 	/** Presence printed on the card (searches). */
 	printed?: number
@@ -223,6 +224,10 @@ export type Step =
 	| { k: 'pickAspect' }
 	/** Presence 0 for this many turns. */
 	| { k: 'calm'; to: Ref; turns: number }
+	/** Presence lower by the number just counted until the end of the turn (Spirit of the Verdessa). */
+	| { k: 'dim'; to: Ref }
+	/** Its challenge effects don't resolve for the rest of this test (Spirit of the Silverfin). */
+	| { k: 'hush'; to: Ref }
 	/** Perform the test printed on a moment. */
 	| { k: 'cardTest'; id: string; i: number }
 	/** Resolve one / each challenge effect on that card, even if it's exhausted. */

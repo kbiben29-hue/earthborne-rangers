@@ -260,6 +260,10 @@ export interface Game {
 	progressTo?: number | null
 	/** Presence 0 for this many more turns, by card (Guardian, One With Nature). */
 	calm?: Record<number, number>
+	/** Presence lower by this much until the end of the turn, by card (Spirit of the Verdessa). */
+	dim?: Record<number, number>
+	/** Cards whose challenge effects don't resolve during this test (Spirit of the Silverfin). */
+	hush?: number[]
 	/** Challenge effects of this test: asked about cancelling, resolved; the icons being resolved; the active cards in order, and the one that resolved last. */
 	chal?: { asked: number[]; done: number[]; icons?: Sym[]; order?: number[]; at?: number }
 	/** Progress that was on the card cleared last (A Dear Friend). */

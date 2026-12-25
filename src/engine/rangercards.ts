@@ -15,7 +15,77 @@ const trade = (type: 'Moment' | 'Gear') => eff(`Trade a ${type.toLowerCase()} fr
 /** "Exhaust (use X …)": how many tokens to use. */
 const useX: Step = { k: 'spendX' }
 
+/** "You may either exhaust this spirit or discard n[progress] from it. If you do, …" (skipped when there is nothing to do it to). */
+const spiritMay = (n: number, target: Filter, minLeft: number, does: string, ...steps: StepWhen[]): StepWhen => {
+	const there: Cond = { c: 'exists', f: target, bind: false }
+	const no = 'No thanks'
+	const exhaust: Step = { k: 'exhaust', to: self }
+	const pay: Step = { k: 'remTok', what: 'progress', amt: { n }, to: self }
+	const left: Cond = { c: 'selfTok', what: 'progress', min: n + minLeft }
+	const la = `Exhaust this spirit: ${does}`
+	return {
+		k: 'effect',
+		eff: {
+			text: does,
+			cond: minLeft ? { c: 'and', all: [there, { c: 'selfTok', what: 'progress', min: minLeft }] } : there,
+			pre: [],
+			steps: [
+				{ k: 'options', opts: [{ label: la, steps: [exhaust, ...steps] }, { label: `Discard ${n} progress from it: ${does}`, steps: [pay, ...steps] }, { label: no, steps: [] }], when: left },
+				{ k: 'either', a: [exhaust, ...steps], b: [], la, lb: no, when: { c: 'not', x: left } },
+			],
+			auto: true,
+		},
+	}
+}
+/** "… move up to 3[progress] from this spirit to a X in the same area." */
+const give3 = (f: Filter, name: string): StepWhen[] => [
+	{ k: 'chooseSome', f, amt: one, min: 1, text: `Move progress to which ${name}?` },
+	{ k: 'number', max: { progressSelf: 3 }, min: 1, text: 'Move how much progress?' },
+	{ k: 'moveTok', what: 'progress', from: self, to: that, amt: same },
+]
+const nearFeature: Filter = { words: ['feature'], sameArea: true }
+const nearBeing: Filter = { words: ['being'], notSelf: true, sameArea: true }
+const nearLiving: Filter = { ...nearBeing, not: 'spirit' }
+
 export const CORE_BUILT: Record<string, () => Effect> = {
+	// ---- Stewards of the Valley: spirits (their Responses to Atrox, Irix and Lutrinals are spiritPays() in engine.ts)
+	// Sitka Spirit
+	'03042A:crest': eff(
+		'Discard progress from this spirit to exhaust a being in the same area with that much presence.',
+		{ k: 'chooseSome', f: { ...nearBeing, ready: true, minPresence: 1, presenceWithinProgress: true }, amt: one, text: 'You may exhaust a being by discarding progress equal to its presence from this spirit.' },
+		{ k: 'remTok', what: 'progress', amt: { presence: 'that' }, to: self },
+		{ k: 'exhaust', to: that },
+	),
+	// Spirit of the Verdessa
+	'03043A:ab0': eff(
+		"Discard up to 3 progress to lower a path card's presence by that much until the end of the turn.",
+		{ k: 'chooseSome', f: { path: true, sameArea: true }, amt: one, min: 1, text: "Lower which path card's presence?" },
+		{ k: 'number', max: { progressSelf: 3 }, min: 1, text: 'Discard how much progress?', when: { c: 'thatIs', f: { path: true } } },
+		{ k: 'remTok', what: 'progress', amt: same, to: self, when: { c: 'thatIs', f: { path: true } } },
+		{ k: 'dim', to: that },
+	),
+	'03043A:sun': eff('You may discard 2 progress to find the next being or feature in the path deck and add 2 progress to it.', {
+		k: 'either',
+		a: [{ k: 'remTok', what: 'progress', amt: { n: 2 }, to: self }, { k: 'searchPath', f: w('being', 'feature'), then: 'play' }, { k: 'addTok', what: 'progress', amt: { n: 2 }, to: that }],
+		b: [],
+		la: 'Discard 2 progress: put the next being or feature into play with 2 progress',
+		lb: 'No thanks',
+		when: { c: 'selfTok', what: 'progress', min: 2 },
+	}),
+	// Atrox Spirit, Irix Spirit, Lutrinal Spirit
+	'03046A:sun': eff('You may move up to 3 progress to a feature in the same area.', spiritMay(2, nearFeature, 1, 'move up to 3 progress to a feature', ...give3(nearFeature, 'feature'))),
+	'03050A:mountain': eff('You may resolve a challenge effect on another being in the same area.', spiritMay(1, nearBeing, 0, 'resolve a challenge effect on another being', { k: 'chooseSome', f: nearBeing, amt: one, min: 1, text: 'Resolve a challenge effect on which being?' }, { k: 'resolveOne' })),
+	'03054A:sun': eff('You may move up to 3 progress to a non-spirit being in the same area.', spiritMay(2, nearLiving, 1, 'move up to 3 progress to a being', ...give3(nearLiving, 'being'))),
+	// Spirit of the Silverfin (offerPrevention() in engine.ts offers the first one)
+	'03055A:ab0': eff('Discard 3[progress] from this spirit to prevent that fatigue or injury.', { k: 'remTok', what: 'progress', amt: { n: 3 }, to: self }),
+	'03055A:crest': eff("You may discard 2 progress: a path card's challenge effects don't resolve during this test.", {
+		k: 'either',
+		a: [{ k: 'remTok', what: 'progress', amt: { n: 2 }, to: self }, { k: 'chooseSome', f: { path: true }, amt: one, min: 1, text: "Which card's challenge effects don't resolve during this test?" }, { k: 'hush', to: that }],
+		b: [],
+		la: "Discard 2 progress: a path card's challenge effects don't resolve during this test",
+		lb: 'No thanks',
+		when: { c: 'and', all: [{ c: 'selfTok', what: 'progress', min: 2 }, { c: 'exists', f: { path: true }, bind: false }] },
+	}),
 	// ---- Traveler
 	// Paths We've Roamed Before
 	'01002A:play': eff('Put up to 4 moments or attributes from Ranger discards on top of their fatigue stacks.', { k: 'fromPile', pile: 'discards', f: w('moment', 'attribute'), to: 'fatigue', n: 4, optional: true }),
@@ -304,4 +374,4 @@ export function attachesTo(text: string): Filter {
 	return { words: [what] }
 }
 /** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
-export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'Zoological Recorder', 'Zoological Compendium', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Spirit of the Verdessa', 'Atrox Spirit', 'Irix Spirit', 'Lutrinal Spirit', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Needle Moss', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley', 'Superior Trail', 'Brightfruit Tree'])
+export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'Zoological Recorder', 'Zoological Compendium', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Needle Moss', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley', 'Superior Trail', 'Brightfruit Tree'])

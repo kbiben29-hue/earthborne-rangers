@@ -13,6 +13,10 @@ import { effect, sentence, type Effect, type StepWhen } from './dsl'
 import type { Parsed, Sym } from './text'
 
 export const REWRITE: Record<string, string> = {
+	// Atrox, Irix and Lutrinal Spirits' Responses: spiritPays() in engine.ts
+	'03046A:ab0': '',
+	'03050A:ab0': '',
+	'03054A:ab0': '',
 	// Caustic Mulcher
 	'01265A:sun': 'If there is another active being, exhaust it. If there is another active being, attach it to this being. If there is no other active being, move your [ranger] to this being.',
 	'01265A:crest': 'Add 1[harm] to each being attached to this being. Each Ranger with their [ranger] on this being suffers 1 injury.',
