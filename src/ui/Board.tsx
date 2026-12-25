@@ -5,6 +5,7 @@ import { GuideWindow, guidePack } from './guide'
 import { LESSON, lessonAt } from './lesson'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
+import { Drawer, MinButton, Pill, useMinimize, useQuestion } from './popup'
 import { isSideways, safeBox } from './safe'
 import { ASPECTS, card, CARDS, CHALLENGE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
 import {
@@ -130,14 +131,22 @@ export function Board({
 	// a Ranger someone else plays: you can look, not act
 	const mine = !seat || seat.includes(me)
 	const [manual, setManual] = useState(() => localStorage.getItem('earthborne.manual') === '1')
-	const [panel, setPanel] = useState<'none' | 'log' | 'menu' | 'search' | 'map'>('none')
+	const [panel, setPanelOnly] = useState<'none' | 'log' | 'menu' | 'search' | 'map'>('none')
+	// each time a panel is opened, so opening one that is minimized brings it back
+	const [panelAt, setPanelAt] = useState(0)
+	const setPanel = (p: typeof panel) => {
+		setPanelOnly(p)
+		setPanelAt((n) => n + 1)
+	}
 	const [drag, setDrag] = useState<{ index: number; x: number; y: number } | null>(null)
-	const [refZoom, setRefZoom] = useState<string | null>(null)
+	const [refZoom, setRefZoom] = useState<{ img: string } | null>(null)
 	// a held card, shown big on top of the table (tap to put it back)
-	const [peek, setPeek] = useState<string | null>(null)
+	const [peek, setPeekAt] = useState<{ url: string } | null>(null)
+	const setPeek = (url: string | null) => setPeekAt(url ? { url } : null)
 	const [pileView, setPileView] = useState<{ title: string; ids: string[] } | null>(null)
 	const [lifted, setLifted] = useState<{ index: number; x: number; y: number } | null>(null)
 	const boardRef = useRef<HTMLDivElement>(null)
+	const { ask, node: question } = useQuestion()
 	const gRef = useRef(g)
 	gRef.current = g
 	useMotion(boardRef, g, me, !!drag)
@@ -173,12 +182,12 @@ export function Board({
 				setLifted(null)
 				setPanel('none')
 			} else if (k === 'Enter' && !e.repeat) {
-				const b = boardRef.current?.querySelector<HTMLButtonElement>('.tray .prompt button.primary:not(:disabled), .lesson-card button.primary:not(:disabled)')
+				const b = boardRef.current?.querySelector<HTMLButtonElement>('.tray:not(.tucked) .prompt button.primary:not(:disabled), .lesson-card button.primary:not(:disabled)')
 				if (b) {
 					b.click()
 					e.preventDefault()
 				}
-			} else if (k === 'l' && !e.ctrlKey && !e.metaKey) setPanel((p) => (p === 'log' ? 'none' : 'log'))
+			} else if (k === 'l' && !e.ctrlKey && !e.metaKey) setPanelOnly((p) => (p === 'log' ? 'none' : 'log'))
 			else if (/^[1-4]$/.test(k) && Number(k) <= g.rangers.length) setMe(Number(k) - 1)
 		}
 		window.addEventListener('keydown', onKey)
@@ -243,16 +252,27 @@ export function Board({
 		const root = boardRef.current
 		const hb = root?.querySelector<HTMLElement>('.handbar')
 		if (!root || !hb) return
-		const set = () => root.style.setProperty('--handbar', `${hb.offsetHeight}px`)
+		const set = () => document.documentElement.style.setProperty('--handbar', `${hb.offsetHeight}px`)
 		set()
 		const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null
 		ro?.observe(hb)
-		return () => ro?.disconnect()
+		return () => {
+			ro?.disconnect()
+			document.documentElement.style.removeProperty('--handbar')
+		}
 	}, [])
 	const head = g.queue[0]
-	// phone on its side: a prompt can be folded away to see the cards under it; the next prompt opens again
-	const [tucked, setTucked] = useState(false)
-	useEffect(() => setTucked(false), [head])
+	// a prompt can be minimized to see the cards under it; the next prompt opens again
+	const [tucked, setTucked] = useMinimize(head)
+	const [aimMin, setAimMin] = useMinimize(pick ?? head)
+	// the card being looked at: if it leaves the hand or play while its window is minimized, the window goes too
+	const selId = sel && (sel.kind === 'card' ? sel.id : sel.kind === 'hand' ? g.rangers[sel.ranger]?.hand[sel.index] : g.inst[sel.uid]?.id)
+	const selWas = useRef<{ sel: Sel | null; id?: string | null }>({ sel: null })
+	useLayoutEffect(() => {
+		if (selWas.current.sel !== sel) selWas.current = { sel, id: selId }
+		else if (sel && selWas.current.id !== selId) setSel(null)
+	}, [sel, selId])
+	const selName = !sel || !selId ? 'Card' : sel.kind !== 'inst' ? card(selId).name : g.inst[sel.uid].faceDown ? shownName(g, g.inst[sel.uid]) : nameOf(g, sel.uid)
 	useEffect(() => {
 		// the lesson points at something on the table: fold the prompt so it isn't under it
 		const sel = lessonOn && isSideways() ? LESSON[lk]?.target?.(g) : null
@@ -408,12 +428,27 @@ export function Board({
 		const cost = id === '01006' ? 0 : costOf(id)
 		return Rr.energy[c.aspect ?? 'AWA'] >= (cost === 'X' ? 0 : cost)
 	}
+	/** How much for a card that costs X. The hand may change while the question is minimized: then it plays nothing. */
+	const askX = (r: number, i: number, run: (x: number) => void) => {
+		const id = g.rangers[r].hand[i]
+		const c = card(id)
+		const most = g.rangers[r].energy[c.aspect ?? 'AWA']
+		ask({
+			title: c.name,
+			text: `Pay how much ${c.aspect ?? ''} for X?`,
+			answers: Array.from({ length: most + 1 }, (_, x) => ({ label: String(x), run: () => gRef.current.rangers[r]?.hand[i] === id && run(x) })),
+		})
+	}
 	const playHand = (r: number, i: number, dropOn?: number) => {
 		const id = g.rangers[r].hand[i]
 		const c = card(id)
 		const cost = id === '01006' ? 0 : costOf(id)
-		const x = cost === 'X' ? Number(prompt(`Pay how much for ${c.name}? (X)`, '1') || '0') : undefined
 		setLifted(null)
+		if (cost === 'X') askX(r, i, (x) => layHand(r, i, dropOn, x))
+		else layHand(r, i, dropOn)
+	}
+	const layHand = (r: number, i: number, dropOn?: number, x?: number) => {
+		const c = card(g.rangers[r].hand[i])
 		if (c.type === 'Attachment' && dropOn != null && g.inst[dropOn]) {
 			dispatch({ t: 'play', ranger: r, hand: i, target: dropOn, x, useRole })
 			return
@@ -508,7 +543,7 @@ export function Board({
 	return (
 		<div className={`board tabletop ${pick || choosing ? 'picking' : ''} ${drag ? 'dropping' : ''}`} ref={boardRef} onContextMenu={(e) => e.preventDefault()} onClick={(e) => e.target === e.currentTarget && setBubble(null)}>
 			<header className={`topbar ${net?.label ? 'online' : ''}`}>
-				<button className="ghost" onClick={() => setPanel(panel === 'menu' ? 'none' : 'menu')} title="Menu">
+				<button className="ghost" onClick={() => setPanel('menu')} title="Menu">
 					☰
 				</button>
 				<div className="title">
@@ -534,14 +569,14 @@ export function Board({
 				<button className="ghost" onClick={undo} disabled={!canUndo} title="Undo">
 					↶
 				</button>
-				<button className="ghost" onClick={() => setPanel(panel === 'log' ? 'none' : 'log')} title="Log">
+				<button className="ghost" onClick={() => setPanel('log')} title="Log">
 					☷
 				</button>
 			</header>
 
 			<aside className="siderail" title="Reference cards (tap to read)">
 				{(R.spiritspeak ? ['03206.jpg'] : R.spiritOnce ? ['01431A.jpg', '03206.jpg'] : ['01431A.jpg']).concat('01431B.jpg').map((f) => (
-					<button key={f} className="ref-card" data-look-img={f} onClick={() => setRefZoom(f)}>
+					<button key={f} className="ref-card" data-look-img={f} onClick={() => setRefZoom({ img: f })}>
 						<img src={imgUrl(f)} alt={f === '01431B.jpg' ? 'Round structure' : f === '03206.jpg' ? 'Spirit Speaker tests' : 'Common tests'} />
 					</button>
 				))}
@@ -691,7 +726,8 @@ export function Board({
 				)}
 			</section>
 
-			{(pick || choosing) && (
+			{(pick || choosing) && aimMin && <Pill label={pick ? pick.why : choosing!.title || 'Choose a card'} onClick={() => setAimMin(false)} />}
+			{(pick || choosing) && !aimMin && (
 				<div className={`aimbar ${!pick && unseen.length ? 'with-cards' : ''}`}>
 					{!pick && unseen.length > 0 && (
 						<div className="choices">
@@ -705,6 +741,7 @@ export function Board({
 						{pick ? pick.why : `${choosing!.title}: ${choosing!.text}`}
 						{!pick && choosing!.max > 1 && ` (${chosen.length} of ${choosing!.min < choosing!.max ? 'up to ' : ''}${choosing!.max})`}
 					</span>
+					<MinButton onClick={() => setAimMin(true)} />
 					{pick && <button onClick={() => setPick(null)}>Cancel</button>}
 					{!pick && choosing!.max === 1 && choosing!.min === 0 && <button onClick={() => dispatch({ t: 'choose', uids: [] })}>None</button>}
 					{!pick && choosing!.max > 1 && (
@@ -716,8 +753,9 @@ export function Board({
 			)}
 
 			{coachOn && intro >= 0 && (
-				<div className="drawer intro" onClick={() => {}}>
+				<Drawer title="Tutorial" className="intro">
 					<div className="intro-card">
+						<MinButton />
 						<small>
 							Tutorial · {intro + 1} / {INTRO.length}
 						</small>
@@ -735,15 +773,11 @@ export function Board({
 							</button>
 						</div>
 					</div>
-				</div>
+				</Drawer>
 			)}
 
-			<div className={`tray ${head && !choosing ? 'asking' : ''} ${tucked ? 'tucked' : ''}`} data-anchor="tray">
-				{head && !choosing && (
-					<button className="tuck" onClick={() => setTucked(!tucked)}>
-						{tucked ? '▴ Back to your choice' : '▾ See the table'}
-					</button>
-				)}
+			<div className={`tray ${head && !choosing ? 'asking' : ''} ${head && !choosing && tucked ? 'tucked' : ''}`} data-anchor="tray">
+				{head && !choosing && (tucked ? <Pill label={waiting ? 'Your friend is choosing' : 'title' in head && head.title ? `Your choice: ${head.title}` : 'Back to your choice'} onClick={() => setTucked(false)} /> : <MinButton onClick={() => setTucked(true)} />)}
 				{coachOn && !lessonOn && intro < 0 && (step || note) && (
 					<div className={`coach-panel ${coachMin ? 'min' : ''}`}>
 						{coachMin ? (
@@ -820,80 +854,74 @@ export function Board({
 			{lessonOn && <Lesson g={g} k={lk} setK={setLk} picking={!!pick} />}
 
 			{refZoom && (
-				<div className="drawer ref-zoom" onClick={() => setRefZoom(null)}>
-					<img src={imgUrl(refZoom)} alt="" />
-				</div>
+				<Drawer title="Reference card" show={refZoom} close={() => setRefZoom(null)} className="ref-zoom" corner>
+					<img src={imgUrl(refZoom.img)} alt="" />
+				</Drawer>
 			)}
 
 			{pileView && (
-				<div className="drawer" onClick={() => setPileView(null)}>
-					<div className="drawer-body wide" onClick={(e) => e.stopPropagation()}>
-						<h3>
-							{pileView.title} <small>({pileView.ids.length}, newest first · hold a card to read it)</small>
-						</h3>
-						<div className="hand mini pile-list">
-							{pileView.ids.map((id, k) => (
-								<HandCard key={k} id={id} onClick={() => setPeek(cardImg(id))} />
-							))}
-						</div>
-						<button onClick={() => setPileView(null)}>Close</button>
+				<Drawer title={pileView.title} show={pileView} close={() => setPileView(null)} body="wide">
+					<h3>
+						{pileView.title} <small>({pileView.ids.length}, newest first · hold a card to read it)</small>
+					</h3>
+					<div className="hand mini pile-list">
+						{pileView.ids.map((id, k) => (
+							<HandCard key={k} id={id} onClick={() => setPeek(cardImg(id))} />
+						))}
 					</div>
-				</div>
+					<button onClick={() => setPileView(null)}>Close</button>
+				</Drawer>
 			)}
 			{sel && (
-				<div className="drawer" onClick={() => setSel(null)}>
-					<div className="drawer-body" onClick={(e) => e.stopPropagation()}>
-						<Viewer
-							g={g}
-							sel={sel}
-							me={me}
-							manual={manual}
-							dispatch={(it) => {
-								const e = dispatch(it)
-								if (!e) setSel(null)
-								return e
-							}}
-							setPick={setPick}
-							close={() => setSel(null)}
-							useRole={useRole}
-							turnOk={myTurnOk}
-						/>
-					</div>
-				</div>
+				<Drawer title={selName} show={sel} close={() => setSel(null)} body="">
+					<Viewer
+						g={g}
+						sel={sel}
+						me={me}
+						manual={manual}
+						dispatch={(it) => {
+							const e = dispatch(it)
+							if (!e) setSel(null)
+							return e
+						}}
+						setPick={setPick}
+						askX={askX}
+						close={() => setSel(null)}
+						useRole={useRole}
+						turnOk={myTurnOk}
+					/>
+				</Drawer>
 			)}
 
 			{panel === 'log' && (
-				<div className="drawer" onClick={() => setPanel('none')}>
-					<div className="drawer-body" onClick={(e) => e.stopPropagation()}>
-						<h3>Log</h3>
-						<ol className="log">
-							{g.log
-								.slice(-150)
-								.reverse()
-								.map((l, i) => (
-									<li key={i}>
-										<IconText text={l} />
-									</li>
-								))}
-						</ol>
-					</div>
-				</div>
+				<Drawer title="Log" show={panelAt} close={() => setPanel('none')} body="">
+					<h3>Log</h3>
+					<ol className="log">
+						{g.log
+							.slice(-150)
+							.reverse()
+							.map((l, i) => (
+								<li key={i}>
+									<IconText text={l} />
+								</li>
+							))}
+					</ol>
+				</Drawer>
 			)}
 			{panel === 'menu' && (
-				<Menu net={net} coachOn={coachOn} setCoachOn={setCoachOn} g={g} me={me} manual={manual} setManual={setManual} dispatch={dispatch} close={() => setPanel('none')} openSearch={() => setPanel('search')} openMap={() => setPanel('map')} onExit={onExit} hooks={hooks} />
+				<Menu show={panelAt} ask={ask} net={net} coachOn={coachOn} setCoachOn={setCoachOn} g={g} me={me} manual={manual} setManual={setManual} dispatch={dispatch} close={() => setPanel('none')} openSearch={() => setPanel('search')} openMap={() => setPanel('map')} onExit={onExit} hooks={hooks} />
 			)}
-			{panel === 'search' && <Search g={g} me={me} dispatch={dispatch} close={() => setPanel('none')} />}
+			{panel === 'search' && <Search show={panelAt} g={g} me={me} dispatch={dispatch} close={() => setPanel('none')} />}
 			{panel === 'map' && (
-				<div className="drawer" onClick={() => setPanel('none')}>
-					<div className="drawer-body wide" onClick={(e) => e.stopPropagation()}>
-						<MapView g={g} />
-					</div>
-				</div>
+				<Drawer title="Map" show={panelAt} close={() => setPanel('none')} body="wide">
+					<MapView g={g} />
+				</Drawer>
 			)}
+			{question}
 			{peek && (
-				<div className="peek" onClick={() => setPeek(null)} onContextMenu={(e) => e.preventDefault()}>
-					<img src={peek} alt="" draggable={false} />
-				</div>
+				<Drawer title="Card" show={peek} close={() => setPeek(null)} className="peek" corner>
+					<img src={peek.url} alt="" draggable={false} />
+				</Drawer>
 			)}
 		</div>
 	)
@@ -1070,17 +1098,17 @@ function PromptPanel({ net, g, head, dispatch, setPick, onDayOver, hooks, coachE
 
 /** Campaign guide entries to read as the day ends (missions left undone, entries met on the way out). */
 function DayEnd({ entries, story, hooks }: { entries: { entry: string; why: string; pack?: string }[]; story?: string; hooks: CampaignHooks }) {
-	const [open, setOpen] = useState<number | null>(null)
-	const e = open == null ? null : entries[open]
+	const [open, setOpen] = useState<{ k: number } | null>(null)
+	const e = open == null ? null : entries[open.k]
 	return (
 		<>
 			<p>Before you record the day, read:</p>
 			{entries.map((x, k) => (
 				<p key={k}>
-					<button onClick={() => setOpen(k)}>📖 Open entry {x.entry}</button> <small>{x.why}</small>
+					<button onClick={() => setOpen({ k })}>📖 Open entry {x.entry}</button> <small>{x.why}</small>
 				</p>
 			))}
-			{e && <GuideWindow entry={e.entry} pack={guidePack(e.pack, story)} onClose={() => setOpen(null)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
+			{e && <GuideWindow entry={e.entry} pack={guidePack(e.pack, story)} at={open} onClose={() => setOpen(null)} rewards={hooks.rewards} onUnlock={hooks.unlockReward} />}
 		</>
 	)
 }
@@ -1398,7 +1426,7 @@ export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
 
 function Guide({ read, g, entry, why, drawn, pack, story, dispatch, hooks }: { /** You're done, your friend is still reading. */ read: boolean; g: Game; entry: string; why: string; drawn?: number[]; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
 	const [note, setNote] = useState('')
-	const [open, setOpen] = useState(false)
+	const [open, setOpen] = useState(0)
 	const does = entryDoes(entry, pack, story)
 	const says = does ? guideSays(does, guideTest(g), g.day) : []
 	return (
@@ -1426,10 +1454,10 @@ function Guide({ read, g, entry, why, drawn, pack, story, dispatch, hooks }: { /
 					</div>
 				</>
 			)}
-			<button className="primary" onClick={() => setOpen(true)}>
+			<button className="primary" onClick={() => setOpen((n) => n + 1)}>
 				📖 Open entry {entry}
 			</button>
-			{open && <GuideWindow entry={entry} pack={guidePack(pack, story)} onClose={() => setOpen(false)} rewards={hooks.rewards} onUnlock={does ? undefined : hooks.unlockReward} />}
+			{open > 0 && <GuideWindow entry={entry} pack={guidePack(pack, story)} at={open} onClose={() => setOpen(0)} rewards={hooks.rewards} onUnlock={does ? undefined : hooks.unlockReward} />}
 			{!does && (
 				<div className="row-input">
 					<input placeholder="Notable event to record (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -1519,6 +1547,7 @@ export function MapView({ g, loa }: { g?: Game; loa?: boolean }) {
 // ------------------------------------------------------------------ card viewer
 
 function Viewer({
+	askX,
 	g,
 	sel,
 	me,
@@ -1535,6 +1564,7 @@ function Viewer({
 	manual: boolean
 	dispatch: Dispatch
 	setPick: (p: Pick) => void
+	askX: (r: number, i: number, run: (x: number) => void) => void
 	close: () => void
 	useRole: boolean
 	turnOk: boolean
@@ -1584,7 +1614,7 @@ function Viewer({
 				<RulesText text={c.text} />
 				<div className="btns">
 					{canPlay && (
-						<button className="primary" disabled={!turnOk && !/Response:/.test(c.text || '')} onClick={() => (cost === 'X' ? play(Number(prompt('Pay how much (X)?', '1') || '0')) : play())}>
+						<button className="primary" disabled={!turnOk && !/Response:/.test(c.text || '')} onClick={() => (cost === 'X' ? askX(sel.ranger, sel.index, play) : play())}>
 							Play ({cost} {c.aspect})
 						</button>
 					)}
@@ -1704,6 +1734,8 @@ function Viewer({
 // ------------------------------------------------------------------ menu, search
 
 function Menu({
+	show,
+	ask,
 	net,
 	coachOn,
 	setCoachOn,
@@ -1728,6 +1760,8 @@ function Menu({
 	dispatch: Dispatch
 	close: () => void
 	openSearch: () => void
+	show: number
+	ask: ReturnType<typeof useQuestion>['ask']
 	openMap: () => void
 	onExit: () => void
 	hooks: CampaignHooks
@@ -1740,130 +1774,132 @@ function Menu({
 	const op = (o: ManualOp) => dispatch({ t: 'manual', op: o })
 	const rewards = useMemo(() => Object.values(CARDS).filter((c) => c.back === 'player' && /^Rewards?$/.test(c.set) && c.pack === 'Core'), [])
 	return (
-		<div className="drawer" onClick={close}>
-			<div className="drawer-body" onClick={(e) => e.stopPropagation()}>
-				<h3>Menu</h3>
-				<div className="btns">
-					<button onClick={openMap}>Map</button>
-					<button onClick={openSearch}>Search for a card…</button>
-					{net && !net.guest && (
-						<button
-							onClick={() => {
-								close()
-								net.open()
-							}}
-						>
-							👥 Play with a friend
-						</button>
-					)}
-					<button onClick={onExit}>{net?.guest ? 'Leave your friend’s game' : <>Save &amp; back to campaign</>}</button>
-				</div>
-				<label className="check">
-					<input type="checkbox" checked={coachOn} onChange={(e) => setCoachOn(e.target.checked)} /> Coach (explains each step, makes a good move glow)
-				</label>
-				<label className="check">
-					<input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Show card tools open (manual fixes)
-				</label>
-				<p className="sub keys">
-					Keyboard: <kbd>Enter</kbd> main button · <kbd>Esc</kbd> close · <kbd>U</kbd> or <kbd>⌘/Ctrl Z</kbd> undo · <kbd>L</kbd> log · <kbd>1</kbd>–<kbd>4</kbd> switch Ranger
-				</p>
-				<h4>
-					{R.name} <small>(tap a Ranger's area to switch)</small>
-				</h4>
-				<div className="stepper">
-					<span>Amount</span>
-					<button onClick={() => setN(Math.max(1, n - 1))}>−</button>
-					<b>{n}</b>
-					<button onClick={() => setN(n + 1)}>+</button>
-				</div>
-				<div className="btns">
-					<button onClick={() => op({ op: 'fatigue', ranger: me, n })}>Suffer {n} fatigue</button>
-					<button onClick={() => op({ op: 'soothe', ranger: me, n })}>Soothe {n}</button>
-					<button onClick={() => op({ op: 'injure', ranger: me, n: 1 })}>Suffer injury</button>
-					<button onClick={() => op({ op: 'heal', ranger: me, n: 1 })}>Heal injury</button>
-					<button onClick={() => op({ op: 'drawRanger', ranger: me, n })}>Draw {n} Ranger</button>
-					<button onClick={() => op({ op: 'drawPath', ranger: me, n })}>Draw {n} path</button>
-					<button onClick={() => op({ op: 'scoutPath', ranger: me, n })}>Scout {n} path</button>
-					<button onClick={() => op({ op: 'scoutRanger', ranger: me, n })}>Scout {n} Ranger</button>
-				</div>
-				<div className="btns">
-					{ASPECTS.map((a) => (
-						<span key={a} className="tools">
-							{a} <button onClick={() => op({ op: 'energy', ranger: me, aspect: a, delta: -1 })}>−</button>
-							<b>{R.energy[a]}</b>
-							<button onClick={() => op({ op: 'energy', ranger: me, aspect: a, delta: 1 })}>+</button>
-						</span>
+		<Drawer title="Menu" show={show} close={close} body="">
+			<h3>Menu</h3>
+			<div className="btns">
+				<button onClick={openMap}>Map</button>
+				<button onClick={openSearch}>Search for a card…</button>
+				{net && !net.guest && (
+					<button
+						onClick={() => {
+							close()
+							net.open()
+						}}
+					>
+						👥 Play with a friend
+					</button>
+				)}
+				<button onClick={onExit}>{net?.guest ? 'Leave your friend’s game' : <>Save &amp; back to campaign</>}</button>
+			</div>
+			<label className="check">
+				<input type="checkbox" checked={coachOn} onChange={(e) => setCoachOn(e.target.checked)} /> Coach (explains each step, makes a good move glow)
+			</label>
+			<label className="check">
+				<input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Show card tools open (manual fixes)
+			</label>
+			<p className="sub keys">
+				Keyboard: <kbd>Enter</kbd> main button · <kbd>Esc</kbd> close · <kbd>U</kbd> or <kbd>⌘/Ctrl Z</kbd> undo · <kbd>L</kbd> log · <kbd>1</kbd>–<kbd>4</kbd> switch Ranger
+			</p>
+			<h4>
+				{R.name} <small>(tap a Ranger's area to switch)</small>
+			</h4>
+			<div className="stepper">
+				<span>Amount</span>
+				<button onClick={() => setN(Math.max(1, n - 1))}>−</button>
+				<b>{n}</b>
+				<button onClick={() => setN(n + 1)}>+</button>
+			</div>
+			<div className="btns">
+				<button onClick={() => op({ op: 'fatigue', ranger: me, n })}>Suffer {n} fatigue</button>
+				<button onClick={() => op({ op: 'soothe', ranger: me, n })}>Soothe {n}</button>
+				<button onClick={() => op({ op: 'injure', ranger: me, n: 1 })}>Suffer injury</button>
+				<button onClick={() => op({ op: 'heal', ranger: me, n: 1 })}>Heal injury</button>
+				<button onClick={() => op({ op: 'drawRanger', ranger: me, n })}>Draw {n} Ranger</button>
+				<button onClick={() => op({ op: 'drawPath', ranger: me, n })}>Draw {n} path</button>
+				<button onClick={() => op({ op: 'scoutPath', ranger: me, n })}>Scout {n} path</button>
+				<button onClick={() => op({ op: 'scoutRanger', ranger: me, n })}>Scout {n} Ranger</button>
+			</div>
+			<div className="btns">
+				{ASPECTS.map((a) => (
+					<span key={a} className="tools">
+						{a} <button onClick={() => op({ op: 'energy', ranger: me, aspect: a, delta: -1 })}>−</button>
+						<b>{R.energy[a]}</b>
+						<button onClick={() => op({ op: 'energy', ranger: me, aspect: a, delta: 1 })}>+</button>
+					</span>
+				))}
+			</div>
+			<h4>Campaign</h4>
+			<div className="row-input">
+				<select value={mission} onChange={(e) => setMission(e.target.value)}>
+					<option value="">Add a mission…</option>
+					{missionChoices(g.packs ?? ['Core']).map((m) => (
+						<option key={m.key} value={m.key}>
+							{m.label}
+						</option>
 					))}
-				</div>
-				<h4>Campaign</h4>
-				<div className="row-input">
-					<select value={mission} onChange={(e) => setMission(e.target.value)}>
-						<option value="">Add a mission…</option>
-						{missionChoices(g.packs ?? ['Core']).map((m) => (
-							<option key={m.key} value={m.key}>
-								{m.label}
+				</select>
+				<button
+					disabled={!mission}
+					onClick={() => {
+						hooks.addMission(missionPick(mission))
+						setMission('')
+					}}
+				>
+					Add
+				</button>
+			</div>
+			<div className="row-input">
+				<select value={reward} onChange={(e) => setReward(e.target.value)}>
+					<option value="">Unlock a reward…</option>
+					{rewards
+						.filter((c) => !hooks.rewards.includes(c.id))
+						.map((c) => (
+							<option key={c.id} value={c.id}>
+								{c.name}
 							</option>
 						))}
-					</select>
-					<button
-						disabled={!mission}
-						onClick={() => {
-							hooks.addMission(missionPick(mission))
-							setMission('')
-						}}
-					>
-						Add
-					</button>
-				</div>
-				<div className="row-input">
-					<select value={reward} onChange={(e) => setReward(e.target.value)}>
-						<option value="">Unlock a reward…</option>
-						{rewards
-							.filter((c) => !hooks.rewards.includes(c.id))
-							.map((c) => (
-								<option key={c.id} value={c.id}>
-									{c.name}
-								</option>
-							))}
-					</select>
-					<button
-						disabled={!reward}
-						onClick={() => {
-							hooks.unlockReward(reward)
-							setReward('')
-						}}
-					>
-						Unlock
-					</button>
-				</div>
-				<div className="row-input">
-					<input placeholder="Notable event" value={ev} onChange={(e) => setEv(e.target.value)} />
-					<button
-						disabled={!ev.trim()}
-						onClick={() => {
-							hooks.addEvent(ev.trim())
-							setEv('')
-						}}
-					>
-						Record
-					</button>
-				</div>
-				<h4>End the day</h4>
-				<div className="btns">
-					<button
-						onClick={() => {
-							if (confirm('End the day now? (A campaign guide entry, an ally in peril, or a completed mission can end the day.)')) dispatch({ t: 'endDay', reason: 'The campaign guide ended the day.' })
-						}}
-					>
-						End the day now
-					</button>
-				</div>
+				</select>
+				<button
+					disabled={!reward}
+					onClick={() => {
+						hooks.unlockReward(reward)
+						setReward('')
+					}}
+				>
+					Unlock
+				</button>
 			</div>
-		</div>
+			<div className="row-input">
+				<input placeholder="Notable event" value={ev} onChange={(e) => setEv(e.target.value)} />
+				<button
+					disabled={!ev.trim()}
+					onClick={() => {
+						hooks.addEvent(ev.trim())
+						setEv('')
+					}}
+				>
+					Record
+				</button>
+			</div>
+			<h4>End the day</h4>
+			<div className="btns">
+				<button
+					onClick={() => {
+							ask({
+							title: 'End the day now?',
+							text: 'A campaign guide entry, an ally in peril, or a completed mission can end the day.',
+							answers: [{ label: 'End the day', run: () => dispatch({ t: 'endDay', reason: 'The campaign guide ended the day.' }) }],
+						})
+					}}
+				>
+					End the day now
+				</button>
+			</div>
+		</Drawer>
 	)
 }
 
-function Search({ g, me, dispatch, close }: { g: Game; me: number; dispatch: Dispatch; close: () => void }) {
+function Search({ show, g, me, dispatch, close }: { show: number; g: Game; me: number; dispatch: Dispatch; close: () => void }) {
 	const [from, setFrom] = useState<'pathDeck' | 'pathDiscard' | 'collection' | 'rangerDeck' | 'rangerDiscard'>('pathDeck')
 	const [set, setSet] = useState('Core:The Valley')
 	const [place, setPlace] = useState<'play' | 'hand' | 'shuffle' | 'discard' | 'top' | 'along' | 'reach'>('play')
@@ -1874,65 +1910,63 @@ function Search({ g, me, dispatch, close }: { g: Game; me: number; dispatch: Dis
 	const ids = [...new Set(pool)].filter((id) => !q || (card(id).name + ' ' + (card(id).traits ?? '')).toLowerCase().includes(q.toLowerCase()))
 	const sets = Object.keys(SETS).filter((k) => k.startsWith('Core:'))
 	return (
-		<div className="drawer" onClick={close}>
-			<div className="drawer-body" onClick={(e) => e.stopPropagation()}>
-				<h3>Search for a card</h3>
+		<Drawer title="Search for a card" show={show} close={close} body="">
+			<h3>Search for a card</h3>
+			<label className="field">
+				Look in
+				<select value={from} onChange={(e) => setFrom(e.target.value as typeof from)}>
+					<option value="pathDeck">Path deck ({g.pathDeck.length})</option>
+					<option value="pathDiscard">Path discard ({g.pathDiscard.length})</option>
+					<option value="collection">A set in the collection</option>
+					<option value="rangerDeck">{R.name}'s deck</option>
+					<option value="rangerDiscard">{R.name}'s discard</option>
+				</select>
+			</label>
+			{from === 'collection' && (
 				<label className="field">
-					Look in
-					<select value={from} onChange={(e) => setFrom(e.target.value as typeof from)}>
-						<option value="pathDeck">Path deck ({g.pathDeck.length})</option>
-						<option value="pathDiscard">Path discard ({g.pathDiscard.length})</option>
-						<option value="collection">A set in the collection</option>
-						<option value="rangerDeck">{R.name}'s deck</option>
-						<option value="rangerDiscard">{R.name}'s discard</option>
+					Set
+					<select value={set} onChange={(e) => setSet(e.target.value)}>
+						{sets.map((s) => (
+							<option key={s} value={s}>
+								{s.slice(5)}
+							</option>
+						))}
 					</select>
 				</label>
-				{from === 'collection' && (
-					<label className="field">
-						Set
-						<select value={set} onChange={(e) => setSet(e.target.value)}>
-							{sets.map((s) => (
-								<option key={s} value={s}>
-									{s.slice(5)}
-								</option>
-							))}
-						</select>
-					</label>
-				)}
-				<label className="field">
-					Then
-					<select value={place} onChange={(e) => setPlace(e.target.value as typeof place)}>
-						<option value="play">Put it into play (its usual area)</option>
-						<option value="along">Put it along the way</option>
-						<option value="reach">Put it within reach</option>
-						<option value="hand">Add it to {R.name}'s hand</option>
-						<option value="shuffle">Shuffle it into the path deck</option>
-						<option value="top">Put it on top of the path deck</option>
-						<option value="discard">Discard it</option>
-					</select>
-				</label>
-				<input placeholder="Filter by name or trait (e.g. predator, human)" value={q} onChange={(e) => setQ(e.target.value)} />
-				<ul className="search">
-					{ids.map((id) => (
-						<li key={id}>
-							<img src={cardImg(id)} alt="" loading="lazy" />
-							<span>
-								<b>{card(id).name}</b>
-								<small>{card(id).traits}</small>
-							</span>
-							<button
-								onClick={() => {
-									const e = dispatch({ t: 'manual', op: { op: 'search', from, id, ranger: me, place } })
-									if (!e) close()
-								}}
-							>
-								Choose
-							</button>
-						</li>
-					))}
-					{!ids.length && <li className="empty">No matching cards.</li>}
-				</ul>
-			</div>
-		</div>
+			)}
+			<label className="field">
+				Then
+				<select value={place} onChange={(e) => setPlace(e.target.value as typeof place)}>
+					<option value="play">Put it into play (its usual area)</option>
+					<option value="along">Put it along the way</option>
+					<option value="reach">Put it within reach</option>
+					<option value="hand">Add it to {R.name}'s hand</option>
+					<option value="shuffle">Shuffle it into the path deck</option>
+					<option value="top">Put it on top of the path deck</option>
+					<option value="discard">Discard it</option>
+				</select>
+			</label>
+			<input placeholder="Filter by name or trait (e.g. predator, human)" value={q} onChange={(e) => setQ(e.target.value)} />
+			<ul className="search">
+				{ids.map((id) => (
+					<li key={id}>
+						<img src={cardImg(id)} alt="" loading="lazy" />
+						<span>
+							<b>{card(id).name}</b>
+							<small>{card(id).traits}</small>
+						</span>
+						<button
+							onClick={() => {
+								const e = dispatch({ t: 'manual', op: { op: 'search', from, id, ranger: me, place } })
+								if (!e) close()
+							}}
+						>
+							Choose
+						</button>
+					</li>
+				))}
+				{!ids.length && <li className="empty">No matching cards.</li>}
+			</ul>
+		</Drawer>
 	)
 }

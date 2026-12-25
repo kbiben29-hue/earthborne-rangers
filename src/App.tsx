@@ -11,23 +11,24 @@ import { tutorialSetup } from './ui/lesson'
 import { Guest, Invite } from './ui/Online'
 import { CampaignView, Home, NewCampaign } from './ui/Screens'
 import { DeckBrowser } from './ui/Decks'
+import { Drawer } from './ui/popup'
 import { useLongPress } from './ui/look'
 import { card } from './data/data'
 import { cardImg } from './ui/Card'
 
 /** Hold a card anywhere outside the table (builder, campaign page, deck editor) to read it. */
 function LookLayer() {
-	const [id, setId] = useState<string | null>(null)
+	const [at, setAt] = useState<{ id: string } | null>(null)
 	useLongPress(null, (el) => {
 		if (el.closest('.board.tabletop') || !el.dataset.look) return false
-		setId(el.dataset.look)
+		setAt({ id: el.dataset.look })
 		return true
 	})
-	if (!id) return null
+	if (!at) return null
 	return (
-		<div className="peek" onClick={() => setId(null)} onContextMenu={(e) => e.preventDefault()}>
-			<img src={cardImg(id)} alt={card(id).name} draggable={false} />
-		</div>
+		<Drawer title={card(at.id).name} show={at} close={() => setAt(null)} className="peek" corner>
+			<img src={cardImg(at.id)} alt={card(at.id).name} draggable={false} />
+		</Drawer>
 	)
 }
 
@@ -89,7 +90,7 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	const onlineRef = useRef(online)
 	onlineRef.current = online
 	const [line, setLine] = useState<Status>('opening')
-	const [inviting, setInviting] = useState(false)
+	const [inviting, setInviting] = useState(0)
 
 	const current = 'id' in screen ? campaigns.find((c) => c.id === screen.id) : undefined
 	if (current?.game) migrate(current.game)
@@ -233,7 +234,7 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	else if (screen.s === 'decks')
 		body = <DeckBrowser room={4} have={0} back={() => setScreen({ s: 'home' })} add={(rangers) => setScreen({ s: 'new', rangers })} />
 	else if (screen.s === 'campaign' && current)
-		body = <CampaignView c={current} update={update} startDay={startDay} resume={() => setScreen({ s: 'day', id: current.id })} back={() => setScreen({ s: 'home' })} invite={() => setInviting(true)} online={!!host && (friends ? 'Your friend is here' : 'Waiting for your friend')} />
+		body = <CampaignView c={current} update={update} startDay={startDay} resume={() => setScreen({ s: 'day', id: current.id })} back={() => setScreen({ s: 'home' })} invite={() => setInviting((n) => n + 1)} online={!!host && (friends ? 'Your friend is here' : 'Waiting for your friend')} />
 	else if (screen.s === 'day' && current?.game)
 		body = (
 			<Board
@@ -241,7 +242,7 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 				dispatch={dispatch}
 				undo={() => undoOn(current.id)}
 				canUndo={canUndo(current.id)}
-				net={current.tutorial ? undefined : { seat: friends ? host!.hostSeat() : null, read: !!host?.read.has('host'), label: host ? (friends ? '👥' : '👥…') : undefined, open: () => setInviting(true) }}
+				net={current.tutorial ? undefined : { seat: friends ? host!.hostSeat() : null, read: !!host?.read.has('host'), label: host ? (friends ? '👥' : '👥…') : undefined, open: () => setInviting((n) => n + 1) }}
 				onExit={() => setScreen(current.tutorial ? { s: 'home' } : { s: 'campaign', id: current.id })}
 				coach={!!current.tutorial || (!!current.guided && current.day === 1)}
 				lesson={!!current.tutorial}
@@ -290,7 +291,7 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	return (
 		<>
 			{body}
-			{inviting && current && <Invite c={current} code={host || online?.id === current.id ? online!.code : null} status={line} friends={friends} seated={host?.friends() ?? []} start={() => startOnline(current.id)} stop={() => (stopOnline(), setInviting(false))} close={() => setInviting(false)} />}
+			{inviting > 0 && current && <Invite show={inviting} c={current} code={host || online?.id === current.id ? online!.code : null} status={line} friends={friends} seated={host?.friends() ?? []} start={() => startOnline(current.id)} stop={() => (stopOnline(), setInviting(0))} close={() => setInviting(0)} />}
 		</>
 	)
 }

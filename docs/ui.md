@@ -13,7 +13,12 @@ Moved from CLAUDE.md (index there).
   every other screen. The table's `--cw` is fitted on `.felt` each render so every card stays on screen; the
   common tests / round structure cards sit in the `.siderail` on the left.
   **Phone on its side** (`isSideways()` in safe.ts = the last block of `styles.css`; change both together): surroundings left, mats right,
-  test buttons beside the hand, prompts down the right side with their main button stuck in view and a "See the table" fold (`tucked`).
+  test buttons beside the hand, prompts down the right side with their main button stuck in view.
+- `src/ui/popup.tsx` — **every pop-up can be minimized**, and new ones must be made with it (`popup.test.ts` checks): `Drawer` for anything over the whole screen,
+  `useMinimize()` + `MinButton` + `Pill` for the rest (prompt tray `tucked`, `.aimbar`, lesson card), `useQuestion()` instead of `confirm()` / `prompt()`.
+  Minimized = hidden but still mounted, with a pill in `.pop-dock` above the hand; nothing is answered, and the game still waits for the prompt.
+  It opens again when `show` / `on` changes, so state that opens a window holds a new object (or count) each time. A card's window closes if that card
+  leaves while it is minimized. Not minimized: the small bubble on a tapped card, the last test result and toasts (a tap elsewhere or a few seconds clears them).
 - `src/ui/guide.tsx` — campaign guide window: fetches earthborne.build's index + campaign-guides.html from
   raw.githubusercontent at runtime (never stored here) and shows the one entry (`.rules-page`).
 - `src/ui/lesson.ts` — the guided lesson for complete beginners: `tutorialSetup()` stacks hand, path deck and

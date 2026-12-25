@@ -10,6 +10,7 @@ import { Board } from './Board'
 import { cardImg } from './Card'
 import { Choice } from './Choices'
 import { DeckBrowser } from './Decks'
+import { Drawer, useQuestion } from './popup'
 import { Builder } from './Screens'
 
 /** A QR code, drawn on this device (the maker is its own chunk, loaded when an invite is opened). */
@@ -39,12 +40,15 @@ const HOST_LINE: Record<Status, string> = {
 }
 
 /** The host's window: invite a friend, see who plays whom, stop. */
-export function Invite({ c, code, status, friends, seated, start, stop, close }: { c: Campaign; code: string | null; status: Status; /** Friends here now. */ friends: number; /** Rangers they play. */ seated: number[]; start: () => void; stop: () => void; close: () => void }) {
+export function Invite({ show, c, code, status, friends, seated, start, stop, close }: { show: number; c: Campaign; code: string | null; status: Status; /** Friends here now. */ friends: number; /** Rangers they play. */ seated: number[]; start: () => void; stop: () => void; close: () => void }) {
 	const [copied, setCopied] = useState(false)
+	// the browser wouldn't copy: show the link instead
+	const [shown, setShown] = useState(false)
+	const { ask, node } = useQuestion()
 	const link = code ? joinLink(code) : ''
 	return (
-		<div className="drawer invite" onClick={close}>
-			<div className="drawer-body" onClick={(e) => e.stopPropagation()}>
+		<>
+			<Drawer title="Play with a friend" show={show} close={close} body="" className="invite">
 				<div className="row-between">
 					<h3>Play with a friend</h3>
 					<button onClick={close}>Close</button>
@@ -75,13 +79,14 @@ export function Invite({ c, code, status, friends, seated, start, stop, close }:
 										onClick={() =>
 											void navigator.clipboard.writeText(link).then(
 												() => setCopied(true),
-												() => window.prompt('Copy this link:', link),
+												() => setShown(true),
 											)
 										}
 									>
 										{copied ? 'Copied ✓' : 'Copy the link'}
 									</button>
 								</div>
+									{shown && <input readOnly aria-label="The link" value={link} onFocus={(e) => e.target.select()} />}
 								<p>
 									Or they type this code on the game’s home screen: <b className="code">{showCode(code)}</b>
 								</p>
@@ -98,11 +103,12 @@ export function Invite({ c, code, status, friends, seated, start, stop, close }:
 						</div>
 						{c.rangers.length < 2 && <p className="sub">{c.game ? 'You have one Ranger, so your friend brings their own. They can join in once today is recorded; until then they can watch.' : 'You have one Ranger, so your friend picks or builds their own when they join.'}</p>}
 						<p className="sub">Keep the game open on this device while you play. If a phone locks or you switch apps, it reconnects when you come back. The same link works until you stop.</p>
-						<button onClick={() => confirm('Stop playing online? The link stops working, and you play all the Rangers. The campaign stays here.') && stop()}>Stop playing online</button>
+						<button onClick={() => ask({ title: 'Stop playing online?', text: 'The link stops working, and you play all the Rangers. The campaign stays here.', answers: [{ label: 'Stop', run: stop }] })}>Stop playing online</button>
 					</>
 				)}
-			</div>
-		</div>
+			</Drawer>
+			{node}
+		</>
 	)
 }
 const cardSrc = (r: CampaignRanger) => cardImg(r.role)
@@ -195,7 +201,8 @@ export function Guest({ code, say, leave }: { code: string; say: (m: string) => 
 		if (!off) busy.current = Date.now()
 		return off
 	}
-	const quit = () => confirm('Leave your friend’s game? You can come back with the same link.') && leave()
+	const { ask, node: question } = useQuestion()
+	const quit = () => ask({ title: 'Leave your friend’s game?', text: 'You can come back with the same link.', answers: [{ label: 'Leave', run: leave }] })
 
 	if (ended)
 		return (
@@ -229,6 +236,7 @@ export function Guest({ code, say, leave }: { code: string; say: (m: string) => 
 		return (
 			<>
 				{lost}
+				{question}
 				<Board
 					g={c.game}
 					dispatch={dispatch}
@@ -259,6 +267,7 @@ export function Guest({ code, say, leave }: { code: string; say: (m: string) => 
 	return (
 		<div className="screen">
 			{lost}
+			{question}
 			<div className="row-between">
 				<h2>{c.name}</h2>
 				<button onClick={quit}>Leave</button>

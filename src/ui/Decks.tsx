@@ -6,6 +6,7 @@ import { roles } from '../campaign/campaign'
 import { aspectsThatFit, checkDeck, deckNumber, deckUrl, distinct, draftOf, kindOf, loadDecks, ORDER, rangerName, readList, suggest, toRanger, usesStewards, type CommunityDeck, type DeckList, type DraftDeck, type Suggestion } from '../campaign/decks'
 import { STEWARDS_BY_HAND } from '../engine/rangercards'
 import { cardImg, HandCard } from './Card'
+import { Drawer } from './popup'
 
 const Aspects = ({ of }: { of: number[] }) => (
 	<span className="deck-asp">
@@ -265,103 +266,101 @@ function DeckSheet({ deck, n, room, close, add }: { deck: DraftDeck; n: number; 
 	const groups = [...new Set(['Personality', kind.background, kind.specialty, ...cards.map(([id]) => card(id).set)])].filter((s): s is string => !!s)
 	const hand = cards.map(([id]) => card(id)).filter((c) => c.pack === 'SoV' && STEWARDS_BY_HAND.has(c.name))
 	return (
-		<div className="drawer" onClick={close}>
-			<div className="drawer-body wide deck-sheet" onClick={(e) => e.stopPropagation()}>
-				<button className="close" aria-label="Close" onClick={close}>
-					×
-				</button>
-				<h3>{d.name}</h3>
-				<p className="sub">
-					{d.by && <>by {d.by} · </>}
-					{kindText(d)}
-					{d.id != null && (
-						<>
-							{' · '}
-							<a href={deckUrl(d.id)} target="_blank" rel="noreferrer">
-								Read how to play it on RangersDB
-							</a>
-						</>
-					)}
-				</p>
-				{d.role ? (
-					<div className="deck-head">
-						<HandCard id={d.role} />
-						<div>
-							<b>{card(d.role).name}</b>
-							{d.aspect && (
-								<p className="deck-aspects">
-									{ORDER.map((a) => (
-										<span key={a} className={`asp-${a}`}>
-											{a} {card(d.aspect!).aspects![a]}
-										</span>
-									))}
-								</p>
-							)}
-						</div>
-					</div>
-				) : (
+		<Drawer title={d.name} show={d} close={close} body="wide deck-sheet">
+			<button className="close" aria-label="Close" onClick={close}>
+				×
+			</button>
+			<h3>{d.name}</h3>
+			<p className="sub">
+				{d.by && <>by {d.by} · </>}
+				{kindText(d)}
+				{d.id != null && (
 					<>
-						<h4>Tap the role card</h4>
-						<div className="pick-grid">
-							{(kind.specialty ? [kind.specialty] : ['Artificer', 'Conciliator', 'Explorer', 'Shaper', 'Spirit Speaker'])
-								.flatMap((s) => roles(s, true))
-								.map((c) => (
-									<HandCard key={c.id} id={c.id} onClick={() => setD({ ...d, role: c.id })} />
-								))}
-						</div>
+						{' · '}
+						<a href={deckUrl(d.id)} target="_blank" rel="noreferrer">
+							Read how to play it on RangersDB
+						</a>
 					</>
 				)}
-				{!d.aspect && (
-					<>
-						<h4>Tap the aspects</h4>
-						<div className="pick-grid aspects">
-							{aspectsThatFit(d).map((c) => (
-								<button key={c.id} className="aspect-pick" onClick={() => setD({ ...d, aspect: c.id })}>
-									{ASPECTS.map((a) => (
-										<span key={a} className={`asp-${a}`}>
-											{a} {c.aspects![a]}
-										</span>
-									))}
-								</button>
+			</p>
+			{d.role ? (
+				<div className="deck-head">
+					<HandCard id={d.role} />
+					<div>
+						<b>{card(d.role).name}</b>
+						{d.aspect && (
+							<p className="deck-aspects">
+								{ORDER.map((a) => (
+									<span key={a} className={`asp-${a}`}>
+										{a} {card(d.aspect!).aspects![a]}
+									</span>
+								))}
+							</p>
+						)}
+					</div>
+				</div>
+			) : (
+				<>
+					<h4>Tap the role card</h4>
+					<div className="pick-grid">
+						{(kind.specialty ? [kind.specialty] : ['Artificer', 'Conciliator', 'Explorer', 'Shaper', 'Spirit Speaker'])
+							.flatMap((s) => roles(s, true))
+							.map((c) => (
+								<HandCard key={c.id} id={c.id} onClick={() => setD({ ...d, role: c.id })} />
+							))}
+					</div>
+				</>
+			)}
+			{!d.aspect && (
+				<>
+					<h4>Tap the aspects</h4>
+					<div className="pick-grid aspects">
+						{aspectsThatFit(d).map((c) => (
+							<button key={c.id} className="aspect-pick" onClick={() => setD({ ...d, aspect: c.id })}>
+								{ASPECTS.map((a) => (
+									<span key={a} className={`asp-${a}`}>
+										{a} {c.aspects![a]}
+									</span>
+								))}
+							</button>
+						))}
+					</div>
+				</>
+			)}
+			{!!d.unknown?.length && <p className="warn">Not recognised: {d.unknown.join(', ')}</p>}
+			{note.map((x) => (
+				<p key={x} className="sub">
+					{x}
+				</p>
+			))}
+			{hand.length > 0 && <p className="sub">The game leaves some of this to you by hand: {hand.map((c) => c.name).join(', ')}.</p>}
+			{groups.map((s) => {
+				const cs = cards.filter(([id]) => card(id).set === s)
+				return cs.length ? (
+					<div key={s}>
+						<h4>{s}</h4>
+						<div className="pick-grid">
+							{cs.map(([id, k]) => (
+								<HandCard key={id} id={id} note={`×${k}`} />
 							))}
 						</div>
-					</>
-				)}
-				{!!d.unknown?.length && <p className="warn">Not recognised: {d.unknown.join(', ')}</p>}
-				{note.map((x) => (
-					<p key={x} className="sub">
+					</div>
+				) : null
+			})}
+			<p className="sub">Hold a card to read it.</p>
+			<div className="deck-add">
+				{stop.map((x) => (
+					<p key={x} className="warn">
 						{x}
 					</p>
 				))}
-				{hand.length > 0 && <p className="sub">The game leaves some of this to you by hand: {hand.map((c) => c.name).join(', ')}.</p>}
-				{groups.map((s) => {
-					const cs = cards.filter(([id]) => card(id).set === s)
-					return cs.length ? (
-						<div key={s}>
-							<h4>{s}</h4>
-							<div className="pick-grid">
-								{cs.map(([id, k]) => (
-									<HandCard key={id} id={id} note={`×${k}`} />
-								))}
-							</div>
-						</div>
-					) : null
-				})}
-				<p className="sub">Hold a card to read it.</p>
-				<div className="deck-add">
-					{stop.map((x) => (
-						<p key={x} className="warn">
-							{x}
-						</p>
-					))}
-					<div className="row-input">
-						<input aria-label="Ranger’s name" value={name} onChange={(e) => setName(e.target.value)} />
-						<button className="primary" disabled={stop.length > 0 || room < 1} onClick={() => add(toRanger(d, name))}>
-							{room < 1 ? 'No room: 4 Rangers' : 'Add this Ranger'}
-						</button>
-					</div>
+				<div className="row-input">
+					<input aria-label="Ranger’s name" value={name} onChange={(e) => setName(e.target.value)} />
+					<button className="primary" disabled={stop.length > 0 || room < 1} onClick={() => add(toRanger(d, name))}>
+						{room < 1 ? 'No room: 4 Rangers' : 'Add this Ranger'}
+					</button>
 				</div>
 			</div>
-		</div>
+		</Drawer>
 	)
 }

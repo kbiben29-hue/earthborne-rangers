@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 352 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-25):** 356 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -35,6 +35,10 @@ steps; the guide counts came from a word search, so take them as close, not exac
 - [x] (2026-12-23) **3. Choices as cards.** In `Board.tsx`, `Ask`, `Travel` and `PickHand` still use text buttons, and `Choose` is a list with thumbnails. Make the
   card the button: location cards to travel (with camp or not), the cards on the table lit up to choose, card faces for either/or. Yes/No may stay as text
   if no card fits. Done when each of the four prompts has been seen both ways up.
+
+- [x] (2026-12-25) **Every pop-up can be minimized** (Kris's request). Prompts, "tap a card" bar, card windows, menu, log, map, search, piles, guide, lesson,
+  invite and questions all have a Minimize button and leave a pill that brings them back (`src/ui/popup.tsx`, in `docs/ui.md`). The browser's own
+  yes/no and number boxes became game windows. Looked at on iPhone and iPad sizes, both ways up.
 
 ## Part 2: the campaign guide does its own work (core box)
 

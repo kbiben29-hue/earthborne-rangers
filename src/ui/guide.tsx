@@ -3,6 +3,8 @@
 // mirrors The Living Valley (thelivingvalley.earthbornegames.com).
 import { iconHtml } from './Card'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Drawer, MinButton } from './popup'
 import { CARDS } from '../data/data'
 
 const RAW = 'https://raw.githubusercontent.com/harababurel/earthborne.build/main/frontend/src/assets/'
@@ -69,7 +71,7 @@ export function rewardsIn(text: string): string[] {
 	return [...new Set(ids)]
 }
 
-export function GuideWindow({ entry, pack = 'ebr', onClose, rewards, onUnlock }: { entry: string; pack?: GuidePack; onClose: () => void; rewards?: string[]; onUnlock?: (id: string) => void }) {
+export function GuideWindow({ entry, at, pack = 'ebr', onClose, rewards, onUnlock }: { entry: string; /** Changes when it's opened again. */ at?: unknown; pack?: GuidePack; onClose: () => void; rewards?: string[]; onUnlock?: (id: string) => void }) {
 	const [cur, setCur] = useState<{ anchor: string | null; title: string }>({ anchor: null, title: `Entry ${entry}` })
 	const [html, setHtml] = useState<string | null>(null)
 	const [err, setErr] = useState<string | null>(null)
@@ -117,12 +119,13 @@ export function GuideWindow({ entry, pack = 'ebr', onClose, rewards, onUnlock }:
 		} else body.current.scrollTop = 0
 	}, [html, cur.anchor])
 
-	return (
-		<div className="drawer guide-window" onClick={onClose}>
+	return createPortal(
+		<Drawer title={`Guide: ${cur.title}`} show={at} close={onClose} className="guide-window">
 			<div className="guide-sheet" onClick={(e) => e.stopPropagation()}>
 				<div className="guide-head">
 					<b>📖 {cur.title}</b>
 					<span>
+						<MinButton />
 						<a className="btn ghost" href={guideLink(cur.anchor)} target="_blank" rel="noreferrer">
 							Open in a new tab
 						</a>
@@ -173,6 +176,7 @@ export function GuideWindow({ entry, pack = 'ebr', onClose, rewards, onUnlock }:
 				)}
 				<p className="guide-credit">Campaign guide text from The Living Valley by Earthborne Games, via earthborne.build. Spoilers ahead: read only the entry you were sent to.</p>
 			</div>
-		</div>
+		</Drawer>,
+		document.body,
 	)
 }

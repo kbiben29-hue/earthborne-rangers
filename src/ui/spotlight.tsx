@@ -1,6 +1,7 @@
 // A guided walkthrough on any screen: dims everything except one thing (a CSS selector), puts a
 // gold ring around it and an explanation card beside it (never on top of it), and scrolls it into view.
 import { useEffect, useRef, useState } from 'react'
+import { MinButton, Pill, useMinimize } from './popup'
 import { safeArea, safeBox } from './safe'
 
 export interface SpotStep {
@@ -15,6 +16,7 @@ export interface SpotStep {
 }
 
 export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }: { step: SpotStep; index: number; total: number; label: string; onNext: () => void; onBack?: () => void; onSkip: () => void }) {
+	const [min, setMin] = useMinimize(`${label}${index}`)
 	const [rect, setRect] = useState<DOMRect | null>(null)
 	const card = useRef<HTMLDivElement>(null)
 	const [cardH, setCardH] = useState(160)
@@ -34,7 +36,8 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 		let raf = 0
 		const tick = () => {
 			const el = step.target ? document.querySelector<HTMLElement>(step.target) : null
-			const r = el?.getBoundingClientRect() ?? null
+			const at = el?.getBoundingClientRect()
+			const r = at && at.width > 0 ? at : null // (inside something minimized: nothing to point at)
 			setRect((old) => (r && old && Math.abs(old.left - r.left) < 1 && Math.abs(old.top - r.top) < 1 && Math.abs(old.width - r.width) < 1 && Math.abs(old.height - r.height) < 1 ? old : r))
 			if (card.current) setCardH(card.current.offsetHeight)
 			raf = requestAnimationFrame(tick)
@@ -42,6 +45,7 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 		tick()
 		return () => cancelAnimationFrame(raf)
 	}, [step.target])
+	if (min) return <Pill label={`${label}: ${step.title}`} onClick={() => setMin(false)} />
 	const vh = window.innerHeight
 	const box = safeBox()
 	const pad = 6
@@ -66,6 +70,7 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 		<>
 			{rect ? <div className="lesson-spot" style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} /> : <div className="lesson-dim" />}
 			<div className="lesson-card" ref={card} style={style}>
+				<MinButton onClick={() => setMin(true)} />
 				<small>
 					{label} · {index + 1} / {total}
 				</small>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { GuideWindow, guidePack } from './guide'
+import { Drawer, useQuestion } from './popup'
 import { Spotlight, type SpotStep } from './spotlight'
 import { ASPECTS, card, coreLocations, PATH_PACKS, TERRAINS, type Aspect } from '../data/data'
 import {
@@ -51,9 +52,11 @@ import { JoinBox } from './Online'
 // ------------------------------------------------------------------ home
 
 export function Home({ campaigns, open, create, decks, remove, tutorial, join }: { campaigns: Campaign[]; join: (code: string) => void; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (name: string) => void }) {
+	const { ask, node } = useQuestion()
 	const [tname, setTname] = useState('')
 	return (
 		<div className="screen home">
+			{node}
 			<header className="hero">
 				<h1>
 					Earthborne <span>Rangers</span>
@@ -92,7 +95,7 @@ export function Home({ campaigns, open, create, decks, remove, tutorial, join }:
 							</button>
 							<button
 								onClick={() => {
-									if (confirm(`Delete the campaign "${c.name}"? This can't be undone.`)) remove(c)
+									ask({ title: `Delete “${c.name}”?`, text: 'This can’t be undone.', answers: [{ label: 'Delete', run: () => remove(c) }] })
 								}}
 							>
 								Delete
@@ -276,7 +279,9 @@ export function NewCampaign({ done, cancel, guideFirst = false, start = [] }: { 
 export function Builder({ done, cancel }: { done: (r: CampaignRanger) => void; cancel: () => void }) {
 	const [b, setB] = useState<Build>(emptyBuild())
 	const [sov, setSov] = useState(false)
-	const [look, setLook] = useState<string | null>(null)
+	const [lookAt, setLookAt] = useState<{ id: string } | null>(null)
+	const look = lookAt?.id ?? null
+	const setLook = (id: string | null) => setLookAt(id ? { id } : null)
 	const up = (p: Partial<Build>) => setB({ ...b, ...p })
 	const asp = b.aspect ? card(b.aspect).aspects! : null
 	const problems = buildProblems(b)
@@ -402,13 +407,11 @@ export function Builder({ done, cancel }: { done: (r: CampaignRanger) => void; c
 				<button onClick={cancel}>Back</button>
 			</div>
 			{look && (
-				<div className="drawer" onClick={() => setLook(null)}>
-					<div className="drawer-body" onClick={(e) => e.stopPropagation()}>
-						<img className="big" src={cardImg(look)} alt="" />
-						<h3>{card(look).name}</h3>
-						<RulesText text={card(look).text} />
-					</div>
-				</div>
+				<Drawer title={card(look).name} show={lookAt} close={() => setLook(null)} body="">
+					<img className="big" src={cardImg(look)} alt="" />
+					<h3>{card(look).name}</h3>
+					<RulesText text={card(look).text} />
+				</Drawer>
 			)}
 		</div>
 	)
@@ -540,7 +543,9 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 	const [mission, setMission] = useState('')
 	const [reward, setReward] = useState('')
 	const [entry, setEntry] = useState('')
-	const [guide, setGuide] = useState<string | null>(null)
+	const [guideAt, setGuideAt] = useState<{ entry: string } | null>(null)
+	const guide = guideAt?.entry ?? null
+	const setGuide = (entry: string | null) => setGuideAt(entry ? { entry } : null)
 	const [swap, setSwap] = useState<number | null>(null)
 	const set = (p: Partial<Campaign>) => update({ ...c, ...p })
 	const locs = coreLocations(['Core', ...(c.expansions ?? [])])
@@ -586,7 +591,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 	}, [guide])
 	return (
 		<div className="screen campaign">
-			{guide && <GuideWindow entry={guide} pack={guidePack(undefined, c.story)} onClose={() => setGuide(null)} rewards={c.rewards} onUnlock={(id) => set({ rewards: [...new Set([...c.rewards, id])] })} />}
+			{guide && <GuideWindow at={guideAt} entry={guide} pack={guidePack(undefined, c.story)} onClose={() => setGuide(null)} rewards={c.rewards} onUnlock={(id) => set({ rewards: [...new Set([...c.rewards, id])] })} />}
 			{guiding && gk < steps.length && !guide && <Spotlight step={gs} index={gk} total={steps.length} label="Setup guide" onNext={() => setGk(gk + 1)} onBack={prevStep(steps, gk) >= 0 ? () => setGk(prevStep(steps, gk)) : undefined} onSkip={() => set({ guided: false })} />}
 			<div className="row-between">
 				<button onClick={back}>← Campaigns</button>
