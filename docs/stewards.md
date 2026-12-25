@@ -14,3 +14,6 @@ Moved from CLAUDE.md (index there).
 - Gear and features (`CORE_BUILT`, tests in `sov.test.ts`): Superior Trail is the `eachFeature` step (tap the features to move, then those for progress; the
   rest soothe). Needle Moss leaves play with its flora, so `offerJob()` notes the harm and the area first (`Filter.area`). Brightfruit Tree's
   Response is in `addTokens()`, for harm a Ranger adds (`harmedBy()`). Power Cell Recycler: `ability()` refuses it when it can't pay.
+- Zoological Recorder and Compendium: steps `collect` (`collectable()` lists the path discard; `ability()` refuses when it is empty) and `consult`
+  (`kin()` = beings in play sharing a trait). The cards are facedown path cards attached to the gear, so they stay through travel and Lure's dream;
+  Apply is hidden while there are none (`noCards()`), and `known()` in `Card.tsx` lets a player look at them.

@@ -2527,6 +2527,52 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps, auto: true }, stage: 'pre', i: 0, picks: {} })
 			return 'ok'
 		}
+		case 'collect': {
+			if (job.src == null || !g.inst[job.src]) return 'ok'
+			const list = collectable(g, job.src, !!s.twin)
+			if (!list.length) {
+				log(g, `${title}: no being in the path discard to attach.`)
+				return 'ok'
+			}
+			const p = list.length === 1 ? [0] : job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: s.twin ? 'Attach which being from the path discard? The being in play with its name gets 2 progress.' : 'Attach which being from the path discard?', ranger: r, key, from: 'list', cards: list, options: list.map((_, k) => k), optional: false })
+				return 'wait'
+			}
+			const id = list[p[0]]
+			const twins = s.twin ? beingsNamed(g, card(id).name) : []
+			const to = twins.length > 1 ? choose(g, job, `${key}twin`, twins, 1, `Add 2 progress to which ${card(id).name}?`) : twins
+			if (!to) return 'wait'
+			g.pathDiscard.splice(g.pathDiscard.indexOf(id), 1)
+			const u = addInst(g, id, 'attached', null, 'path')
+			Object.assign(g.inst[u], { attachedTo: job.src, faceDown: true, tokens: 0 })
+			log(g, `${card(id).name} is attached facedown to ${nameOf(g, job.src)}.`)
+			if (to.length) {
+				g.inst[job.src].tokens++
+				addTokens(g, to[0], 'progress', hammock(g, r, to[0], 2))
+			}
+			return 'ok'
+		}
+		case 'consult': {
+			job.that = []
+			const pairs = (job.src != null ? collected(g, job.src) : []).map((a) => ({ a, to: kin(g, a.id) })).filter((x) => x.to.length)
+			if (!pairs.length) {
+				log(g, `${title}: no attached card shares a trait with a being in play.`)
+				return 'ok'
+			}
+			const p = pairs.length === 1 ? [0] : job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: 'Shuffle which attached card into the path deck? A being that shares a trait with it gets 3 progress and is exhausted.', ranger: r, key, from: 'list', cards: pairs.map((x) => x.a.id), options: pairs.map((_, k) => k), optional: false })
+				return 'wait'
+			}
+			const { a, to } = pairs[p[0]]
+			const t = to.length === 1 ? to : choose(g, job, `${key}kin`, to, 1, `Add 3 progress to which being that shares a trait with ${card(a.id).name}, and exhaust it?`)
+			if (!t) return 'wait'
+			log(g, `${card(a.id).name} is shuffled into the path deck.`)
+			removeInst(g, a.uid, 'shuffle')
+			job.that = t
+			return 'ok'
+		}
 		case 'topCard': {
 			const id = g.pathDeck[0]
 			if (!id) {
@@ -2593,6 +2639,22 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 
 /** The being facedown under The Shapeshifter. */
 const shapeOf = (g: Game, uid: number) => attachments(g, uid).find((a) => a.faceDown && a.kind === 'path')
+/** The path cards facedown under a gear (Zoological Recorder, Zoological Compendium). */
+const collected = (g: Game, uid: number) => attachments(g, uid).filter((a) => a.faceDown && a.kind === 'path')
+const beings = (g: Game) => inPlay(g).filter((i) => typeOf(g, i.uid) === 'Being').map((i) => i.uid)
+const beingsNamed = (g: Game, name: string) => beings(g).filter((u) => nameOf(g, u) === name)
+/** Beings in play that share a trait with a card. */
+const kin = (g: Game, id: string) => {
+	const tr = (card(id).traits ?? '').toLowerCase().split('/').map((t) => t.trim()).filter(Boolean)
+	return beings(g).filter((u) => traitsOf(g, u).some((t) => tr.includes(t)))
+}
+/** Beings in the path discard that gear can take: named like a being in play and like none attached (`twin`), or any non-human. */
+function collectable(g: Game, uid: number, twin: boolean): string[] {
+	const list = [...new Set(g.pathDiscard)].filter((id) => card(id).type === 'Being')
+	if (!twin) return list.filter((id) => !fakeMatch(id, { words: ['human'] }))
+	const had = collected(g, uid).map((a) => card(a.id).name)
+	return list.filter((id) => !had.includes(card(id).name) && beingsNamed(g, card(id).name).length > 0)
+}
 /** Is this effect something a Ranger does (their cards, their tests), rather than a path card's own doing? */
 function byRanger(g: Game, job: Job): boolean {
 	const k = job.src != null ? g.inst[job.src]?.kind : undefined
@@ -3826,7 +3888,7 @@ function legacyMorning(g: Game) {
 function wakeUp(g: Game) {
 	const d = g.dream
 	if (!d) return
-	for (const i of Object.values(g.inst)) if (i.kind === 'path' && !(i.faceDown && i.attachedTo != null && g.inst[i.attachedTo]?.kind === 'role')) removeInst(g, i.uid, 'collection')
+	for (const i of Object.values(g.inst)) if (i.kind === 'path' && !(i.faceDown && i.attachedTo != null && ['role', 'ranger'].includes(g.inst[i.attachedTo]?.kind ?? ''))) removeInst(g, i.uid, 'collection')
 	for (const { ranger, id } of d.lent) {
 		const R = g.rangers[ranger]
 		const pile = [R.hand, R.discard, R.fatigue, R.deck].find((l) => l.includes(id))
@@ -5482,7 +5544,8 @@ export function availableTests(g: Game, r: number): TestChoice[] {
 }
 /** "If this feature is illuminated, it … gains the following test": only then. */
 const testOpen = (g: Game, uid: number) => !(/While at a non-pivotal location this mission gains the following test/i.test(textOf(g, uid)) && card(g.inst[g.location].id).pivotal) && !shut(g, uid) && !missionShut(g, uid)
-const shut = (g: Game, uid: number) => (/If there is not a being attached to this \w+, it gains the following test/i.test(textOf(g, uid)) && !!shapeOf(g, uid)) || (/If this \w+ is illuminated, it [\w ]*gains the following test/i.test(textOf(g, uid)) && !illuminated(g, uid))
+const noCards = (g: Game, uid: number) => /shuffle an attached card into the path deck/i.test(textOf(g, uid)) && !collected(g, uid).length
+const shut = (g: Game, uid: number) => noCards(g, uid) || (/If there is not a being attached to this \w+, it gains the following test/i.test(textOf(g, uid)) && !!shapeOf(g, uid)) || (/If this \w+ is illuminated, it [\w ]*gains the following test/i.test(textOf(g, uid)) && !illuminated(g, uid))
 /** `r`: the Ranger performing it (any Ranger, if left out). */
 export function commonTargetOk(g: Game, key: string, uid: number, r: number | null = null): boolean {
 	if (!g.inst[uid] || hidden(g, g.inst[uid])) return false
@@ -5530,6 +5593,7 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 		const t = P(g, it.src).tests[it.test]
 		if (!t) return 'Unknown test.'
 		if (offPerch(g, r, it.src, it.test)) return `Your Ranger token has to be on ${nameOf(g, it.src)} for this test (Climb first).`
+		if (noCards(g, it.src)) return `${nameOf(g, it.src)} has no card attached.`
 		if (!testOpen(g, it.src)) return shut(g, it.src) && shapeOf(g, it.src) ? `${nameOf(g, it.src)} already has a being attached.` : missionShut(g, it.src) ? missionShut(g, it.src) : g.inst[it.src].kind === 'mission' ? `${nameOf(g, it.src)} has this test only at a non-pivotal location.` : `${nameOf(g, it.src)} has this test only while it is illuminated.`
 		;({ aspect, approach, name, diff } = t)
 		if (target == null && g.inst[it.src].zone !== 'player') target = it.src
@@ -6704,6 +6768,8 @@ function ability(g: Game, it: Extract<Intent, { t: 'ability' }>): string | null 
 		const price = ab.effect.pre.find((s) => s.k === 'remTok' && s.to.r === 'self' && 'n' in s.amt)
 		if (price?.k === 'remTok' && 'n' in price.amt && i[price.what] < price.amt.n) return `${nameOf(g, it.uid)} needs ${price.amt.n} ${price.what} on it (it has ${i[price.what]}).`
 		if (ab.effect.steps.some((s) => s.k === 'dropShape') && !shapeOf(g, it.uid)) return `${nameOf(g, it.uid)} has no being attached: take a shape first.`
+		const col = ab.effect.steps.find((s) => s.k === 'collect')
+		if (col?.k === 'collect' && !collectable(g, it.uid, !!col.twin).length) return col.twin ? 'No being in the path discard has the name of a being in play that is not attached yet.' : 'There is no non-human being in the path discard.'
 		if (!i.progress && ab.effect.steps.some((s) => s.k === 'number' && 'progressSelf' in s.max)) return `${nameOf(g, it.uid)} has no progress on it.`
 		if (i.id === CELL_RECYCLER) {
 			const tech = onTable(g).filter((x) => matches(g, x.uid, { words: ['tech'], equipped: true, hasTokens: true }, null))

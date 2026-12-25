@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 336 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 342 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -78,7 +78,7 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 
 ## Part 3: Stewards of the Valley
 
-17 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
+15 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
 
 - [x] (2026-12-24) **11. Spirits and beings.** First add a test that counts by-hand steps in every box, so the number can only go down. Then: Atrox, Irix and
   Lutrinal Spirits, Spirit of the Verdessa, and also Sitka Spirit and Spirit of the Silverfin (missing from the list). Done when they run with tests.
@@ -88,7 +88,9 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 - [x] (2026-12-24) **12a. Gear and features: tokens and features.** Superior Trail, Brightfruit Tree, Needle Moss, Power Cell Recycler. Tests in `sov.test.ts`.
   Our readings: Superior Trail doesn't count itself (it is about to be discarded) and moves, then adds progress, then soothes; Power Cell Recycler never
   gives the token back to the tech that paid; a tech gets tokens only if it prints a kind of its own.
-- [ ] **12b. The zoologist.** Zoological Recorder and Zoological Compendium (beings from the path discard attached facedown). Done when they run with tests.
+- [x] (2026-12-24) **12b. The zoologist.** Zoological Recorder and Zoological Compendium (beings from the path discard attached facedown). Tests in `sov.test.ts`.
+  Our readings: humans count for the Recorder but not the Compendium; if no attached card shares a trait with a being in play, Apply shuffles nothing;
+  you may look at the cards under your gear.
 - [ ] **12c. Gear used during a test.** Alloy Recycler, Carbonforged Drum, Transverse Ocarina. Done when they run with tests.
 - [ ] **13. Moments and the rest.** The Best Teacher, Essays on Shepherding, A Deeper Connection, A Circuitous Route, Show No Fear, All is Clay,
   The Better Part of Valor, Go Forth Fearless Ranger, The Tale of Two Rivers, Conductor, Influential, Gratitude of the Valley, and The Brilliant

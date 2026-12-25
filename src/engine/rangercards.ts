@@ -230,6 +230,10 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	'03025A:ab0': eff('Discard 2 tokens from one of your tech to add 1 token to another equipped tech.', { k: 'remTok', what: 'tokens', amt: { n: 2 }, to: { r: 'choose', f: { ...w('tech'), mine: true, hasTok: 2 } } }, { k: 'addTok', what: 'tokens', amt: one, to: { r: 'choose', f: { ...w('tech'), equipped: true, hasTokens: true, notThat: true } } }),
 	'03025A:ab1': eff('Discard a tech from your hand to add 2 tokens to an equipped tech.', { k: 'handToFatigue', to: 'discard', f: w('tech') }, { k: 'addTok', what: 'tokens', amt: { n: 2 }, to: { r: 'choose', f: { ...w('tech'), equipped: true, hasTokens: true } } }),
 	// Superior Trail
+	// Zoological Recorder, Zoological Compendium
+	'03011A:ab0': eff('Attach a being from the path discard facedown, named like a being in play and like none attached: add 1 record here and 2 progress to the being in play.', { k: 'collect', twin: true }),
+	'03203A:ab0': eff('Attach a non-human being from the path discard to this gear, facedown.', { k: 'collect' }),
+	'03203A:test0': eff('Shuffle an attached card into the path deck: add 3 progress to a being that shares a trait with it, and exhaust it.', { k: 'consult' }, { k: 'addTok', what: 'progress', amt: { n: 3 }, to: that }, { k: 'exhaust', to: that }),
 	'03202A:clear': eff('For each feature: exhaust and move it, add 3 progress to it, or soothe fatigue equal to its presence.', { k: 'eachFeature' }),
 	// Brightfruit Tree (addTokens() in engine.ts)
 	'03204A:ab0': eff('Gain 1 energy of any type.', { k: 'energy', n: 1, gain: true }),
@@ -384,4 +388,4 @@ export function attachesTo(text: string): Filter {
 	return { words: [what] }
 }
 /** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
-export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'Zoological Recorder', 'Zoological Compendium', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley'])
+export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley'])

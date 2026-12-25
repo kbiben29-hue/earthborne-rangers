@@ -266,3 +266,67 @@ test('Brightfruit Tree: a Ranger who harms it gains 1 energy; Harvest does, and 
 	assert.equal(g.rangers[0].energy.SPI, before + 1)
 	assert.equal(g.queue.length, 0)
 })
+
+const being = (ok: (tr: string) => boolean, not: string[] = []) => Object.values(CARDS).find((c) => c.pack === 'Core' && c.back === 'path' && c.type === 'Being' && !not.includes(c.name) && ok(c.traits ?? '') && typeof c.prog === 'object' && (c.prog.n ?? 0) >= 4 && !/Ambush|When|After/.test(c.text ?? ''))!.id
+
+test('Zoological Recorder: a being from the path discard goes facedown, for 1 record and 2 progress on its twin in play', () => {
+	let g = table()
+	const rec = put(g, '03011', 'player')
+	const use = (x: Game) => tryApply(x, { t: 'ability', ranger: 0, uid: rec, line: 0 })
+	const one = being((t) => !/Human/.test(t))
+	const two = being((t) => !/Human/.test(t), [card(one).name])
+	const a = path(g, one, 'along')
+	g.pathDiscard = [two]
+	assert.match(use(g).err ?? '', /No being/)
+	g.pathDiscard = [two, one]
+	g = use(g).g
+	assert.deepEqual([g.queue.length, g.inst[a].progress, g.inst[rec].tokens, g.inst[rec].exhausted], [0, 2, 1, true])
+	assert.deepEqual(Object.values(g.inst).filter((i) => i.attachedTo === rec).map((i) => [i.id, i.faceDown]), [[one, true]])
+	assert.deepEqual(g.pathDiscard, [two])
+	// the same name again: refused; two names to choose from, then which twin
+	g.inst[rec].exhausted = false
+	g.pathDiscard = [one]
+	assert.match(use(g).err ?? '', /No being/)
+	const three = being((t) => !/Human/.test(t), [card(one).name, card(two).name])
+	const [b, c] = [path(g, two, 'along'), path(g, two, 'reach')]
+	path(g, three, 'along')
+	g.pathDiscard = [one, two, three]
+	g = use(g).g
+	const h = g.queue[0]
+	assert.deepEqual(h.kind === 'pickHand' && h.cards, [two, three])
+	g = apply(g, { t: 'pickHand', index: 0 })
+	assert.deepEqual(g.queue[0].kind === 'choose' && g.queue[0].options, [b, c])
+	g = apply(g, { t: 'choose', uids: [c] })
+	assert.deepEqual([g.inst[b].progress, g.inst[c].progress, g.inst[rec].tokens], [0, 2, 2])
+	// at the end of the day the records count for the aspiration
+	const p = PREBUILT.UndauntedSeeker
+	const camp = newCampaign('T', [{ name: 'Ash', role: p.role, aspect: p.aspect, deck: [...p.deck, '03011'], setAside: [] }])
+	const goal = finishDay(camp, g).aspirations?.find((x) => x.card === '03011')
+	assert.equal(goal?.marks, 2)
+})
+
+test('Zoological Compendium: keeps non-human beings, and Apply shuffles one back for 3 progress on its kin', () => {
+	let g = table()
+	const book = put(g, '03203', 'player')
+	const human = being((t) => /Human/.test(t))
+	const one = being((t) => !/Human/.test(t))
+	const use = (x: Game) => tryApply(x, { t: 'ability', ranger: 0, uid: book, line: 0 })
+	const mine = (x: Game) => Object.values(x.inst).filter((i) => i.attachedTo === book)
+	g.pathDiscard = [human]
+	assert.match(use(g).err ?? '', /no non-human/)
+	assert.ok(!availableTests(g, 0).some((t) => t.src === book))
+	assert.match(tryApply(g, { t: 'test', ranger: 0, src: book, test: 0, target: null }).err ?? '', /no card attached/)
+	g.pathDiscard = [human, one]
+	g = use(g).g
+	assert.deepEqual([mine(g).map((i) => [i.id, i.faceDown]), g.pathDiscard, g.queue.length], [[[one, true]], [human], 0])
+	const kin = path(g, one, 'along')
+	const other = path(g, human, 'along')
+	const deck = g.pathDeck.length
+	g = apply(g, { t: 'test', ranger: 0, src: book, test: 0, target: null })
+	g = apply(g, { t: 'commit', energy: 5, discards: [], extra: 0, diff: -9 })
+	for (let k = 0; k < 9 && g.queue.length; k++) g = settle(g)
+	assert.deepEqual([mine(g).length, g.pathDeck.filter((id) => id === one).length > 0, g.pathDeck.length], [0, true, deck + 1])
+	// (the location's own challenge effect may add more)
+	assert.ok(g.log.includes(`3 progress added to ${card(one).name}.`))
+	assert.deepEqual([g.inst[kin].exhausted, g.inst[other].progress], [true, 0])
+})

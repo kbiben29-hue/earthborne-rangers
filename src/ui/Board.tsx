@@ -40,7 +40,7 @@ import { missionChoices, missionPick, type MissionPick } from '../engine/mission
 import { answers } from '../net/online'
 import type { Game, Intent, ManualOp, Prompt } from '../engine/types'
 import { Ask, Choice, PickHand, Travel } from './Choices'
-import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, RulesText, shownName } from './Card'
+import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, known, RulesText, shownName } from './Card'
 
 type Dispatch = (it: Intent) => string | null
 type Sel = { kind: 'inst'; uid: number } | { kind: 'hand'; ranger: number; index: number } | { kind: 'card'; id: string } | null
@@ -1582,6 +1582,7 @@ function Viewer({
 	if (!inst) return null
 	const c = card(inst.id)
 	const side = inst.side === 'B' && c.B ? c.B : null
+	const down = inst.faceDown && !known(g, inst)
 	const text = side ? side.text : c.text
 	const p = P(g, inst.uid)
 	const tests = availableTests(g, me).filter((t) => t.src === inst.uid)
@@ -1596,13 +1597,14 @@ function Viewer({
 	return (
 		<div className="panel viewer">
 			<button className="close" onClick={close}>×</button>
-			<img className={`big ${c.type === 'Location' ? 'land' : ''}`} src={inst.faceDown ? imgUrl(c.back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(inst.id, inst.side)} alt={shownName(g, inst)} />
-			<h3>{shownName(g, inst)}</h3>
+			<img className={`big ${c.type === 'Location' ? 'land' : ''}`} src={down ? imgUrl(c.back === 'path' ? 'back-path.jpg' : 'back-player.jpg') : cardImg(inst.id, inst.side)} alt={shownName(g, inst)} />
+			<h3>{down ? shownName(g, inst) : nameOf(g, inst.uid)}</h3>
 			<p className="sub">
-				{veiled(g, inst.uid) ? `Feature${veiled(g, inst.uid) === 'garden' ? ' · obstacle' : ''} · presence ${presence(g, inst.uid, me)}` : inst.faceDown ? 'You can’t see what it is' : `${typeOf(g, inst.uid)}${c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence ${presence(g, inst.uid, me)}`}
+				{veiled(g, inst.uid) ? `Feature${veiled(g, inst.uid) === 'garden' ? ' · obstacle' : ''} · presence ${presence(g, inst.uid, me)}` : down ? 'You can’t see what it is' : `${typeOf(g, inst.uid)}${c.traits ? ` · ${side?.traits ?? c.traits}` : ''} · presence ${presence(g, inst.uid, me)}`}
+				{inst.faceDown && !down ? ' · facedown' : ''}
 				{inst.exhausted ? ' · exhausted' : ''}
 			</p>
-			{!inst.faceDown && <RulesText text={text} />}
+			{!down && <RulesText text={text} />}
 			{veiled(g, inst.uid) === 'desert' && <RulesText text={'Nobody can tell what this is. It turns faceup as soon as its area is illuminated.'} />}
 			{veiled(g, inst.uid) === 'garden' && <RulesText text={'Nobody can tell what this is. Succeed at its <b>[AWA] + [reason]: Identify</b> test to turn it faceup.'} />}
 			{fat > 0 && g.phase === 'turns' && <p className="warn">Interacting with this fatigues {R.name} by {fat} (cards in the way).</p>}

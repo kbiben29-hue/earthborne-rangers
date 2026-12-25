@@ -282,6 +282,10 @@ export type Step =
 	/** The Shapeshifter: attach a non-human being from the path discard facedown / shuffle it into the path deck for its effect. */
 	| { k: 'takeShape' }
 	| { k: 'dropShape' }
+	/** Zoological Recorder / Compendium: attach a being from the path discard facedown (`twin`: one named like a being in play, which gets progress). */
+	| { k: 'collect'; twin?: boolean }
+	/** Zoological Compendium: shuffle an attached card into the path deck to choose a being that shares a trait with it (then `that`). */
+	| { k: 'consult' }
 	/** Gus the Mole: the top path card's presence as progress on a card in play of its type. */
 	| { k: 'topCard' }
 	/** The fatigue you suffered this test goes to the bottom of your deck. */

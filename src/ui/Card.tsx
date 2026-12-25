@@ -131,6 +131,8 @@ export function CardTile({
 }
 
 /** A facedown card keeps its name to itself. */
+/** A facedown path card under a Ranger's own card (Zoological Recorder): they put it there, so they may look at it. */
+export const known = (g: Game, inst: Inst) => !!inst.faceDown && inst.kind === 'path' && inst.attachedTo != null && g.inst[inst.attachedTo]?.zone === 'player'
 export const shownName = (g: Game, inst: Inst) => (inst.faceDown ? 'Facedown card' : nameOf(g, inst.uid))
 
 /** Card in hand (not in play). */

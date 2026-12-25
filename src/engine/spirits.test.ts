@@ -7,7 +7,7 @@ import type { Sym } from './text'
 import type { Game, Inst } from './types'
 
 /** `manual` steps left in the cards' texts (some of them the engine does elsewhere, so a player meets fewer). Lower the number when a card starts to work; never raise it. */
-const BY_HAND: Record<string, number> = { Core: 87, SoV: 62, LoA: 67, MoP: 40, MoV: 44, SiB: 62, SoS: 86, 'One-Day': 0 }
+const BY_HAND: Record<string, number> = { Core: 87, SoV: 57, LoA: 67, MoP: 40, MoV: 44, SiB: 62, SoS: 86, 'One-Day': 0 }
 
 test('steps done by hand only go down, in every box', () => {
 	const n: Record<string, number> = {}
