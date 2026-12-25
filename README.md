@@ -8,7 +8,7 @@ Every push to `main` updates the play site (`.github/workflows/release.yml`). Th
 older than the site; to build them, run **Actions → Release → Run workflow** with "Build the Mac and Windows apps" ticked.
 
 Earthborne Rangers lets you play **Earthborne Rangers** (Earthborne Games) in a web browser: the whole
-*Lure of the Valley* campaign, day by day, for 1 to 4 Rangers on one device. It's a fan project with no
+*Lure of the Valley* campaign, day by day, for 1 to 4 Rangers, on one device or online with a friend (link, code or QR code). It's a fan project with no
 official standing, and you need your own copy of the game: when a card or location sends you to the
 campaign guide, the game tells you which entry to read. For every entry of the core box's guide it
 also does what the entry says: adds the mission, gives the reward and writes on the tracker itself.

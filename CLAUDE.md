@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Earthborne Rangers here is an unofficial browser table for **Earthborne Rangers** (Earthborne Games): the
-Lure of the Valley campaign for 1–4 Rangers on one device. Sibling of Argaia (kbiben29-hue/Argaia),
+Lure of the Valley campaign for 1–4 Rangers, on one device or online with friends. Sibling of Argaia (kbiben29-hue/Argaia),
 Afterlife and Holodeck; same tooling (Vite + React + TypeScript, Pages + Tauri release workflow).
 
 ## Commands
@@ -15,7 +15,7 @@ npm run data    # scripts/build-game-data.mjs → src/data/game.json
 
 ## Layout
 
-Code: `src/engine/` (rules, no DOM), `src/campaign/` (tracker, builder, decks), `src/ui/` (screens), `src/data/` (built card data),
+Code: `src/engine/` (rules, no DOM), `src/campaign/` (tracker, builder, decks), `src/net/` (online play), `src/ui/` (screens), `src/data/` (built card data),
 `scripts/` (fetch and build data), `data/` (sources). Details are in `docs/`: read only the file for the part you are changing.
 
 - `docs/data.md`: changing card data, the data scripts, or community decks (`decks.ts`, `Decks.tsx`).
@@ -26,6 +26,7 @@ Code: `src/engine/` (rules, no DOM), `src/campaign/` (tracker, builder, decks), 
 - `docs/guide-entries.md`: what guide entries do, for any box (`entries.ts`, `guide.ts`).
 - `docs/missions.md`: core missions and weather (`missions.ts`).
 - `docs/campaign.md`: campaign tracker, day setup, endings, the bot that plays whole campaigns (`campaign.ts`).
+- `docs/online.md`: playing with a friend: invites, QR, who may do what, reconnecting (`src/net/`, `Online.tsx`).
 - `docs/ui.md`: anything on screen: table, prompts, card choices, phone layout, guide window, lesson, coach.
 - `docs/progress.md`: background per box: what is done, still by hand, and the agreed expansion order.
 

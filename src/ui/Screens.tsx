@@ -46,10 +46,11 @@ import { Choice } from './Choices'
 import { cardImg, HandCard, RulesText } from './Card'
 import { MapView } from './Board'
 import { DeckBrowser } from './Decks'
+import { JoinBox } from './Online'
 
 // ------------------------------------------------------------------ home
 
-export function Home({ campaigns, open, create, decks, remove, tutorial }: { campaigns: Campaign[]; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (name: string) => void }) {
+export function Home({ campaigns, open, create, decks, remove, tutorial, join }: { campaigns: Campaign[]; join: (code: string) => void; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (name: string) => void }) {
 	const [tname, setTname] = useState('')
 	return (
 		<div className="screen home">
@@ -106,6 +107,7 @@ export function Home({ campaigns, open, create, decks, remove, tutorial }: { cam
 			<button className="big" onClick={decks}>
 				Community decks
 			</button>
+			<JoinBox join={join} />
 			<p className="fine">
 				A fan project with no official standing. You need the Earthborne Rangers core box: the game shows you when to read campaign guide entries. Card data and pictures from the
 				DragnCards Earthborne plugin and RangersDB. Earthborne Rangers is © Earthborne Games.
@@ -533,7 +535,7 @@ export function CampaignView(props: Parameters<typeof CampaignPage>[0]) {
 	}, [ending])
 	return ending ? <CampaignEnd c={c} ending={ending} back={back} goOn={() => update({ ...c, endings: endingsOf(c) })} /> : <CampaignPage {...props} />
 }
-function CampaignPage({ c, update, startDay, resume, back }: { c: Campaign; update: (c: Campaign) => void; startDay: (c: Campaign) => void; resume: () => void; back: () => void }) {
+function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c: Campaign; /** Opens the invite window. */ invite: () => void; /** Playing with a friend: how that's going. */ online: string | false; update: (c: Campaign) => void; startDay: (c: Campaign) => void; resume: () => void; back: () => void }) {
 	const [ev, setEv] = useState('')
 	const [mission, setMission] = useState('')
 	const [reward, setReward] = useState('')
@@ -595,6 +597,9 @@ function CampaignPage({ c, update, startDay, resume, back }: { c: Campaign; upda
 					</button>
 				)}
 			</div>
+			<button className={`friend-bar ${online ? 'on' : ''}`} onClick={invite}>
+				👥 {online || 'Play with a friend'}
+			</button>
 			<div className="tracker" data-guide="days">
 				<div className="days">
 					{Array.from({ length: c.day > 30 ? 45 : 30 }, (_, k) => {

@@ -14,7 +14,7 @@ Moved from CLAUDE.md (index there).
 3. Done: title-bar entries for every box, replaced by missions where they say so (`src/engine/entries.ts`). Still by hand: Collapse!'s
    UNEXPLORED location and rescue deck and Spirit Council's Estian Ranger cards
    (Journey, Lure and Search arrivals: `missionsOnArrive`).
-4. Online play with a friend (PeerJS, like Afterlife).
+4. Online play with a friend: done (`docs/online.md`).
 5. Expansion order agreed with Kris: SoV (done, see above) → Spire in Bloom + Shadow of the Storm (in: campaign
    `expansions`, `g.packs`, `setAll()` merges sets across packs, `buildPathDeck` reads the location's `pda`
    (path deck assembly from earthborne.build data: extra cards, side decks `g.decks` — Spire, Otherworld,

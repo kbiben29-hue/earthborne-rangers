@@ -2662,6 +2662,92 @@ body::before {
 	flex-basis: 100%;
 }
 
+/* ---- playing with a friend (Online.tsx) */
+.qr {
+	display: block;
+	width: min(230px, 60vw);
+	aspect-ratio: 1;
+	margin: 0 auto 4px;
+	background: #fff;
+	border-radius: 10px;
+	image-rendering: pixelated;
+}
+.invite-ways {
+	display: grid;
+	gap: 14px;
+	text-align: center;
+	margin: 10px 0;
+}
+.invite-ways .btns {
+	justify-content: center;
+}
+.code {
+	display: block;
+	font-size: 1.6rem;
+	letter-spacing: 0.08em;
+	user-select: all;
+	-webkit-user-select: all;
+}
+.net-line {
+	padding: 8px 12px;
+	border-radius: 8px;
+	background: rgba(214, 158, 46, 0.2);
+	font-weight: 700;
+}
+.net-line.here {
+	background: rgba(47, 110, 70, 0.2);
+}
+.net-line.trouble {
+	background: rgba(170, 60, 40, 0.16);
+}
+.who-card {
+	flex: 0 1 96px;
+	text-align: center;
+	display: grid;
+	gap: 2px;
+	overflow-wrap: anywhere;
+}
+.who-card img {
+	width: 100%;
+	border-radius: 6px;
+}
+.friend-bar {
+	display: block;
+	width: 100%;
+	margin: 0 0 12px;
+}
+.friend-bar.on {
+	background: var(--forest);
+	color: #f4efe2;
+}
+.choice.on {
+	outline: 4px solid var(--forest);
+}
+.net-lost {
+	position: fixed;
+	z-index: 60;
+	top: calc(50px + var(--sat));
+	left: 50%;
+	transform: translateX(-50%);
+	max-width: calc(100vw - 24px - var(--sal) - var(--sar));
+	background: #7a2e1f;
+	color: #fff;
+	padding: 6px 14px;
+	border-radius: 999px;
+	font-size: 0.9rem;
+	pointer-events: none;
+}
+/* no room for both on an upright phone (the coach is in the ☰ menu too) */
+@media (max-width: 760px) {
+	.topbar.online .tut-toggle:not(.on) {
+		display: none;
+	}
+}
+.guide .still .link {
+	display: block;
+	margin-top: 10px;
+}
+
 /* ------------------------------------------------ phone on its side (isSideways() in safe.ts is the same test)
    The surroundings on the left, the Ranger mats on the right, the test buttons beside the hand.
    Prompts take the right side from top to bottom, and their main button stays in view. */

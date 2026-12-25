@@ -37,6 +37,7 @@ import {
 
 import { entryDoes, guideSays } from '../engine/guide'
 import { missionChoices, missionPick, type MissionPick } from '../engine/missions'
+import { answers } from '../net/online'
 import type { Game, Intent, ManualOp, Prompt } from '../engine/types'
 import { Ask, Choice, PickHand, Travel } from './Choices'
 import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, RulesText, shownName } from './Card'
@@ -60,7 +61,22 @@ const APPROACH_ICON: Record<string, React.ReactNode> = {
 	connection: <><Icon k="connection" /> connection</>,
 }
 
+/** Playing with a friend. */
+export interface Net {
+	/** The Rangers played on this device; null = all of them (nobody else is here). */
+	seat: number[] | null
+	/** You pressed Done reading and the others haven't. */
+	read: boolean
+	/** You joined someone else's campaign. */
+	guest?: boolean
+	/** Shown on the top bar while a table is open. */
+	label?: string
+	/** The invite window, or leaving (a guest). */
+	open: () => void
+}
+
 export function Board({
+	net,
 	g,
 	dispatch,
 	undo,
@@ -71,6 +87,7 @@ export function Board({
 	coach = false,
 	lesson = false,
 }: {
+	net?: Net
 	g: Game
 	dispatch: Dispatch
 	undo: () => void
@@ -108,7 +125,10 @@ export function Board({
 	const prevG = useRef(g)
 	const [pick, setPick] = useState<Pick>(null)
 	const [bubble, setBubble] = useState<{ uid: number; x: number; y: number; below: number } | null>(null)
-	const [me, setMe] = useState(0)
+	const seat = net?.seat ?? null
+	const [me, setMe] = useState(seat?.[0] ?? 0)
+	// a Ranger someone else plays: you can look, not act
+	const mine = !seat || seat.includes(me)
 	const [manual, setManual] = useState(() => localStorage.getItem('earthborne.manual') === '1')
 	const [panel, setPanel] = useState<'none' | 'log' | 'menu' | 'search' | 'map'>('none')
 	const [drag, setDrag] = useState<{ index: number; x: number; y: number } | null>(null)
@@ -242,8 +262,16 @@ export function Board({
 
 	useEffect(() => {
 		const r = head && 'ranger' in head ? head.ranger : g.acting
-		if (r != null && r >= 0 && r < g.rangers.length) setMe(r)
-	}, [head, g.acting, g.rangers.length])
+		if (r != null && r >= 0 && r < g.rangers.length && (!seat || seat.includes(r))) setMe(r)
+	}, [head, g.acting, g.rangers.length, seat?.join()])
+	// a Ranger just became someone else's: go to one of yours
+	useEffect(() => {
+		if (seat?.length && !seat.includes(me)) setMe(seat[0])
+	}, [seat?.join()])
+	// your friend moved while you were aiming: aim again
+	useEffect(() => {
+		if (seat) setPick(null)
+	}, [g])
 	useEffect(() => {
 		try {
 			localStorage.setItem('earthborne.manual', manual ? '1' : '0')
@@ -282,7 +310,10 @@ export function Board({
 	const turnWhy = canTakeTurn(g, me, again)
 	const myTurnOk = turnWhy == null || turnWhy === 'role'
 	const useRole = turnWhy === 'role'
-	const choosing = head?.kind === 'choose' ? head : null
+	// a question for a Ranger someone else plays
+	const asked = answers(g, head)
+	const waiting = !!seat && asked != null && !seat.includes(asked)
+	const choosing = head?.kind === 'choose' && !waiting ? head : null
 	// a card in play to choose: the cards light up, one tap takes a single one, several are marked and then confirmed
 	const [chosen, setChosen] = useState<number[]>([])
 	const [unseen, setUnseen] = useState<number[]>([])
@@ -302,7 +333,7 @@ export function Board({
 	// What a tap on a card in play can do right now
 	const cardActions = (uid: number) => {
 		const out: { label: string; aspect?: Aspect; run: () => void }[] = []
-		if (!idle || !g.inst[uid]) return out
+		if (!idle || !mine || !g.inst[uid]) return out
 		for (const t of availableTests(g, me).filter((t) => t.src === uid))
 			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: uid, test: t.test, useRole }) })
 		for (const t of baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, uid, me)))
@@ -368,7 +399,7 @@ export function Board({
 	const playable = (r: number, i: number): boolean => {
 		const Rr = g.rangers[r]
 		const id = Rr.hand[i]
-		if (!id || !idle) return false
+		if (!id || !idle || (seat && !seat.includes(r))) return false
 		const c = card(id)
 		if (c.type === 'Attribute') return false
 		const resp = isResponse(id)
@@ -428,6 +459,7 @@ export function Board({
 				// dropped on a card? (attachments go onto the card you drop them on)
 				const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-uid]')
 				const dropOn = under ? Number(under.dataset.uid) : undefined
+				if (!mine || gRef.current.rangers[me]?.hand[i] !== g.rangers[me].hand[i]) return // your friend's card, or your hand changed meanwhile
 				if (playable(me, i)) playHand(me, i, dropOn)
 				else dispatch({ t: 'play', ranger: me, hand: i, useRole })
 			} else if (!moved) {
@@ -475,7 +507,7 @@ export function Board({
 
 	return (
 		<div className={`board tabletop ${pick || choosing ? 'picking' : ''} ${drag ? 'dropping' : ''}`} ref={boardRef} onContextMenu={(e) => e.preventDefault()} onClick={(e) => e.target === e.currentTarget && setBubble(null)}>
-			<header className="topbar">
+			<header className={`topbar ${net?.label ? 'online' : ''}`}>
 				<button className="ghost" onClick={() => setPanel(panel === 'menu' ? 'none' : 'menu')} title="Menu">
 					☰
 				</button>
@@ -494,6 +526,11 @@ export function Board({
 				>
 					🎓<span className="tut-label">{(coach ? !tutOff : coachOn) ? ' Tutorial on' : ' Tutorial off'}</span>
 				</button>
+				{net?.label && (
+					<button className="ghost" onClick={net.guest ? () => setPanel('menu') : net.open} title={seat ? 'Playing with a friend' : 'Waiting for your friend'}>
+						{net.label}
+					</button>
+				)}
 				<button className="ghost" onClick={undo} disabled={!canUndo} title="Undo">
 					↶
 				</button>
@@ -587,7 +624,8 @@ export function Board({
 							))}
 						</span>
 					)}
-					{idle && (
+					{idle && !mine && <span className="hint">You’re looking at {R.name}, played by your friend.</span>}
+					{idle && mine && (
 						<span className="acts">
 							{R.spiritspeak && <span className="spirit-tag" title="Spiritspeaking: Spirit Speaker tests replace the common tests until your role readies">✧ Spiritspeaking</span>}
 							{baseTests(g, me).map((t) => (
@@ -601,7 +639,7 @@ export function Board({
 							</button>
 						</span>
 					)}
-					{turnWhy && turnWhy !== 'role' && idle && <span className="hint">{turnWhy}</span>}
+					{turnWhy && turnWhy !== 'role' && idle && mine && <span className="hint">{turnWhy}</span>}
 				</div>
 				<div className="hand fan" data-anchor={`hand-${me}`} data-look-skip style={{ ['--n' as string]: R.hand.length }}>
 					{R.hand.map((id, i) => {
@@ -752,7 +790,7 @@ export function Board({
 				)}
 				{head && !choosing && (
 					<div className={`asks ${coachOn && hint.buttons?.length ? `coached ${hint.buttons.map((b) => `c-${b}`).join(' ')}` : ''}`}>
-						<PromptPanel g={g} head={head} dispatch={dispatch} setPick={setPick} onDayOver={onDayOver} hooks={hooks} coachEnergy={coachOn ? hint.energy : undefined} tutorial={lesson} />
+						{waiting ? <Waiting g={g} head={head} who={asked!} /> : <PromptPanel net={net} g={g} head={head} dispatch={dispatch} setPick={setPick} onDayOver={onDayOver} hooks={hooks} coachEnergy={coachOn ? hint.energy : undefined} tutorial={lesson} />}
 					</div>
 				)}
 			</div>
@@ -842,7 +880,7 @@ export function Board({
 				</div>
 			)}
 			{panel === 'menu' && (
-				<Menu coachOn={coachOn} setCoachOn={setCoachOn} g={g} me={me} manual={manual} setManual={setManual} dispatch={dispatch} close={() => setPanel('none')} openSearch={() => setPanel('search')} openMap={() => setPanel('map')} onExit={onExit} hooks={hooks} />
+				<Menu net={net} coachOn={coachOn} setCoachOn={setCoachOn} g={g} me={me} manual={manual} setManual={setManual} dispatch={dispatch} close={() => setPanel('none')} openSearch={() => setPanel('search')} openMap={() => setPanel('map')} onExit={onExit} hooks={hooks} />
 			)}
 			{panel === 'search' && <Search g={g} me={me} dispatch={dispatch} close={() => setPanel('none')} />}
 			{panel === 'map' && (
@@ -931,7 +969,35 @@ function Pile({ label, n, back, face, anchor, onClick, tilt }: { label: string; 
 
 const PHASE: Record<Game['phase'], string> = { setup: 'Setting up', path: 'Path cards', turns: 'Ranger turns', travel: 'Travel', refresh: 'Refresh', over: 'Day over' }
 
-function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy, tutorial }: { g: Game; head: Prompt; dispatch: Dispatch; setPick: (p: Pick) => void; onDayOver: () => void; hooks: CampaignHooks; coachEnergy?: number; tutorial?: boolean }) {
+/** Your friend is deciding: what about, so you can talk it over. */
+function Waiting({ g, head, who }: { g: Game; head: Prompt; who: number }) {
+	const R = g.rangers[who]
+	const what =
+		head.kind === 'test'
+			? `${head.name}${head.target != null && g.inst[head.target] ? `: ${nameOf(g, head.target)}` : ''}`
+			: head.kind === 'mulligan'
+				? 'Choosing a starting hand'
+				: head.kind === 'scout'
+					? `Scouting ${head.cards.length} card${head.cards.length === 1 ? '' : 's'}`
+					: head.kind === 'equip'
+						? 'Too much gear: choosing what to discard'
+						: 'title' in head
+							? head.title
+							: ''
+	return (
+		<div className="panel prompt waiting">
+			<h3>Waiting for {R.name}…</h3>
+			<p>{what}</p>
+			{'text' in head && head.text && (
+				<p className="sub">
+					<IconText text={head.text} />
+				</p>
+			)}
+		</div>
+	)
+}
+
+function PromptPanel({ net, g, head, dispatch, setPick, onDayOver, hooks, coachEnergy, tutorial }: { net?: Net; g: Game; head: Prompt; dispatch: Dispatch; setPick: (p: Pick) => void; onDayOver: () => void; hooks: CampaignHooks; coachEnergy?: number; tutorial?: boolean }) {
 	switch (head.kind) {
 		case 'mulligan':
 			return <Mulligan g={g} r={head.ranger} dispatch={dispatch} />
@@ -960,7 +1026,7 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 				</div>
 			)
 		case 'guide':
-			return <Guide key={head.entry} g={g} entry={head.entry} why={head.why} drawn={head.drawn} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
+			return <Guide key={head.entry} read={!!net?.read} g={g} entry={head.entry} why={head.why} drawn={head.drawn} pack={head.pack} story={g.story} dispatch={dispatch} hooks={hooks} />
 		case 'scout':
 			return <Scout key={head.cards.join()} g={g} head={head} dispatch={dispatch} />
 		case 'equip':
@@ -988,9 +1054,15 @@ function PromptPanel({ g, head, dispatch, setPick, onDayOver, hooks, coachEnergy
 					<p>{head.reason}</p>
 					{g.lingering.length > 0 && <p>{g.lingering.map((r) => g.rangers[r].name).join(' and ')} add{g.lingering.length === 1 ? 's' : ''} a Lingering Injury to their deck.</p>}
 					{!!g.ended?.entries?.length && <DayEnd entries={g.ended.entries} story={g.story} hooks={hooks} />}
-					<button className="primary" onClick={onDayOver}>
-						{tutorial ? 'Finish the tutorial' : 'Record the day in the campaign'}
-					</button>
+					{net?.guest ? (
+						<p>
+							<b>Your friend records the day in their campaign.</b>
+						</p>
+					) : (
+						<button className="primary" onClick={onDayOver}>
+							{tutorial ? 'Finish the tutorial' : 'Record the day in the campaign'}
+						</button>
+					)}
 				</div>
 			)
 	}
@@ -1308,7 +1380,7 @@ export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
 	)
 }
 
-function Guide({ g, entry, why, drawn, pack, story, dispatch, hooks }: { g: Game; entry: string; why: string; drawn?: number[]; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
+function Guide({ read, g, entry, why, drawn, pack, story, dispatch, hooks }: { /** You're done, your friend is still reading. */ read: boolean; g: Game; entry: string; why: string; drawn?: number[]; pack?: string; story?: string; dispatch: Dispatch; hooks: CampaignHooks }) {
 	const [note, setNote] = useState('')
 	const [open, setOpen] = useState(false)
 	const does = entryDoes(entry, pack, story)
@@ -1356,9 +1428,16 @@ function Guide({ g, entry, why, drawn, pack, story, dispatch, hooks }: { g: Game
 					</button>
 				</div>
 			)}
-			<button onClick={() => dispatch({ t: 'guideRead' })}>
-				Done reading
-			</button>
+			{read ? (
+				<p className="still">
+					<b>Waiting for your friend to finish reading…</b>
+					<button className="link" onClick={() => dispatch({ t: 'guideRead' })}>
+						Go on without waiting
+					</button>
+				</p>
+			) : (
+				<button onClick={() => dispatch({ t: 'guideRead' })}>Done reading</button>
+			)}
 		</div>
 	)
 }
@@ -1607,6 +1686,7 @@ function Viewer({
 // ------------------------------------------------------------------ menu, search
 
 function Menu({
+	net,
 	coachOn,
 	setCoachOn,
 	g,
@@ -1620,6 +1700,7 @@ function Menu({
 	onExit,
 	hooks,
 }: {
+	net?: Net
 	coachOn: boolean
 	setCoachOn: (b: boolean) => void
 	g: Game
@@ -1647,7 +1728,17 @@ function Menu({
 				<div className="btns">
 					<button onClick={openMap}>Map</button>
 					<button onClick={openSearch}>Search for a card…</button>
-					<button onClick={onExit}>Save &amp; back to campaign</button>
+					{net && !net.guest && (
+						<button
+							onClick={() => {
+								close()
+								net.open()
+							}}
+						>
+							👥 Play with a friend
+						</button>
+					)}
+					<button onClick={onExit}>{net?.guest ? 'Leave your friend’s game' : <>Save &amp; back to campaign</>}</button>
 				</div>
 				<label className="check">
 					<input type="checkbox" checked={coachOn} onChange={(e) => setCoachOn(e.target.checked)} /> Coach (explains each step, makes a good move glow)

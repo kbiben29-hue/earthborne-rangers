@@ -136,4 +136,5 @@ By hand now: 18 cards on the Path, 17 in the Valley. Reword them in `MOMENT_TEXT
   clearing Safari loses it. Add save to a file and load from a file on Home. Done when a campaign in the middle of a day moves between two browsers.
 - [ ] **32. Into the Maw's Ranger cards.** Its 5 cards are in `data/by-pack/itm.json` but not in the game. *Check first:* whether more of the box has been
   published since, and whether there are pictures. Done when they can be picked in the deck editor.
-- [ ] **33. Online play with a friend.** Listed in `docs/progress.md`, not started. *Check first:* ask Kris if he still wants it, and split it into smaller steps.
+- [x] (2026-12-24) **33. Online play with a friend.** Kris asked for it: invite by link, code or QR code. Works for up to three friends. Details: `docs/online.md`.
+  Not checked: two real phones on different networks, and the public PeerJS service itself (tested between two browsers through a broker on this machine).
