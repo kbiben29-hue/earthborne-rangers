@@ -78,15 +78,18 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 
 ## Part 3: Stewards of the Valley
 
-20 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
+17 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
 
 - [x] (2026-12-24) **11. Spirits and beings.** First add a test that counts by-hand steps in every box, so the number can only go down. Then: Atrox, Irix and
   Lutrinal Spirits, Spirit of the Verdessa, and also Sitka Spirit and Spirit of the Silverfin (missing from the list). Done when they run with tests.
   All seven done (`spirits.test.ts`, `docs/stewards.md`). Our readings: the Atrox, Irix and Lutrinal Responses happen without asking (rulebook: a Response
   in play must resolve if it can), even when you wanted the Lutrinal to move; Sitka Spirit's Response still asks. Also fixed: "If this being is along the
   way, move it" moved or exhausted the tested card instead (Circling Irix, Umbra, Wading Ursus, Shale Scree).
-- [ ] **12. Gear and features.** Alloy Recycler, Zoological Recorder and Compendium, Carbonforged Drum, Transverse Ocarina, Superior Trail,
-  Brightfruit Tree, Needle Moss, and Power Cell Recycler (missing from the list). Done when they run with tests.
+- [x] (2026-12-24) **12a. Gear and features: tokens and features.** Superior Trail, Brightfruit Tree, Needle Moss, Power Cell Recycler. Tests in `sov.test.ts`.
+  Our readings: Superior Trail doesn't count itself (it is about to be discarded) and moves, then adds progress, then soothes; Power Cell Recycler never
+  gives the token back to the tech that paid; a tech gets tokens only if it prints a kind of its own.
+- [ ] **12b. The zoologist.** Zoological Recorder and Zoological Compendium (beings from the path discard attached facedown). Done when they run with tests.
+- [ ] **12c. Gear used during a test.** Alloy Recycler, Carbonforged Drum, Transverse Ocarina. Done when they run with tests.
 - [ ] **13. Moments and the rest.** The Best Teacher, Essays on Shepherding, A Deeper Connection, A Circuitous Route, Show No Fear, All is Clay,
   The Better Part of Valor, Go Forth Fearless Ranger, The Tale of Two Rivers, Conductor, Influential, Gratitude of the Valley, and The Brilliant
   Gardener's easier test (missing from the list). Done when `STEWARDS_BY_HAND` is empty.

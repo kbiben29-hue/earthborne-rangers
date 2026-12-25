@@ -26,6 +26,10 @@ export interface Filter {
 	myReach?: boolean
 	/** Has this keyword ("obstacle"). */
 	kw?: string
+	/** Equipped by any Ranger. */
+	equipped?: boolean
+	/** In this area (areaOf()), when the card whose effect it is has left play. */
+	area?: string
 	/** Has any progress. */
 	hasProg?: boolean
 	/** 1 more harm stays within its harm threshold. */
@@ -202,6 +206,8 @@ export type Step =
 	| { k: 'chooseSome'; f: Filter; amt: Amount; min?: number; text?: string }
 	/** "Exhaust (use X …)": choose X and use that many of this card's tokens. */
 	| { k: 'spendX' }
+	/** Superior Trail: for each feature, exhaust and move it, add 3 progress to it, or soothe its presence. */
+	| { k: 'eachFeature' }
 	/** Hand out the amount just counted, as progress on cards or fatigue soothed. */
 	| { k: 'divide'; what: 'progress' | 'soothe'; f?: Filter }
 	/** Move progress between features and the location, as often as you like. */

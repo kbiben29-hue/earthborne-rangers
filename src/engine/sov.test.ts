@@ -182,3 +182,87 @@ test('a random day with Stewards of the Valley decks plays out without crashing'
 		assert.ok(g.round >= 1)
 	}
 })
+
+// ---- gear and features
+/** Lets what is waiting on the table happen (clears). */
+const nudge = (g: Game): Game => apply(g, { t: 'manual', op: { op: 'ready', uid: g.rangers[0].roleUid } })
+const path = (g: Game, id: string, zone: Inst['zone'], extra: Partial<Inst> = {}) => put(g, id, zone, { kind: 'path', deckOf: undefined, owner: zone === 'reach' ? 0 : null, tokens: 0, ...extra })
+
+test("Needle Moss: the flora's harm goes to a being in the same area when harm clears it, not when progress does", () => {
+	for (const how of ['harm', 'progress'] as const) {
+		let g = table()
+		const flora = put(g, '03204', 'reach', { harm: 4 })
+		if (how === 'progress') Object.assign(g.inst[flora], { id: '01047', harm: 0, progress: 9 }) // Hidden Trail, cleared by progress
+		put(g, '03014', 'attached', { attachedTo: flora })
+		const near = path(g, '01269', 'reach')
+		const far = path(g, '01269', 'along')
+		g.inst[near].harm = -9 // stays in play, so the harm can be counted
+		g = settle(nudge(g))
+		assert.deepEqual([g.inst[near].harm, g.inst[far].harm], [how === 'harm' ? -5 : -9, 0])
+		assert.ok(how === 'progress' || !g.inst[flora])
+	}
+})
+
+test('Power Cell Recycler: 2 tokens or a tech from hand become tokens on an equipped tech', () => {
+	const g = table()
+	for (const i of Object.values(g.inst)) if (i.zone === 'player' && i.kind === 'ranger') delete g.inst[i.uid]
+	const pcr = put(g, '03025', 'player')
+	g.rangers[0].hand = []
+	const use = (g: Game, line: number) => tryApply(g, { t: 'ability', ranger: 0, uid: pcr, line })
+	const a = put(g, '01063', 'player', { tokens: 3 })
+	assert.match(use(g, 0).err ?? '', /No other/)
+	const b = put(g, '01063', 'player', { tokens: 1 })
+	const x = use(g, 0).g
+	assert.deepEqual([x.inst[a].tokens, x.inst[b].tokens, x.inst[pcr].exhausted, x.queue.length], [1, 2, true, 0])
+	assert.match(use(g, 1).err ?? '', /no tech in your hand/)
+	g.rangers[0].hand = ['01049', '03007']
+	const y = settle(use(g, 1).g)
+	assert.equal(y.inst[a].tokens + y.inst[b].tokens, 6)
+	assert.deepEqual([y.rangers[0].hand, y.rangers[0].discard.at(-1)], [['01049'], '03007'])
+	g.inst[a].tokens = 1
+	assert.match(use(g, 0).err ?? '', /2 tokens/)
+	assert.ok(!g.inst[pcr].exhausted)
+})
+
+test('Superior Trail: each feature is moved, gets 3 progress or soothes its presence', () => {
+	let g = table()
+	const trail = put(g, '03202', 'reach', { progress: 2 })
+	const ids = Object.values(CARDS).filter((c) => c.pack === 'Core' && c.back === 'path' && c.type === 'Feature' && c.presence === 2 && typeof c.prog === 'object' && (c.prog.n ?? 0) >= 4 && !/Ambush|When|After/.test(c.text ?? '')).map((c) => c.id)
+	const [a, b, c] = [0, 0, 0].map(() => path(g, ids[0], 'along'))
+	const R = g.rangers[0]
+	R.fatigue = R.deck.splice(0, 5)
+	const hand = R.hand.length
+	g = nudge(g)
+	const h = g.queue[0]
+	assert.deepEqual(h.kind === 'choose' && [h.options, h.min], [[a, b, c], 0])
+	g = apply(g, { t: 'choose', uids: [a] })
+	assert.deepEqual(g.queue[0].kind === 'choose' && g.queue[0].options, [b, c])
+	g = apply(g, { t: 'choose', uids: [b] })
+	assert.deepEqual([g.inst[a].exhausted, g.inst[a].zone, g.inst[a].progress], [true, 'reach', 0])
+	assert.deepEqual([g.inst[b].exhausted, g.inst[b].zone, g.inst[b].progress], [false, 'along', 3])
+	assert.deepEqual([g.inst[c].zone, g.inst[c].progress], ['along', 0])
+	assert.deepEqual([g.rangers[0].fatigue.length, g.rangers[0].hand.length], [3, hand + 2])
+	assert.ok(!g.inst[trail] && !g.queue.length)
+	// alone on the table: nothing to ask
+	g = table()
+	const alone = put(g, '03202', 'reach', { progress: 2 })
+	g = nudge(g)
+	assert.ok(!g.inst[alone] && !g.queue.length)
+})
+
+test('Brightfruit Tree: a Ranger who harms it gains 1 energy; Harvest does, and soothes', () => {
+	let g = table()
+	const tree = put(g, '03204', 'reach')
+	const R = g.rangers[0]
+	R.fatigue = R.deck.splice(0, 3)
+	g = apply(g, { t: 'test', ranger: 0, src: tree, test: 0, target: tree })
+	g = apply(g, { t: 'commit', energy: 5, discards: [], extra: 0, diff: -9 })
+	for (let k = 0; k < 9 && g.queue.length && g.queue[0].kind !== 'aspect'; k++) g = apply(g, g.queue[0].kind === 'ask' ? { t: 'answer', yes: false } : { t: 'choose', uids: [] })
+	assert.equal(g.inst[tree].harm, 2)
+	assert.equal(g.rangers[0].fatigue.length, 1)
+	assert.equal(g.queue[0]?.kind, 'aspect')
+	const before = g.rangers[0].energy.SPI
+	g = apply(g, { t: 'aspect', a: 'SPI' })
+	assert.equal(g.rangers[0].energy.SPI, before + 1)
+	assert.equal(g.queue.length, 0)
+})

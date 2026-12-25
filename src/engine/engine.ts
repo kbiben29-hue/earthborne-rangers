@@ -711,6 +711,8 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	if (f.maxPresence != null && presence(g, uid) > f.maxPresence) return false
 	if (f.myReach && (i.zone !== 'reach' || i.owner !== job?.ranger)) return false
 	if (f.kw && !has(g, uid, f.kw)) return false
+	if (f.equipped && i.zone !== 'player') return false
+	if (f.area && areaOf(g, uid) !== f.area) return false
 	if (f.not && traitsOf(g, uid).includes(f.not)) return false
 	if (f.nearThat && (job?.that?.[0] == null || !g.inst[job.that[0]] || areaOf(g, uid) !== areaOf(g, job.that[0]))) return false
 	if (f.otherArea && ((i.zone !== 'reach' && i.zone !== 'along') || job?.src == null || areaOf(g, uid) === areaOf(g, job.src))) return false
@@ -1873,6 +1875,29 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			job.that = job.picks[key]
 			return 'ok'
 		}
+		case 'eachFeature': {
+			// the trail itself is about to be discarded: nothing chosen for it would matter
+			const all = candidates(g, { words: ['feature'], notSelf: true }, job).filter((u) => typeOf(g, u) === 'Feature')
+			const ask = (k: string, options: number[], text: string): number[] | null => {
+				if (!options.length) return []
+				if (job.picks[k]) return job.picks[k]
+				g.queue.unshift({ kind: 'choose', title: job.title, text, options, min: 0, max: options.length, key: k, ranger: r })
+				return null
+			}
+			const move = ask(`${key}m`, all.filter((u) => ['along', 'reach'].includes(g.inst[u].zone)), 'Exhaust and move which features? Any you leave get 3 progress or soothe fatigue.')
+			if (!move) return 'wait'
+			const rest = all.filter((u) => !move.includes(u))
+			const grow = ask(`${key}p`, rest, 'Add 3 progress to which features? Each one you leave soothes fatigue equal to its presence.')
+			if (!grow) return 'wait'
+			const calm = rest.filter((u) => !grow.includes(u)).reduce((n, u) => n + presence(g, u), 0)
+			const run = (that: number[], ...steps: Step[]): Job => ({ ...job, that, eff: { text: '', pre: [], steps, auto: true }, stage: 'pre', i: 0, picks: {} })
+			const jobs: Job[] = []
+			if (move.length) jobs.push(run(move, { k: 'exhaust', to: { r: 'that' } }, { k: 'move', to: { r: 'that' } }))
+			if (grow.length) jobs.push(run(grow, { k: 'addTok', what: 'progress', amt: { n: 3 }, to: { r: 'that' } }))
+			if (calm) jobs.push(run([], { k: 'soothe', amt: { n: calm } }))
+			g.jobs.splice(1, 0, ...jobs)
+			return 'ok'
+		}
 		case 'spendX': {
 			const i = job.src != null ? g.inst[job.src] : null
 			if (!i?.tokens) {
@@ -2675,6 +2700,9 @@ interface MomentSource {
 	a: Aspect
 }
 const RECALL = '01006'
+const NEEDLE_MOSS = '03014'
+const CELL_RECYCLER = '03025'
+const BRIGHTFRUIT = '03204'
 const isManifestation = (id: string) => /^Manifestation\b/.test(flat(id))
 /** A conduit with a token (undefined: none needed; null: needed but there is none). */
 function conduitFor(g: Game, r: number, id: string): Inst | undefined | null {
@@ -5320,6 +5348,8 @@ function offerJob(g: Game, o: Offer, ev: Ev, prefix: Step[] = [], declineTo: Ste
 	const pay: Step[] = o.moment ? [{ k: 'payMoment', id: o.id, ranger: o.ctl, via: o.via }] : o.a.kind === 'exhaust' || o.a.kind === 'use' ? [{ k: 'payCard', uid: o.src!, exhaust: o.a.kind === 'exhaust', use: o.a.use ?? 0 }] : []
 	const body = [...pay, ...prefix, ...o.a.effect.pre, ...o.a.effect.steps]
 	// Rulebook, Response: responses on cards in play must resolve if possible (unless they say "may"); moments from hand and costs are a choice
+	// Needle Moss is discarded with its flora: remember the harm and the area
+	if (ev.e === 'clear' && o.id === NEEDLE_MOSS) body.splice(0, body.length, { k: 'addTok', what: 'harm', amt: { n: g.inst[ev.uid].harm }, to: { r: 'choose', f: { words: ['being'], area: areaOf(g, ev.uid) } } })
 	const optional = o.moment || o.a.kind === 'exhaust' || o.a.kind === 'use' || /\byou may\b/i.test(o.a.text) || declineTo.length > 0
 	const name = card(o.id).name
 	const short = o.a.effect.text.length > 90 ? o.a.effect.text.slice(0, 88) + '…' : o.a.effect.text
@@ -6298,6 +6328,9 @@ function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n
 	i[what] += n
 	if (what === 'progress') g.progressTo = uid
 	if (what === 'harm' && i.kind === 'path') harmed(g, uid)
+	// "After a Ranger adds 1 or more [harm] to this flora, they gain 1 energy of any type."
+	const giver = what === 'harm' && i.id === BRIGHTFRUIT && !i.faceDown ? harmedBy(g) : null
+	if (giver != null) addJob(g, { title: nameOf(g, uid), eff: parsedOf(i.id).abilities[0].effect, src: uid, ranger: giver })
 	// Kal Iver: "When there is 3 or more edge on this being, [guide] 144.7."
 	const full = what === 'tokens' && i.kind === 'path' && !i.faceDown ? textOf(g, uid).match(/When there (?:is|are) (\d+) or more (\w+) on this being, ?\[guide\] ?([\d.]*\d)/i) : null
 	if (full && i.tokens >= Number(full[1]) && i.tokens - n < Number(full[1])) g.queue.push({ kind: 'guide', entry: full[3], why: `${full[1]} ${full[2]} on ${nameOf(g, uid)}`, pack: card(i.id).pack })
@@ -6313,14 +6346,20 @@ function emptied(g: Game, uid: number) {
 	if (m) g.queue.push({ kind: 'guide', entry: m[3], why: `There ${m[1] ? 'is' : 'are'} no ${m[1] ?? m[2]} left on ${nameOf(g, uid)}`, pack: card(g.inst[uid].id).pack })
 }
 
+/** The Ranger who is adding harm now (null: a path card is). */
+function harmedBy(g: Game): number | null {
+	const job = g.jobs[0]
+	const from = job?.src != null ? g.inst[job.src] : null
+	if (job && (job.chal || (from && from.kind !== 'ranger'))) return null
+	return job?.ranger ?? g.acting ?? g.lead
+}
 /** A path card got harm: Loose-Leaf Tea Kit and Static Sifter (flora), Puffercrawler Spores (from the attached gear). */
 function harmed(g: Game, uid: number) {
 	const i = g.inst[uid]
 	const job = g.jobs[0]
 	const from = job?.src != null ? g.inst[job.src] : null
-	// only harm a Ranger adds
-	if (job && (job.chal || (from && from.kind !== 'ranger'))) return
-	const who = job?.ranger ?? g.acting ?? g.lead
+	const who = harmedBy(g)
+	if (who == null) return
 	if (traitsOf(g, uid).includes('flora'))
 		for (const x of zoneCards(g, 'player', who))
 			if (/After you add 1 or more \[harm\] to a flora, you may add 1 \w+ to this gear/i.test(flat(x.id))) {
@@ -6666,6 +6705,13 @@ function ability(g: Game, it: Extract<Intent, { t: 'ability' }>): string | null 
 		if (price?.k === 'remTok' && 'n' in price.amt && i[price.what] < price.amt.n) return `${nameOf(g, it.uid)} needs ${price.amt.n} ${price.what} on it (it has ${i[price.what]}).`
 		if (ab.effect.steps.some((s) => s.k === 'dropShape') && !shapeOf(g, it.uid)) return `${nameOf(g, it.uid)} has no being attached: take a shape first.`
 		if (!i.progress && ab.effect.steps.some((s) => s.k === 'number' && 'progressSelf' in s.max)) return `${nameOf(g, it.uid)} has no progress on it.`
+		if (i.id === CELL_RECYCLER) {
+			const tech = onTable(g).filter((x) => matches(g, x.uid, { words: ['tech'], equipped: true, hasTokens: true }, null))
+			const from = tech.filter((x) => x.owner === it.ranger && x.tokens >= 2)
+			if (it.line === 0 && !from.length) return 'None of your equipped tech has 2 tokens to discard.'
+			if (it.line === 1 && !g.rangers[it.ranger].hand.some((id) => fakeMatch(id, { words: ['tech'] }))) return 'You have no tech in your hand to discard.'
+			if (it.line === 0 ? tech.length < 2 : !tech.length) return `No ${it.line ? '' : 'other '}equipped tech can hold tokens.`
+		}
 		if (ab.use && i.tokens < ab.use) return `${nameOf(g, it.uid)} has no tokens left.`
 		// "use X": the effect asks how many
 		const x = ab.effect.steps.some((s) => s.k === 'spendX' || (s.k === 'chooseSome' && s.f.presenceWithinTokens))

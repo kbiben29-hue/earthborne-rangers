@@ -224,6 +224,16 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	// Seen Through Cycles
 	'01091A:play': eff('Shuffle a being into the path deck, then find a being and put it into play.', { k: 'shuffleIn', to: { r: 'choose', f: { words: ['being'], path: true } } }, { k: 'fromPile', pile: 'path+discard', f: w('being'), to: 'play', n: 1 }),
 
+	// ---- Stewards of the Valley: gear and features
+	// Needle Moss (offerJob() in engine.ts fills in the harm and the area)
+	// Power Cell Recycler (ability() in engine.ts checks there is something to pay with)
+	'03025A:ab0': eff('Discard 2 tokens from one of your tech to add 1 token to another equipped tech.', { k: 'remTok', what: 'tokens', amt: { n: 2 }, to: { r: 'choose', f: { ...w('tech'), mine: true, hasTok: 2 } } }, { k: 'addTok', what: 'tokens', amt: one, to: { r: 'choose', f: { ...w('tech'), equipped: true, hasTokens: true, notThat: true } } }),
+	'03025A:ab1': eff('Discard a tech from your hand to add 2 tokens to an equipped tech.', { k: 'handToFatigue', to: 'discard', f: w('tech') }, { k: 'addTok', what: 'tokens', amt: { n: 2 }, to: { r: 'choose', f: { ...w('tech'), equipped: true, hasTokens: true } } }),
+	// Superior Trail
+	'03202A:clear': eff('For each feature: exhaust and move it, add 3 progress to it, or soothe fatigue equal to its presence.', { k: 'eachFeature' }),
+	// Brightfruit Tree (addTokens() in engine.ts)
+	'03204A:ab0': eff('Gain 1 energy of any type.', { k: 'energy', n: 1, gain: true }),
+
 	// ---- Rewards
 	// Kordo's Instinct
 	'01203A:play': eff('Find a card in the path deck and place it on the top or bottom.', { k: 'fromPile', pile: 'path', f: {}, to: 'topOrBottom', n: 1 }),
@@ -374,4 +384,4 @@ export function attachesTo(text: string): Filter {
 	return { words: [what] }
 }
 /** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
-export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'Zoological Recorder', 'Zoological Compendium', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Needle Moss', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley', 'Superior Trail', 'Brightfruit Tree'])
+export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'Zoological Recorder', 'Zoological Compendium', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley'])
