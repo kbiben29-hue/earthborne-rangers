@@ -17,3 +17,7 @@ Moved from CLAUDE.md (index there).
 - Zoological Recorder and Compendium: steps `collect` (`collectable()` lists the path discard; `ability()` refuses when it is empty) and `consult`
   (`kin()` = beings in play sharing a trait). The cards are facedown path cards attached to the gear, so they stay through travel and Lure's dream;
   Apply is hidden while there are none (`noCards()`), and `known()` in `Card.tsx` lets a player look at them.
+- Gear used during a test: Alloy Recycler: `removeInst()` queues the `salvage` step for any equipped gear discarded; `testExtras()` offers each card under it
+  (`TestExtra.card`: shown as a card on the test screen, not a checkbox). Carbonforged Drum: `commit()` queues the `drum` step before the test's result;
+  `challengeOf()` lists a card's effects, and the one chosen goes in just before `finishTest`. Transverse Ocarina: `offers()` / `offerJob()` set X to the
+  presence of the card attached to; `Filter.tale` = an attachment, or a card with a tale on it.

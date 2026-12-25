@@ -1141,6 +1141,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	const helpOf = (k: number) => help[k] ?? { energy: 0, discards: [] }
 	const helpEnergy = helpers.reduce((n, k) => n + Math.min(helpOf(k).energy, g.rangers[k].energy[head.aspect]), 0)
 	const helpIcons = helpers.reduce((n, k) => n + helpOf(k).discards.reduce((m, i) => m + iconsFor(g, k, g.rangers[k].hand[i], head.approach), 0), 0)
+	const toggleX = (x: { key: string; group?: string }) => setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs.filter((k) => !x.group || opt.extras.find((y) => y.key === k)?.group !== x.group), x.key])
 	const xsOn = opt.extras.filter((x) => xs.includes(x.key))
 	const pool = { ...R.energy, [aspect]: R.energy[aspect] - energy }
 	const iconsOf = (i: number) => iconsFor(g, head.ranger, R.hand[i], head.approach, pool) + (vers.includes(i) ? 1 : 0)
@@ -1242,9 +1243,19 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 							{m.effort} effort
 						</p>
 					))}
-					{opt.extras.map((x) => (
+					{opt.extras.some((x) => x.card) && (
+						<>
+							<p className="sub">Commit a card from under {nameOf(g, Number(opt.extras.find((x) => x.card)!.key.slice(1).split(':')[0]))} (exhausts it):</p>
+							<div className="hand mini">
+								{opt.extras.filter((x) => x.card).map((x) => (
+									<HandCard key={x.key} id={x.card!} selected={xs.includes(x.key)} note={`+${x.effort}`} onClick={() => toggleX(x)} />
+								))}
+							</div>
+						</>
+					)}
+					{opt.extras.filter((x) => !x.card).map((x) => (
 						<label className="check" key={x.key}>
-							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => setXs(xs.includes(x.key) ? xs.filter((k) => k !== x.key) : [...xs.filter((k) => !x.group || opt.extras.find((y) => y.key === k)?.group !== x.group), x.key])} /> {x.label}
+							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => toggleX(x)} /> {x.label}
 						</label>
 					))}
 				</div>

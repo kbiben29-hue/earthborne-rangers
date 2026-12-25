@@ -235,6 +235,13 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	'03203A:ab0': eff('Attach a non-human being from the path discard to this gear, facedown.', { k: 'collect' }),
 	'03203A:test0': eff('Shuffle an attached card into the path deck: add 3 progress to a being that shares a trait with it, and exhaust it.', { k: 'consult' }, { k: 'addTok', what: 'progress', amt: { n: 3 }, to: that }, { k: 'exhaust', to: that }),
 	'03202A:clear': eff('For each feature: exhaust and move it, add 3 progress to it, or soothe fatigue equal to its presence.', { k: 'eachFeature' }),
+	// Alloy Recycler (removeInst() starts the Response; committing is in testExtras())
+	'03007A:ab0': eff('Attach the discarded gear to this gear, facedown.', { k: 'salvage' }),
+	'03007A:ab1': eff('Commit a card attached to this gear.'),
+	// Carbonforged Drum (commit() starts it when the challenge card is revealed)
+	'03048A:ab0': eff('Resolve a challenge effect on an active being this test.', { k: 'drum' }),
+	// Transverse Ocarina (offers() and offerJob() count the melodies of the second)
+	'03064A:ab0': eff('Ready an attachment or a card with a tale attached to it.', { k: 'ready', to: { r: 'choose', f: { exhausted: true, tale: true } } }),
 	// Brightfruit Tree (addTokens() in engine.ts)
 	'03204A:ab0': eff('Gain 1 energy of any type.', { k: 'energy', n: 1, gain: true }),
 
@@ -388,4 +395,4 @@ export function attachesTo(text: string): Filter {
 	return { words: [what] }
 }
 /** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
-export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Alloy Recycler', 'Essays on Shepherding', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'Carbonforged Drum', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Transverse Ocarina', 'Conductor', 'Influential', 'Gratitude of the Valley'])
+export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Essays on Shepherding', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Conductor', 'Influential', 'Gratitude of the Valley'])

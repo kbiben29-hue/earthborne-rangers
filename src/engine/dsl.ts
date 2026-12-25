@@ -32,6 +32,8 @@ export interface Filter {
 	area?: string
 	/** Has any progress. */
 	hasProg?: boolean
+	/** An attachment, or a card with a tale attached to it (Transverse Ocarina). */
+	tale?: boolean
 	/** 1 more harm stays within its harm threshold. */
 	harmRoom?: boolean
 	/** Weapons can't affect friendly cards. */
@@ -286,6 +288,10 @@ export type Step =
 	| { k: 'collect'; twin?: boolean }
 	/** Zoological Compendium: shuffle an attached card into the path deck to choose a being that shares a trait with it (then `that`). */
 	| { k: 'consult' }
+	/** Alloy Recycler: attach the gear just discarded (in Ranger `from`'s discard) facedown. */
+	| { k: 'salvage'; id?: string; from?: number }
+	/** Carbonforged Drum: resolve one more challenge effect of an active being this test. */
+	| { k: 'drum' }
 	/** Gus the Mole: the top path card's presence as progress on a card in play of its type. */
 	| { k: 'topCard' }
 	/** The fatigue you suffered this test goes to the bottom of your deck. */

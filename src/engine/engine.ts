@@ -304,7 +304,12 @@ function removeInst(g: Game, uid: number, to: 'discard' | 'collection' | 'hand' 
 	} else if (i.kind === 'ranger' && i.deckOf != null) {
 		const r = g.rangers[i.deckOf]
 		if (to === 'hand') r.hand.push(i.id)
-		else if (to !== 'collection') r.discard.push(i.id)
+		else if (to !== 'collection') {
+			r.discard.push(i.id)
+			// Alloy Recycler: "When one of your equipped gear is discarded, you may attach it to this gear, facedown."
+			if (to === 'discard' && i.zone === 'player' && i.attachedTo == null && !g.ended && card(i.id).type === 'Gear')
+				for (const x of zoneCards(g, 'player', i.owner)) if (x.id === ALLOY_RECYCLER && !x.faceDown) addJob(g, { title: nameOf(g, x.uid), eff: { text: '', pre: [], steps: [{ k: 'salvage', id: i.id, from: i.deckOf }], auto: true }, src: x.uid, ranger: i.owner ?? i.deckOf })
+		}
 	}
 }
 
@@ -719,6 +724,7 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	if (f.hasTokens && !(i.side === 'B' ? card(i.id).B?.tokens : card(i.id).tokens)) return false
 	if (f.discardable && cannotLose(g, i)) return false
 	if (f.hasProg && !i.progress) return false
+	if (f.tale && typeOf(g, uid) !== 'Attachment' && !attachments(g, uid).some((a) => !a.faceDown && traitsOf(g, a.uid).includes('tale'))) return false
 	if (f.notFriendly && has(g, uid, 'Friendly')) return false
 	if (f.harmRoom) {
 		const t = threshold(g, uid, 'harm')
@@ -2553,6 +2559,52 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			}
 			return 'ok'
 		}
+		case 'salvage': {
+			const pile = s.from != null ? g.rangers[s.from].discard : []
+			if (job.src == null || !g.inst[job.src] || s.id == null || !pile.includes(s.id)) return 'ok'
+			if (!job.picks[key]) {
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `${card(s.id).name} was discarded. Attach it to ${nameOf(g, job.src)}, facedown? You can commit it to a test later.`, ranger: r, key, from: 'list', cards: [s.id], options: [0], optional: true })
+				return 'wait'
+			}
+			if (job.picks[key][0] < 0) return 'ok'
+			pile.splice(pile.lastIndexOf(s.id), 1)
+			const u = addInst(g, s.id, 'attached', g.inst[job.src].owner, 'ranger')
+			Object.assign(g.inst[u], { attachedTo: job.src, deckOf: s.from, faceDown: true, tokens: 0 })
+			log(g, `${card(s.id).name} is attached facedown to ${nameOf(g, job.src)}.`)
+			return 'ok'
+		}
+		case 'drum': {
+			const drum = job.src != null ? g.inst[job.src] : null
+			const by = g.lastTest?.ranger
+			if (!drum || drum.exhausted || drum.tokens < 1 || by == null) return 'ok'
+			// the effects with the revealed icon resolve anyway
+			const list = (g.chal?.order ?? [])
+				.filter((u) => g.inst[u] && !g.inst[u].exhausted && typeOf(g, u) === 'Being' && !g.hush?.includes(u))
+				.flatMap((u) => (['sun', 'mountain', 'crest'] as Sym[]).filter((y) => !g.chal?.icons?.includes(y)).flatMap((y) => challengeOf(g, u, y).map((e) => ({ u, y, e }))))
+			if (!list.length) return 'ok'
+			if (!job.picks[key]) {
+				job.option = undefined
+				const options = [...list.map((x) => `${nameOf(g, x.u)} ${SYM_LABEL[x.y]} ${x.e.text}`), 'Not now']
+				g.queue.unshift({ kind: 'ask', title: job.title, text: `${SYM_LABEL[g.lastTest!.symbol]} was revealed. Exhaust ${nameOf(g, drum.uid)} and use 1 beat to resolve another challenge effect too?`, ranger: r, yes: options[0], options, cards: [...list.map((x) => g.inst[x.u].id), null] })
+				job.picks[key] = [-1]
+				return 'wait'
+			}
+			const x = list[job.option ?? list.length]
+			job.option = undefined
+			job.asked = undefined
+			if (!x) return 'ok'
+			drum.exhausted = true
+			drum.tokens--
+			usedToken(g, drum.uid, r)
+			log(g, `${rangerName(g, r)} uses ${nameOf(g, drum.uid)}: ${nameOf(g, x.u)} ${SYM_LABEL[x.y]} resolves too.`)
+			// after the effects of the revealed icon
+			const n = g.jobs.length
+			challengeJobs(g, x.y, [x.u], { ranger: by, effort: job.effort, target: job.target }, x.e.text)
+			const more = g.jobs.splice(n)
+			const end = g.jobs.findIndex((j) => j.sys === 'finishTest')
+			g.jobs.splice(end < 0 ? g.jobs.length : end, 0, ...more)
+			return 'ok'
+		}
 		case 'consult': {
 			job.that = []
 			const pairs = (job.src != null ? collected(g, job.src) : []).map((a) => ({ a, to: kin(g, a.id) })).filter((x) => x.to.length)
@@ -2764,6 +2816,9 @@ interface MomentSource {
 const RECALL = '01006'
 const NEEDLE_MOSS = '03014'
 const CELL_RECYCLER = '03025'
+const ALLOY_RECYCLER = '03007'
+const DRUM = '03048'
+const OCARINA = '03064'
 const BRIGHTFRUIT = '03204'
 const isManifestation = (id: string) => /^Manifestation\b/.test(flat(id))
 /** A conduit with a token (undefined: none needed; null: needed but there is none). */
@@ -5388,7 +5443,11 @@ function offers(g: Game, ev: Ev): Offer[] {
 			const ons = timingOf(a.timing)
 			if (!ons?.some((on) => onMatches(g, on, ev, i.uid, ctl))) continue
 			if (a.kind === 'exhaust' && i.exhausted) continue
-			if ((a.kind === 'exhaust' || a.kind === 'use') && a.use && i.tokens < a.use) continue
+			// Transverse Ocarina: X melodies, for the presence of the card it exhausts
+			if (i.id === OCARINA) {
+				const on = ev.e === 'play' && ev.target != null ? g.inst[ev.target] : undefined
+				if (!on || on.exhausted || i.tokens < presence(g, on.uid)) continue
+			} else if ((a.kind === 'exhaust' || a.kind === 'use') && a.use && i.tokens < a.use) continue
 			out.push({ src: i.uid, id: i.id, ctl, a, moment: false })
 		}
 	}
@@ -5407,6 +5466,10 @@ function offers(g: Game, ev: Ev): Offer[] {
 	return out
 }
 function offerJob(g: Game, o: Offer, ev: Ev, prefix: Step[] = [], declineTo: Step[] = []): NewJob {
+	if (o.id === OCARINA && ev.e === 'play' && ev.target != null) {
+		const x = presence(g, ev.target)
+		o = { ...o, a: { ...o.a, use: x, effect: { ...o.a.effect, text: `exhaust ${nameOf(g, ev.target)} (${x} ${x === 1 ? 'melody' : 'melodies'})` } } }
+	}
 	const pay: Step[] = o.moment ? [{ k: 'payMoment', id: o.id, ranger: o.ctl, via: o.via }] : o.a.kind === 'exhaust' || o.a.kind === 'use' ? [{ k: 'payCard', uid: o.src!, exhaust: o.a.kind === 'exhaust', use: o.a.use ?? 0 }] : []
 	const body = [...pay, ...prefix, ...o.a.effect.pre, ...o.a.effect.steps]
 	// Rulebook, Response: responses on cards in play must resolve if possible (unless they say "may"); moments from hand and costs are a choice
@@ -5641,6 +5704,8 @@ export interface TestExtra {
 	effort: number
 	dodge: number
 	pay: (g: Game) => void
+	/** The card being committed: it is shown instead of a checkbox (Alloy Recycler). */
+	card?: string
 	/** Only one extra of a group can be used. */
 	group?: string
 	/** The dodged cards must be among these. */
@@ -5705,6 +5770,13 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	if (pr.name === 'Traverse' && pr.target === g.location && /may spend 1 energy of any type/i.test(lt))
 		for (const a of ASPECTS) if (g.rangers[r].energy[a] > (a === pr.aspect ? 1 : 0)) extras.push({ key: `wade${a}`, label: `${nameOf(g, g.location)}: spend 1 ${a} for +1 effort`, effort: 1, dodge: 0, pay: (g) => (g.rangers[r].energy[a] = Math.max(0, g.rangers[r].energy[a] - 1)) })
 	if (typeof pr.test === 'string' && COMMON_TESTS.some((t) => t.key === pr.test) && g.rangers[r].token === g.location && /When you perform a common test, if your \[ranger\] is on this location, commit 1 effort/i.test(lt)) mods.push({ label: nameOf(g, g.location), effort: 1 })
+	// Alloy Recycler: a card under it, for its approach icons
+	for (const i of zoneCards(g, 'player'))
+		if (i.id === ALLOY_RECYCLER && !i.faceDown && !i.exhausted)
+			for (const a of attachments(g, i.uid)) {
+				const n = a.faceDown ? iconsFor(g, r, a.id, pr.approach) : 0
+				if (n) extras.push({ key: `u${i.uid}:${a.uid}`, group: `u${i.uid}`, card: a.id, label: `${nameOf(g, i.uid)}: commit ${card(a.id).name} for +${n} effort (exhaust it)`, effort: n, dodge: 0, pay: (g) => { g.inst[i.uid].exhausted = true; removeInst(g, a.uid, 'discard') } })
+			}
 	const inWay = inTheWay(g, pr)
 	// The Tenebrae, and the Terravore's attached feature: 1 less effort
 	if (pr.target != null && g.inst[pr.target]) {
@@ -6205,6 +6277,8 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 		`${R.name} commits ${it.energy} energy${icons ? ` + ${icons} icon${icons > 1 ? 's' : ''} (${committed.join(', ')})` : ''}${tok ? ` + ${tok} from Ranger tokens` : ''}${it.extra ? ` + ${it.extra}` : ''}; challenge ${mod >= 0 ? '+' : ''}${mod} ${ch.symbol} → effort ${effort} vs ${diff}: ${success ? 'success' : 'failure'}.`,
 	)
 	const base0 = { ranger: r, effort, target: pr.target }
+	// Carbonforged Drum, any Ranger's: asked before anything resolves
+	for (const i of zoneCards(g, 'player')) if (i.id === DRUM && !i.faceDown && !i.exhausted && i.tokens > 0) addJob(g, { title: nameOf(g, i.uid), eff: parsedOf(DRUM).abilities[0].effect, src: i.uid, ...base0, ranger: i.owner ?? r })
 	if (!success) for (const x of xs) if (x.hurtOnFail) injure(g, r, 1)
 	// Dace: "If you fail either test, suffer 1 injury."
 	if (!success && pr.again) injure(g, r, 1)
@@ -6293,15 +6367,15 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 	if (pr.mt != null) g.jobs.unshift(...g.jobs.splice(jobs0))
 	return null
 }
-/** Queues the challenge effects with this icon on these cards, in order. */
-function challengeJobs(g: Game, sym: Sym, active: number[], base0: { ranger: number; effort: number; target: number | null }) {
+/** A card's challenge effects with this icon. Mycelial: those of the other mycelial cards too (the same effect counts once). */
+function challengeOf(g: Game, u: number, sym: Sym): Effect[] {
+	return [u, ...mycelium(g, u)].map((m) => P(g, m).challenge[sym]).filter((x, k, l): x is Effect => !!x && l.findIndex((y) => y?.text === x.text) === k)
+}
+/** Queues the challenge effects with this icon on these cards, in order (`only`: just the effect with this text). */
+function challengeJobs(g: Game, sym: Sym, active: number[], base0: { ranger: number; effort: number; target: number | null }, only?: string) {
 	for (const u of active) {
-		const own = P(g, u).challenge[sym]
-		// Mycelial: the challenge effects of the other mycelial cards too (the same effect counts once)
-		const more = mycelium(g, u)
-			.map((m) => P(g, m).challenge[sym])
-			.filter((x, k, l): x is Effect => !!x && x.text !== own?.text && l.findIndex((y) => y?.text === x.text) === k)
-		const e = own ?? more.shift()
+		const more = challengeOf(g, u, sym).filter((x) => only == null || x.text === only)
+		const e = more.shift()
 		if (!e) continue
 		for (const x of more) addJob(g, { title: `${nameOf(g, u)} ${SYM_LABEL[sym]} (mycelial)`, eff: x, src: u, chal: true, cid: g.next++, ...base0 })
 		// Response: "Before a <name> would resolve a challenge effect, discard N[progress] from this spirit to exhaust the <name>."
@@ -6770,6 +6844,7 @@ function ability(g: Game, it: Extract<Intent, { t: 'ability' }>): string | null 
 		if (ab.effect.steps.some((s) => s.k === 'dropShape') && !shapeOf(g, it.uid)) return `${nameOf(g, it.uid)} has no being attached: take a shape first.`
 		const col = ab.effect.steps.find((s) => s.k === 'collect')
 		if (col?.k === 'collect' && !collectable(g, it.uid, !!col.twin).length) return col.twin ? 'No being in the path discard has the name of a being in play that is not attached yet.' : 'There is no non-human being in the path discard.'
+		if (i.id === OCARINA && !onTable(g).some((x) => matches(g, x.uid, { exhausted: true, tale: true }, null))) return 'No attachment, and no card with a tale attached, is exhausted.'
 		if (!i.progress && ab.effect.steps.some((s) => s.k === 'number' && 'progressSelf' in s.max)) return `${nameOf(g, it.uid)} has no progress on it.`
 		if (i.id === CELL_RECYCLER) {
 			const tech = onTable(g).filter((x) => matches(g, x.uid, { words: ['tech'], equipped: true, hasTokens: true }, null))

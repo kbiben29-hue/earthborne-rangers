@@ -330,3 +330,97 @@ test('Zoological Compendium: keeps non-human beings, and Apply shuffles one back
 	assert.ok(g.log.includes(`3 progress added to ${card(one).name}.`))
 	assert.deepEqual([g.inst[kin].exhausted, g.inst[other].progress], [true, 0])
 })
+
+test('Alloy Recycler: keeps discarded gear facedown, then commits one to a test for its icons', () => {
+	let g = table()
+	const rec = put(g, '03007', 'player')
+	const drop = (x: Game, uid: number) => apply(x, { t: 'manual', op: { op: 'discard', uid } })
+	const under = (x: Game) => Object.values(x.inst).filter((i) => i.attachedTo === rec)
+	const [a, b] = [put(g, '03064', 'player'), put(g, '03048', 'player')]
+	const used = equipUsed(g, 0)
+	// gear only, and only if you want to
+	const pile = g.rangers[0].discard.length
+	g = drop(g, a)
+	assert.deepEqual(g.queue[0]?.kind === 'pickHand' && [g.queue[0].cards, g.queue[0].optional], [['03064'], true])
+	const no = apply(g, { t: 'pickHand', index: null })
+	assert.deepEqual([under(no).length, no.rangers[0].discard.length, no.queue.length], [0, pile + 1, 0])
+	g = apply(g, { t: 'pickHand', index: 0 })
+	assert.deepEqual(under(g).map((i) => [i.id, i.faceDown, i.deckOf]), [['03064', true, 0]])
+	assert.equal(g.rangers[0].discard.length, pile)
+	g = apply(drop(g, b), { t: 'pickHand', index: 0 })
+	assert.equal(under(g).length, 2)
+	assert.equal(equipUsed(g, 0), used - 4)
+	// Traverse uses exploration: neither has it. Connect uses connection: both do, one can go
+	assert.ok(!testOptions(...prompt(apply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location }))).extras.some((x) => x.card))
+	const who = path(g, being((t) => /Human/.test(t)), 'reach')
+	g = apply(g, { t: 'test', ranger: 0, src: null, test: 'connect', target: who })
+	const xs = testOptions(...prompt(g)).extras.filter((x) => x.card)
+	assert.deepEqual(xs.map((x) => [x.card, x.effort]), [['03064', 1], ['03048', 1]])
+	g = commit(g, 1, xs.map((x) => x.key))
+	assert.equal(g.lastTest?.base, 2)
+	assert.deepEqual([g.inst[rec].exhausted, under(g).map((i) => i.id), g.rangers[0].discard.includes('03064')], [true, ['03048'], true])
+	// discarded itself: what's under it goes too
+	g = settle(g)
+	g = drop(g, rec)
+	assert.ok(['03048', '03007'].every((id) => g.rangers[0].discard.includes(id)) && !g.queue.length)
+})
+const prompt = (g: Game) => [g, g.queue[0]] as unknown as Parameters<typeof testOptions>
+
+test('Carbonforged Drum: one more challenge effect of an active being, for 1 beat', () => {
+	const g0 = table()
+	const drum = put(g0, '03048', 'player')
+	const buck = path(g0, '01262', 'along')
+	path(g0, '01269', 'along', { exhausted: true })
+	const g1 = commit(apply(g0, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g0.location }), 5)
+	const h = g1.queue[0]
+	assert.ok(h.kind === 'ask' && h.options && h.cards)
+	// beings that are ready, icons that weren't revealed
+	const sym = { sun: '☀', mountain: '⛰', crest: '⚜' }[g1.lastTest!.symbol]
+	assert.deepEqual([...new Set(h.cards)], ['01262', null])
+	assert.ok(h.options.every((o) => !o.startsWith(`${card('01262').name} ${sym}`)))
+	const count = (g: Game) => g.jobs.filter((j) => j.chal && j.src === buck).length
+	const yes = apply(g1, { t: 'answer', yes: true, pick: 0 })
+	assert.deepEqual([yes.inst[drum].exhausted, yes.inst[drum].tokens], [true, 2])
+	assert.ok(yes.log.some((l) => /Carbonforged Drum: .* resolves too/.test(l)))
+	assert.ok(yes.chal === undefined || yes.chal.done.length + count(yes) >= 1)
+	const no = apply(g1, { t: 'answer', yes: false, pick: h.options.length - 1 })
+	assert.deepEqual([no.inst[drum].exhausted, no.inst[drum].tokens], [false, 3])
+	assert.equal(yes.chal!.done.length + count(yes), no.chal!.done.length + count(no) + 1)
+	// spent, or nobody active: no question
+	for (const off of [{ exhausted: true }, { tokens: 0 }]) {
+		const g = structuredClone(g0)
+		Object.assign(g.inst[drum], off)
+		const q = commit(apply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location }), 5).queue[0]
+		assert.notEqual(q?.kind === 'ask' && q.title, 'Carbonforged Drum')
+	}
+})
+
+test('Transverse Ocarina: readies an attachment or a card with a tale; exhausts the card you attach to for its presence', () => {
+	let g = table()
+	const oca = put(g, '03064', 'player')
+	const use = (x: Game) => tryApply(x, { t: 'ability', ranger: 0, uid: oca, line: 0 })
+	const plain = path(g, '01262', 'along', { exhausted: true })
+	assert.match(use(g).err ?? '', /No attachment/)
+	const told = path(g, '01269', 'along', { exhausted: true })
+	put(g, '03057', 'attached', { attachedTo: told, owner: null })
+	const att = put(g, '01072', 'attached', { attachedTo: plain, owner: null, exhausted: true })
+	const c = use(g).g
+	assert.deepEqual(c.queue[0]?.kind === 'choose' && [...c.queue[0].options].sort(), [told, att].sort())
+	const done = apply(c, { t: 'choose', uids: [told] })
+	assert.deepEqual([done.inst[told].exhausted, done.inst[att].exhausted, done.inst[plain].exhausted, done.inst[oca].tokens, done.inst[oca].exhausted], [false, true, true, 3, true])
+
+	// after an attachment on a path card: X melodies for its presence (2)
+	const play = (melodies: number) => {
+		g = table()
+		const o = put(g, '03064', 'player', { tokens: melodies })
+		const host = path(g, '01262', 'along')
+		g.rangers[0].hand = ['01072']
+		return { g: apply(g, { t: 'play', ranger: 0, hand: 0, target: host }), o, host }
+	}
+	const p = play(4)
+	const q = p.g.queue[0]
+	assert.ok(q?.kind === 'ask' && /2 melodies/.test(q.yes ?? ''))
+	const y = apply(p.g, { t: 'answer', yes: true })
+	assert.deepEqual([y.inst[p.host].exhausted, y.inst[p.o].tokens, y.inst[p.o].exhausted], [true, 2, true])
+	assert.equal(play(1).g.queue.length, 0)
+})
