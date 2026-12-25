@@ -11,7 +11,7 @@ import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, jur
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
-import { AT_ITS_MOMENT, attachesTo } from './rangercards'
+import { AT_ITS_MOMENT, attachesTo, NEAR_ANYONE, POWERLESS } from './rangercards'
 import { MOMENT_TEXT, scriptFor } from './scripts'
 import { COMMON_TESTS, parse, parseMoment, SPIRIT_TESTS, type Ability, type Parsed, type Sym, type TestDef } from './text'
 import { readTiming, type Ev, type On } from './triggers'
@@ -1966,6 +1966,15 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			for (const u of got) addTokens(g, u, 'progress', 1)
 			return 'ok'
 		}
+		case 'valor': {
+			// The Better Part of Valor: "That being fatigues that Ranger … a number of path cards equal to the chosen being's presence"
+			const u = job.that?.[0]
+			if (u == null || !g.inst[u]) return 'ok'
+			const who = g.inst[u].owner ?? r
+			const steps: Step[] = [{ k: 'fatiguesYou', from: { r: 'that' } }, { k: 'shuffleIn', to: { r: 'that' } }, { k: 'scoutPath', amt: { n: presence(g, u, who) } }, { k: 'drawPath', amt: { n: 1 } }]
+			g.jobs.splice(1, 0, { ...job, ranger: who, that: [u], eff: { text: '', pre: [], steps, auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
 		case 'asRanger': {
 			const p = g.rangers.length === 1 ? [g.rangers[0].roleUid] : choose(g, job, key, g.rangers.map((R) => R.roleUid), 1, `${title}: which Ranger?`)
 			if (!p) return 'wait'
@@ -2151,20 +2160,22 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			const t = parsedOf(s.id).tests[s.i]
 			const R = g.rangers[r]
 			if (!t || R.energy[t.aspect] < 1) return 'ok'
-			const ok = candidates(g, { words: ['being'], notFriendly: /\bWeapon\b/.test(card(s.id).traits ?? '') }, job).filter((u) => blockedBy(g, r, u) == null)
-			if (!ok.length) {
+			// The Brilliant Gardener's test is on a feature (with none it can still be performed, for the seed); Sky Whip's on a being
+			const plant = t.success.steps.some((x) => x.k === 'record')
+			const ok = candidates(g, { words: [plant ? 'feature' : 'being'], notFriendly: /\bWeapon\b/.test(card(s.id).traits ?? '') }, job).filter((u) => blockedBy(g, r, u) == null)
+			if (!ok.length && !plant) {
 				log(g, `${title}: there is no being it can affect.`)
 				return 'ok'
 			}
-			const p = ok.length === 1 ? ok : choose(g, job, key, ok, 1, `${title}: which being?`)
+			const p = ok.length <= 1 ? ok : choose(g, job, key, ok, 1, `${title}: which ${plant ? 'feature' : 'being'}?`)
 			if (!p) return 'wait'
 			g.fatiguedThisTest = 0
 			g.testFatigue = {}
 			g.testCleared = []
 			g.lastTest = null
 			g.progressTo = null
-			log(g, `${R.name} performs ${t.name} on ${nameOf(g, p[0])}.`)
-			g.queue.unshift({ kind: 'test', ranger: r, src: null, test: s.i, target: p[0], aspect: t.aspect, approach: t.approach, name: t.name, diff: (t.diff === 'X' ? Math.max(1, presence(g, p[0])) : t.diff) + mist(g), fatigued: 0, mt: s.i, card: s.id })
+			log(g, `${R.name} performs ${t.name}${p.length ? ` on ${nameOf(g, p[0])}` : ''}.`)
+			g.queue.unshift({ kind: 'test', ranger: r, src: null, test: s.i, target: p[0] ?? null, aspect: t.aspect, approach: t.approach, name: t.name, diff: Math.max(0, (t.diff === 'X' ? Math.max(1, presence(g, p[0])) : t.diff) + mist(g) - easier(g, t.raw)), fatigued: 0, mt: s.i, card: s.id })
 			return 'pause'
 		}
 		case 'resolveOne':
@@ -2885,10 +2896,16 @@ function resolveMoment(g: Game, r: number, id: string, target: number | null = n
 	const p = parsedOf(id)
 	const effs: Effect[] = p.choice
 		? [p.choice]
-		: [...p.abilities.filter((a) => a.kind !== 'other').map((a) => a.effect), ...p.other.filter((l) => !/^(Manifestation|Choose one)\b/i.test(l)).map((l) => effectOf(l.replace(/^Response:\s*When [^,]+,\s*/i, '')))]
+		: [...p.abilities.filter((a) => a.kind !== 'other').map((a) => a.effect), ...p.other.filter((l) => !/^(Manifestation|Choose one|(?:Objective|Aspiration) \()/i.test(l)).map((l) => effectOf(l.replace(/^Response:\s*When [^,]+,\s*/i, '')))]
 	for (const e of effs) addJob(g, { title: c.name, eff: e, src: null, ranger: r, effort: x })
 	p.tests.forEach((t, k) => addJob(g, { title: c.name, eff: { text: t.raw, pre: [], steps: [{ k: 'cardTest', id, i: k }], auto: true }, src: null, ranger: r }))
 	fire(g, { e: 'play', ranger: r, type: 'moment', target, id })
+}
+/** "Attach to a being within reach (of any Ranger)." */
+function inReachOf(g: Game, k: number, id: string, uid: number): boolean {
+	const m = flat(id).match(/^Attach to an? \w+ within reach( of any Ranger)?/i)
+	const i = g.inst[uid]
+	return !m || (i?.zone === 'reach' && (!!m[1] || i.owner === k))
 }
 /** Cards an attachment can go on, for Ranger k. */
 function attachTargets(g: Game, k: number, id: string): number[] {
@@ -2896,7 +2913,7 @@ function attachTargets(g: Game, k: number, id: string): number[] {
 	if (/Attach to your role/i.test(t)) return [g.rangers[k].roleUid]
 	const f: Filter = { ...attachesTo(t), ...(/one of your equipped/i.test(t) ? { mine: true } : {}) }
 	return inPlay(g)
-		.filter((i) => matches(g, i.uid, f, { src: null, ranger: k, target: null, that: null }) && (!/Attach to [^.]*equipped/i.test(t) || i.zone === 'player') && (!isSpirit(g, i.uid) || /\bSpiritual\b/.test(card(id).traits ?? '')))
+		.filter((i) => matches(g, i.uid, f, { src: null, ranger: k, target: null, that: null }) && (!/Attach to [^.]*equipped/i.test(t) || i.zone === 'player') && inReachOf(g, k, id, i.uid) && (!isSpirit(g, i.uid) || /\bSpiritual\b/.test(card(id).traits ?? '')))
 		.map((i) => i.uid)
 }
 function attachRangerCard(g: Game, r: number, id: string, host: number) {
@@ -2912,6 +2929,9 @@ function attachRangerCard(g: Game, r: number, id: string, host: number) {
 	const ap = flat(id).match(/Attach to an? \w+, and add (\d+) ?\[progress\] to it/i)
 	if (ap) addTokens(g, host, 'progress', hammock(g, r, host, Number(ap[1])))
 }
+const NO_FEAR = '03028'
+const VALOR = '03058'
+const DEEPER = '03012'
 /** What a gear asks for when it's played: a moment (Reverb Locket), an aspect (Infusion Canteen), room to equip it. */
 function gearPlayed(g: Game, r: number, uid: number) {
 	const t = flat(g.inst[uid].id)
@@ -5631,6 +5651,11 @@ export function commonTargetOk(g: Game, key: string, uid: number, r: number | nu
 /** Clinging Mist: "Increase the difficulty of all tests by 1." */
 const mist = (g: Game) => (g.weather.some((u) => g.inst[u] && /Increase the difficulty of all tests by 1/i.test(textOf(g, u))) ? 1 : 0)
 
+/** "Reduce the difficulty of this test by 1 for each flora in play." */
+function easier(g: Game, raw: string): number {
+	const m = raw.match(/Reduce the difficulty of this test by 1 for each (\w+) in play/i)
+	return m ? onTable(g).filter((i) => matches(g, i.uid, { words: [m[1].toLowerCase()] }, null)).length : 0
+}
 function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	const r = it.ranger
 	// a test this card has because of a mission
@@ -5678,11 +5703,9 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 		}
 	}
 	const x = target != null ? Math.max(1, presence(g, target)) : 1
-	// "Reduce the difficulty of this test by 1 for each flora in play." (The Brilliant Gardener)
 	let less = 0
 	if (typeof it.test === 'number' && it.src != null) {
-		const rd = P(g, it.src).tests[it.test].raw.match(/Reduce the difficulty of this test by 1 for each (\w+) in play/i)
-		if (rd) less = onTable(g).filter((i) => matches(g, i.uid, { words: [rd[1].toLowerCase()] }, null)).length
+		less = easier(g, P(g, it.src).tests[it.test].raw)
 		const lt = P(g, it.src).tests[it.test].raw.match(/If this \w+ is illuminated, decrease the difficulty of this test by (\d+)/i)
 		if (lt && illuminated(g, it.src)) less += Number(lt[1])
 	}
@@ -6437,6 +6460,13 @@ function common(g: Game, key: string, r: number, target: number | null, effort: 
 function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n: number) {
 	const i = g.inst[uid]
 	if (!i || n <= 0) return
+	// A Deeper Connection: "When [harm] would be added to the attached being, discard this attachment to prevent that [harm]."
+	const bond = what === 'harm' ? attachments(g, uid).find((a) => a.id === DEEPER && !a.faceDown) : undefined
+	if (bond) {
+		log(g, `${nameOf(g, bond.uid)} prevents ${n} harm to ${nameOf(g, uid)}.`)
+		discardCard(g, bond.uid)
+		return
+	}
 	if (what === 'progress' && /maximum of 1\[progress\] per test/i.test(textOf(g, uid))) n = Math.min(n, 1)
 	if (what === 'harm' && card(i.id).pack === 'Core' && /maximum of 1 ?\[harm\] per test/i.test(textOf(g, uid))) n = Math.min(n, 1)
 	const lt = card(i.id).pack === 'LoA' ? textOf(g, uid) : ''
@@ -6749,6 +6779,9 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 	const seek = flat(id).match(/^Search the path deck and discard for an? (\w+) and put (?:it|them) into play with this \w+ attached/i)
 	if (c.type === 'Attachment' && it.target == null && !seek) return 'Choose the card to attach it to.'
 	if (c.type === 'Attachment' && it.target != null && isSpirit(g, it.target) && !/\bSpiritual\b/.test(c.traits ?? '')) return 'Only Spiritual attachments can attach to a spirit.'
+	if (c.type === 'Attachment' && it.target != null && !inReachOf(g, r, id, it.target)) return `${c.name} attaches to a being within reach.`
+	if (id === NO_FEAR && !candidates(g, POWERLESS, { ranger: r } as Job).length) return `${c.name}: no being in play has 0 presence.`
+	if (id === VALOR && !candidates(g, NEAR_ANYONE, { ranger: r } as Job).length) return `${c.name}: there is no being within reach.`
 	const response = isResponse(id)
 	if (!response) {
 		const err = beginTurn(g, r, it.useRole)

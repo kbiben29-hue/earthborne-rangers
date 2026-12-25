@@ -10,6 +10,9 @@ const same = { same: true as const }
 const that = { r: 'that' as const }
 const self = { r: 'self' as const }
 const one = { n: 1 }
+/** Show No Fear; The Better Part of Valor */
+export const POWERLESS: Filter = { words: ['being'], maxPresence: 0 }
+export const NEAR_ANYONE: Filter = { words: ['being'], zone: 'reach' }
 const worm: Cond = { c: 'exists', f: { words: ['hydraworm'], notSelf: true, sameArea: true }, bind: false }
 const trade = (type: 'Moment' | 'Gear') => eff(`Trade a ${type.toLowerCase()} from your hand for a starting ${type.toLowerCase()} you meet the requirement of.`, { k: 'swapCard', type, from: 'hand', to: 'hand' })
 /** "Exhaust (use X …)": how many tokens to use. */
@@ -243,6 +246,11 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	// Transverse Ocarina (offers() and offerJob() count the melodies of the second)
 	'03064A:ab0': eff('Ready an attachment or a card with a tale attached to it.', { k: 'ready', to: { r: 'choose', f: { exhausted: true, tale: true } } }),
 	// Brightfruit Tree (addTokens() in engine.ts)
+	// A Deeper Connection (addTokens() in engine.ts), The Brilliant Gardener (`cardTest`: difficulty and feature), Show No Fear, The Better Part of Valor
+	'03012A:ab1': eff('Discard this attachment to prevent that harm.'),
+	'03016A:test0': eff('Add 1 progress to the feature and record 1 seed.', { k: 'addTok', what: 'progress', amt: one, to: { r: 'target' } }, { k: 'record', what: 'seed', n: 1 }),
+	'03028A:play': eff('Discard a being with 0 presence (a predator goes on top of the path deck).', { k: 'chooseSome', f: POWERLESS, amt: one, min: 1 }, { k: 'topOfPath', to: that, when: { c: 'thatIs', f: w('predator') } }, { k: 'discard', to: that }),
+	'03058A:play': eff('Choose a being: it fatigues the Ranger it is within reach of and is shuffled into the path deck. They scout cards equal to its presence, then draw 1.', { k: 'chooseSome', f: NEAR_ANYONE, amt: one, min: 1 }, { k: 'valor' }),
 	'03204A:ab0': eff('Gain 1 energy of any type.', { k: 'energy', n: 1, gain: true }),
 
 	// ---- Rewards
@@ -395,4 +403,4 @@ export function attachesTo(text: string): Filter {
 	return { words: [what] }
 }
 /** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
-export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Essays on Shepherding', 'A Deeper Connection', 'A Circuitous Route', 'Show No Fear', 'All is Clay', 'The Better Part of Valor', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Conductor', 'Influential', 'Gratitude of the Valley'])
+export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'Essays on Shepherding', 'A Circuitous Route', 'All is Clay', 'Go Forth, Fearless Ranger', 'The Tale of Two Rivers', 'Conductor', 'Influential', 'Gratitude of the Valley'])

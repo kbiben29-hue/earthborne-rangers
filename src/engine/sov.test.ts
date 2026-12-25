@@ -424,3 +424,82 @@ test('Transverse Ocarina: readies an attachment or a card with a tale; exhausts 
 	assert.deepEqual([y.inst[p.host].exhausted, y.inst[p.o].tokens, y.inst[p.o].exhausted], [true, 2, true])
 	assert.equal(play(1).g.queue.length, 0)
 })
+
+/** Play the only card in hand. */
+const playIt = (g: Game, id: string, target?: number) => {
+	g = structuredClone(g)
+	g.rangers[0].hand = [id]
+	return tryApply(g, { t: 'play', ranger: 0, hand: 0, target })
+}
+
+test('A Deeper Connection: within reach only; Connect soothes 1; discarded to prevent harm', () => {
+	const g0 = table()
+	const near = path(g0, '01262', 'reach')
+	const far = path(g0, '01269', 'along')
+	assert.match(playIt(g0, '03012', far).err ?? '', /within reach/)
+	const g = playIt(g0, '03012', near).g
+	const att = Object.values(g.inst).find((i) => i.id === '03012')!
+	assert.equal(att.attachedTo, near)
+	g.rangers[0].fatigue = g.rangers[0].deck.splice(0, 4)
+	const ready = nudge(g)
+	const done = commit(apply(ready, { t: 'test', ranger: 0, src: null, test: 'connect', target: near }), 4)
+	assert.ok(done.log.some((l) => /soothes 1/.test(l)), done.log.slice(-8).join('\n'))
+	// harm from a Ranger card: Quiet adds 3 to a being
+	const h = structuredClone(ready)
+	const quiet = put(h, '01209', 'reach')
+	delete h.inst[far]
+	const hit = apply(h, { t: 'ability', ranger: 0, uid: quiet, line: 0 })
+	assert.deepEqual([hit.inst[near].harm, hit.inst[att.uid], hit.rangers[0].discard.includes('03012')], [0, undefined, true])
+})
+
+test('The Brilliant Gardener: easier for each flora, 1 progress on a feature and 1 seed; no feature is needed for the seed', () => {
+	const flora = Object.values(CARDS).filter((c) => c.pack === 'Core' && c.back === 'path' && c.type === 'Feature' && /Flora/.test(c.traits ?? '') && !/When|After|Obstacle/.test(c.text ?? '')).map((c) => c.id)
+	const g0 = table()
+	const bare = playIt(g0, '03016').g
+	assert.ok(bare.queue[0]?.kind === 'test' && bare.queue[0].diff === 5 && bare.queue[0].target === null)
+	assert.deepEqual(commit(bare, 5).records, [{ ranger: 0, what: 'seed', n: 1 }])
+	const a = path(g0, flora[0], 'reach')
+	const one = playIt(g0, '03016').g
+	assert.ok(one.queue[0]?.kind === 'test' && one.queue[0].diff === 4 && one.queue[0].target === a)
+	const won = commit(one, 5)
+	// (its own challenge effect may add progress too)
+	assert.ok(won.inst[a].progress >= 1 && won.log.some((l) => l === `1 progress added to ${card(flora[0]).name}.`))
+	assert.deepEqual([won.records], [[{ ranger: 0, what: 'seed', n: 1 }]])
+	path(g0, flora[1], 'reach')
+	const two = playIt(g0, '03016').g
+	assert.ok(two.queue[0]?.kind === 'choose' && two.queue[0].options.length === 2)
+	const t = apply(two, { t: 'choose', uids: [a] }).queue[0]
+	assert.ok(t?.kind === 'test' && t.diff === 3 && t.target === a)
+	assert.ok(![bare, one, two].some((g) => g.queue.some((q) => q.kind === 'manual')))
+})
+
+test('Show No Fear: a being with 0 presence is discarded, a predator goes on top of the path deck', () => {
+	const g0 = table()
+	const zero = (g: Game, u: number) => void (g.calm = { [u]: 2 })
+	const buck = path(g0, '01262', 'reach')
+	const no = playIt(g0, '03028')
+	assert.match(no.err ?? '', /0 presence/)
+	zero(g0, buck)
+	const g = playIt(g0, '03028').g
+	assert.deepEqual([g.inst[buck], g.pathDiscard.at(-1)], [undefined, '01262'])
+	const pred = Object.values(CARDS).find((c) => c.pack === 'Core' && c.back === 'path' && c.type === 'Being' && /Predator/.test(c.traits ?? ''))!.id
+	const g1 = table()
+	zero(g1, path(g1, pred, 'reach'))
+	const p = playIt(g1, '03028').g
+	assert.deepEqual([p.pathDeck[0], p.pathDiscard.length], [pred, g1.pathDiscard.length])
+})
+
+test('The Better Part of Valor: fatigued by the being, it is shuffled away, then scout its presence and draw', () => {
+	const g0 = table()
+	assert.match(playIt(g0, '03058').err ?? '', /no being within reach/)
+	path(g0, '01269', 'along')
+	const buck = path(g0, '01262', 'reach')
+	const n = g0.pathDeck.length
+	const g = playIt(g0, '03058').g
+	assert.equal(g.rangers[0].fatigue.length, g0.rangers[0].fatigue.length + 2)
+	assert.deepEqual([g.inst[buck], g.pathDeck.length], [undefined, n + 1])
+	const q = g.queue[0]
+	assert.ok(q?.kind === 'scout' && q.cards.length === 2)
+	const d = apply(g, { t: 'scouted', top: [q.cards[1]], bottom: [q.cards[0]] })
+	assert.ok(d.log.some((l) => l.includes(`draws ${card(q.cards[1]).name}`)), d.log.slice(-5).join('\n'))
+})

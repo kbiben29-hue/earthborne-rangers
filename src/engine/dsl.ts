@@ -217,6 +217,8 @@ export type Step =
 	| { k: 'spreadOne' }
 	/** Choose a Ranger, who carries out the steps. */
 	| { k: 'asRanger'; steps: StepWhen[] }
+	/** The Better Part of Valor, with the being just chosen */
+	| { k: 'valor' }
 	| { k: 'exhaustAll'; f: Filter }
 	/** Discard the facedown cards attached to this card. */
 	| { k: 'dropFacedown' }

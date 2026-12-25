@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-24):** 345 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-24):** 349 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -78,7 +78,7 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 
 ## Part 3: Stewards of the Valley
 
-12 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
+9 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
 
 - [x] (2026-12-24) **11. Spirits and beings.** First add a test that counts by-hand steps in every box, so the number can only go down. Then: Atrox, Irix and
   Lutrinal Spirits, Spirit of the Verdessa, and also Sitka Spirit and Spirit of the Silverfin (missing from the list). Done when they run with tests.
@@ -94,9 +94,13 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 - [x] (2026-12-24) **12c. Gear used during a test.** Alloy Recycler, Carbonforged Drum, Transverse Ocarina. Tests in `sov.test.ts`.
   Our readings: the Drum asks right after the challenge card, offers only icons that weren't revealed (those resolve anyway), and its effect comes after
   them; a gear under the Recycler can be committed only if it has the test's icon; the Ocarina can exhaust a card with presence 0 for no melodies.
-- [ ] **13. Moments and the rest.** The Best Teacher, Essays on Shepherding, A Deeper Connection, A Circuitous Route, Show No Fear, All is Clay,
-  The Better Part of Valor, Go Forth Fearless Ranger, The Tale of Two Rivers, Conductor, Influential, Gratitude of the Valley, and The Brilliant
-  Gardener's easier test (missing from the list). Done when `STEWARDS_BY_HAND` is empty.
+- [x] (2026-12-24) **13a. Played on your turn, and a bond.** A Deeper Connection, Show No Fear, The Better Part of Valor, The Brilliant Gardener's easier
+  test. Tests in `sov.test.ts`. Our readings: A Deeper Connection is discarded without asking, whoever adds the harm, and stops all of it; the Gardener's
+  test is on the feature that gets the progress (cards in between fatigue you), and with no feature you can still test for the seed; the Better Part of
+  Valor's being is counted at its presence before it leaves, and an exhausted one gives no fatigue. Harm moved from another card isn't prevented.
+- [ ] **13b. During a test.** Influential, Conductor, Go Forth, Fearless Ranger. Tests in `sov.test.ts`.
+- [ ] **13c. Moving and arriving.** All is Clay, Essays on Shepherding, Gratitude of the Valley. Tests in `sov.test.ts`.
+- [ ] **13d. Drawing cards.** The Best Teacher, A Circuitous Route, The Tale of Two Rivers. Done when `STEWARDS_BY_HAND` is empty.
 
 ## Part 4: Spire in Bloom, then Shadow of the Storm
 

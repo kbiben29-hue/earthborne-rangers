@@ -21,3 +21,6 @@ Moved from CLAUDE.md (index there).
   (`TestExtra.card`: shown as a card on the test screen, not a checkbox). Carbonforged Drum: `commit()` queues the `drum` step before the test's result;
   `challengeOf()` lists a card's effects, and the one chosen goes in just before `finishTest`. Transverse Ocarina: `offers()` / `offerJob()` set X to the
   presence of the card attached to; `Filter.tale` = an attachment, or a card with a tale on it.
+- A Deeper Connection: `addTokens()` discards it instead of adding harm; `inReachOf()` = "Attach to a being within reach". Show No Fear and The Better
+  Part of Valor (`valor` step): `play()` refuses them when no being fits. The Brilliant Gardener: `cardTest` picks a feature (or none), `easier()` lowers
+  the difficulty for flora, for the moment and for the aspiration card alike.
