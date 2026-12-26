@@ -225,6 +225,12 @@ export type Step =
 	| { k: 'moveNow'; zone: 'along' | 'reach' | 'surroundings' | 'player'; owner: number; noAmbush?: boolean; nextTo?: number }
 	/** Gratitude of the Valley, for one Ranger. */
 	| { k: 'gratitude' }
+	/** A path card would be drawn: A Circuitous Route is offered first. */
+	| { k: 'detour'; why: string; down: boolean }
+	/** The Tale of Two Rivers: back to hand with 5 or more fatigue. */
+	| { k: 'riversEnd' }
+	/** The Best Teacher. */
+	| { k: 'teach' }
 	| { k: 'exhaustAll'; f: Filter }
 	/** Discard the facedown cards attached to this card. */
 	| { k: 'dropFacedown' }

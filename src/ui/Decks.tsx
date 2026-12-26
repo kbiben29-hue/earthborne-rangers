@@ -4,7 +4,6 @@ import { ASPECTS, card, CARDS } from '../data/data'
 import type { CampaignRanger } from '../campaign/campaign'
 import { roles } from '../campaign/campaign'
 import { aspectsThatFit, checkDeck, deckNumber, deckUrl, distinct, draftOf, kindOf, loadDecks, ORDER, rangerName, readList, suggest, toRanger, usesStewards, type CommunityDeck, type DeckList, type DraftDeck, type Suggestion } from '../campaign/decks'
-import { STEWARDS_BY_HAND } from '../engine/rangercards'
 import { cardImg, HandCard } from './Card'
 import { Drawer } from './popup'
 
@@ -264,7 +263,6 @@ function DeckSheet({ deck, n, room, close, add }: { deck: DraftDeck; n: number; 
 	const kind = kindOf(d)
 	const cards = Object.entries(d.cards).filter(([id]) => CARDS[id])
 	const groups = [...new Set(['Personality', kind.background, kind.specialty, ...cards.map(([id]) => card(id).set)])].filter((s): s is string => !!s)
-	const hand = cards.map(([id]) => card(id)).filter((c) => c.pack === 'SoV' && STEWARDS_BY_HAND.has(c.name))
 	return (
 		<Drawer title={d.name} show={d} close={close} body="wide deck-sheet">
 			<button className="close" aria-label="Close" onClick={close}>
@@ -333,7 +331,6 @@ function DeckSheet({ deck, n, room, close, add }: { deck: DraftDeck; n: number; 
 					{x}
 				</p>
 			))}
-			{hand.length > 0 && <p className="sub">The game leaves some of this to you by hand: {hand.map((c) => c.name).join(', ')}.</p>}
 			{groups.map((s) => {
 				const cs = cards.filter(([id]) => card(id).set === s)
 				return cs.length ? (

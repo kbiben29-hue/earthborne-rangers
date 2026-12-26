@@ -408,10 +408,13 @@ export function heal(g: Game, r: number, n = 1) {
 	R.injuries -= k
 	log(g, `${R.name} heals ${k} injur${k > 1 ? 'ies' : 'y'}.`)
 }
-export function drawRanger(g: Game, r: number, n = 1): boolean {
+/** `tale`: from the top of the fatigue stack, as many as there are (The Tale of Two Rivers). */
+export function drawRanger(g: Game, r: number, n = 1, tale = false): boolean {
 	const R = g.rangers[r]
+	if (tale) log(g, `${R.name} draws ${Math.min(n, R.fatigue.length)} from their fatigue stack.`)
 	for (let k = 0; k < n; k++) {
-		const c = R.deck.shift()
+		const c = tale ? R.fatigue.pop() : R.deck.shift()
+		if (!c && tale) return true
 		if (!c) {
 			endDay(g, `${R.name} can't draw a card and is too tired to continue.`)
 			return false
@@ -475,7 +478,39 @@ function sideDeck(g: Game, name: string): string[] | null {
 	const k = Object.keys(g.decks ?? {}).find((x) => x.toLowerCase() === name.toLowerCase())
 	return k ? g.decks![k] : null
 }
-function drawPathCard(g: Game, r: number, why = 'draws', down = false) {
+/** The path deck has a card to draw; when it's empty, the discard is shuffled into a new one. */
+function pathReady(g: Game): boolean {
+	if (g.pathDeck.length) return true
+	if (!g.pathDiscard.length) {
+		log(g, 'The path deck and discard are empty.')
+		return false
+	}
+	g.pathDeck = shuffle(g.pathDiscard.splice(0), g.rng)
+	log(g, 'The path discard is shuffled into a new path deck.')
+	return true
+}
+/** A Circuitous Route, for a path card Ranger r would draw: true = played (the top card is discarded instead), null = waiting for the answer. */
+function detour(g: Game, job: Job, key: string, r: number): boolean | null {
+	if (!g.pathDeck.length && !g.pathDiscard.length) return false
+	for (const { id, via } of momentSources(g, r).filter((x, n, all) => x.id === ROUTE && all.findIndex((y) => y.id === ROUTE && y.via === x.via) === n)) {
+		const yes = askOnce(g, job, `${key}r${via ?? ''}`, card(id).name, `Play ${card(id).name}${viaText(g, via)}: discard the top path card and suffer its presence in fatigue`, 'Not now')
+		if (yes === null) return null
+		if (!yes || !payFor(g, r, id, via) || !pathReady(g)) continue
+		const top = g.pathDeck.shift()!
+		g.pathDiscard.push(top)
+		log(g, `${card(top).name} is discarded from the top of the path deck.`)
+		const p = card(top).presence
+		sufferFatigue(g, r, typeof p === 'number' ? p : 0, card(id).name)
+		return true
+	}
+	return false
+}
+/** `sure`: A Circuitous Route has been offered already (or can't be). */
+function drawPathCard(g: Game, r: number, why = 'draws', down = false, sure = false) {
+	if (!sure && (g.pathDeck.length || g.pathDiscard.length) && momentSources(g, r).some((x) => x.id === ROUTE)) {
+		addJob(g, { title: card(ROUTE).name, eff: { text: '', pre: [], steps: [{ k: 'detour', why, down }], auto: true }, src: null, ranger: r }, 'front')
+		return
+	}
 	// "When you would draw 1 path card, if your [ranger] is on this location/feature and there are cards remaining in the Spire deck, (you may) draw 1 card from the Spire deck instead."
 	const tok = g.rangers[r].token
 	for (const u of [g.location, ...(tok != null ? [tok] : [])]) {
@@ -486,14 +521,7 @@ function drawPathCard(g: Game, r: number, why = 'draws', down = false) {
 			return
 		}
 	}
-	if (!g.pathDeck.length) {
-		if (!g.pathDiscard.length) {
-			log(g, 'The path deck and discard are empty.')
-			return
-		}
-		g.pathDeck = shuffle(g.pathDiscard.splice(0), g.rng)
-		log(g, 'The path discard is shuffled into a new path deck.')
-	}
+	if (!pathReady(g)) return
 	const id = g.pathDeck.shift()!
 	// The Whispering Fields: "When you would draw a path card, instead attach it facedown to this feature."
 	const fields = inPlay(g).find((i) => /When you would draw a path card, instead attach it facedown to this feature/i.test(flat(i.id)))
@@ -1167,13 +1195,15 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				if (!p) return 'wait'
 				who = [g.rangers.findIndex((R) => R.roleUid === p[0])]
 			}
+			// (every answer first: the step starts over after each question)
+			if (s.k === 'drawRanger') for (const k of who) if (twoRivers(g, job, k) === null) return 'wait'
 			for (const k of who) {
 				const n = amount(g, s.amt, 'energyOf' in s.amt ? { ...job, ranger: k } : job, 'spirits' in s.amt || 'tale' in s.amt ? k : undefined)
 				if (s.k === 'fatigue') sufferFatigue(g, k, n, job.title)
 				else if (s.k === 'injury') injure(g, k, n)
 				else if (s.k === 'soothe') soothe(g, k, n)
 				else if (s.k === 'heal') heal(g, k, n)
-				else drawRanger(g, k, n)
+				else drawRanger(g, k, n, !!twoRivers(g, job, k))
 			}
 			return 'ok'
 		}
@@ -1189,9 +1219,53 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			}
 			return 'ok'
 		}
+		case 'detour': {
+			const yes = detour(g, job, key, r)
+			if (yes === null) return 'wait'
+			if (!yes) inline(g, () => drawPathCard(g, r, s.why, s.down, true))
+			return 'ok'
+		}
+		case 'riversEnd': {
+			for (const x of job.rivers ?? []) {
+				const { discard, hand, name } = g.rangers[x.by]
+				const at = discard.lastIndexOf(RIVERS)
+				if (g.rangers[x.r].fatigue.length < 5 || typeof x.via === 'number' || at < 0) continue
+				hand.push(...discard.splice(at, 1))
+				log(g, `${card(RIVERS).name} comes back to ${name}'s hand.`)
+			}
+			delete job.rivers
+			return 'ok'
+		}
+		case 'teach': {
+			const able = g.rangers.map((_, k) => k).filter((k) => lessons(g, k, job.ranger).length)
+			if (!able.length) return 'ok'
+			const p = able.length > 1 ? choose(g, job, key, able.map((k) => g.rangers[k].roleUid), 1, `${title}: which Ranger?`) : [g.rangers[able[0]].roleUid]
+			if (!p) return 'wait'
+			const k = g.rangers.findIndex((R) => R.roleUid === p[0])
+			const R = g.rangers[k]
+			const found = lessons(g, k, job.ranger)
+			const names = [...new Set(found.flatMap((x) => traitList(x.id)))].sort()
+			const count = (t: string) => found.filter((x) => traitList(x.id).includes(t)).length
+			const t = names.length > 1 ? askCard(g, job, key + 't', k, `${R.name}, name a trait: the next moment with it, in your deck and then your discard, goes to your hand.`, names.map((t) => found.map((x) => x.id).sort().find((id) => traitList(id).includes(t))!), false, names.map((t) => `${t} (${count(t)} moment${count(t) > 1 ? 's' : ''})`)) : 0
+			if (t === null) return 'wait'
+			const next = found.find((x) => traitList(x.id).includes(names[t]))!
+			R[next.from].splice(next.at, 1)
+			R.hand.push(next.id)
+			R.deck = shuffle(R.deck, g.rng)
+			log(g, `${R.name} names ${names[t]}: ${card(next.id).name} goes from their ${next.from} to their hand.`)
+			return 'ok'
+		}
 		case 'scoutRanger': {
+			const tale = twoRivers(g, job, r)
+			if (tale === null) return 'wait'
 			const n = scouted(g, job, key, amount(g, s.amt, job))
 			if (n === null) return 'wait'
+			if (tale) {
+				const cards = n > 0 ? g.rangers[r].fatigue.slice(-n).reverse() : []
+				if (!cards.length) return 'ok'
+				g.queue.unshift({ kind: 'scout', ranger: r, deck: 'fatigue', cards })
+				return 'pause'
+			}
 			if (n > 0 && g.rangers[r].deck.length) {
 				g.queue.unshift({ kind: 'scout', ranger: r, deck: 'ranger', cards: g.rangers[r].deck.slice(0, n) })
 				return 'pause'
@@ -2422,9 +2496,12 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			return 'ok'
 		}
 		case 'drawIf': {
+			const instead = detour(g, job, key, r)
+			if (instead === null) return 'wait'
+			if (instead) return 'ok'
 			const n0 = g.next
 			inline(g, () => {
-				drawPathCard(g, r)
+				drawPathCard(g, r, 'draws', false, true)
 				const u = inPlay(g).find((i) => i.uid >= n0 && nameOf(g, i.uid) === s.name)
 				if (u) sufferFatigue(g, r, presence(g, u.uid, r), nameOf(g, u.uid))
 			})
@@ -2922,6 +2999,40 @@ function scouted(g: Game, job: Job, key: string, n: number): number | null {
 	return n + 1
 }
 
+/** The Tale of Two Rivers: does this effect scout and draw from Ranger k's fatigue stack? Asked once for the whole effect; null = waiting. */
+function twoRivers(g: Game, job: Job, k: number): boolean | null {
+	if (job.rivers?.some((x) => x.r === k)) return true
+	if (!g.rangers[k].fatigue.length) return false
+	const seen = new Set<string>()
+	for (let by = 0; by < nRangers(g); by++)
+		for (const { id, via } of momentSources(g, by)) {
+			const key = `rivers${k}:${by}:${via ?? ''}`
+			if (id !== RIVERS || seen.has(key)) continue
+			seen.add(key)
+			const whose = nRangers(g) > 1 ? `${rangerName(g, k)}'s` : 'your'
+			const yes = askOnce(g, job, key, `${card(id).name}: ${job.title}`, `Play ${card(id).name}${viaText(g, via)}: use ${whose} fatigue stack instead of ${whose} deck`, 'Not now')
+			if (yes === null) {
+				const q = g.queue[0]
+				if (q.kind === 'ask') q.ranger = by
+				return null
+			}
+			if (!yes || !payFor(g, by, id, via)) continue
+			job.rivers = [...(job.rivers ?? []), { r: k, by, via }]
+			// "Then, if that Ranger has 5 or more fatigue …": once the whole effect is done
+			if (!job.eff.steps.some((s) => s.k === 'riversEnd')) job.eff = { ...job.eff, steps: [...job.eff.steps, { k: 'riversEnd' }] }
+			return true
+		}
+	return false
+}
+const traitList = (id: string) => (card(id).traits ?? '').split('/').map((t) => t.trim()).filter(Boolean)
+/** The Best Teacher: the moments Ranger k can find, in order: their deck, then their discard from the top (not the one `by` is playing). */
+function lessons(g: Game, k: number, by: number): { id: string; from: 'deck' | 'discard'; at: number }[] {
+	const R = g.rangers[k]
+	const now = k === by ? R.discard.lastIndexOf(TEACHER) : -1
+	const moment = (x: { id: string }) => card(x.id).type === 'Moment' && traitList(x.id).length > 0
+	return [...R.deck.map((id, at) => ({ id, from: 'deck' as const, at })).filter(moment), ...R.discard.map((id, at) => ({ id, from: 'discard' as const, at })).filter((x) => x.at !== now && moment(x)).reverse()]
+}
+
 // ---------------------------------------------------------------- playing moments from elsewhere (Perfect Recall, Reverb Locket)
 
 /** undefined: from hand; 'recall': with Perfect Recall, from the discard; a number: the Reverb Locket it's attached to. */
@@ -2942,6 +3053,9 @@ const OCARINA = '03064'
 const INFLUENTIAL = '03030'
 const CONDUCTOR = '03035'
 const GO_FORTH = '03061'
+const TEACHER = '03004'
+const ROUTE = '03018'
+const RIVERS = '03062'
 /** Has energy for a test (Go Forth, Fearless Ranger). */
 const canTest = (R: Game['rangers'][number]) => ASPECTS.some((a) => R.energy[a] > 0)
 const BRIGHTFRUIT = '03204'
@@ -3278,9 +3392,10 @@ function sysJob(g: Game, job: Job) {
 		}
 		case 'drawPath': {
 			// the next path card of this round; what it brings is resolved before the one after
-			const n0 = g.jobs.length
+			const rest = g.jobs
+			g.jobs = []
 			drawPathCard(g, job.ranger)
-			g.jobs.unshift(...g.jobs.splice(n0))
+			if (!g.ended) g.jobs.push(...rest)
 			return
 		}
 		case 'moments':
@@ -5598,6 +5713,7 @@ function offers(g: Game, ev: Ev): Offer[] {
 			if (seen.has(`${id}/${via}`)) continue
 			seen.add(`${id}/${via}`)
 			if (ev.e === 'success' && SUCCESS_RESPONSE.test(flat(id))) continue
+			if (id === TEACHER && !g.rangers.some((_, n) => lessons(g, n, k).length)) continue
 			if (id === GRATITUDE && !g.rangers.some((_, n) => Object.values(thanks(g, n)).some((x) => x.length))) continue
 			for (const a of parsedOf(id).abilities) {
 				if (a.kind !== 'response' || !a.timing) continue
@@ -6610,7 +6726,9 @@ function common(g: Game, key: string, r: number, target: number | null, effort: 
 	} else if (key === 'remember') {
 		if (success) {
 			const R = g.rangers[r]
-			if (effort > 0 && R.deck.length) g.queue.push({ kind: 'scout', ranger: r, deck: 'ranger', cards: R.deck.slice(0, effort), drawAfter: 1 })
+			if (R.fatigue.length && g.rangers.some((_, k) => momentSources(g, k).some((x) => x.id === RIVERS)))
+				addJob(g, { title: 'Remember', eff: { text: '', pre: [], steps: [{ k: 'scoutRanger', amt: { n: effort } }, { k: 'drawRanger', amt: { n: 1 } }], auto: true }, src: null, ranger: r, effort })
+			else if (effort > 0 && R.deck.length) g.queue.push({ kind: 'scout', ranger: r, deck: 'ranger', cards: R.deck.slice(0, effort), drawAfter: 1 })
 			else drawRanger(g, r, 1)
 		}
 	}
@@ -7822,7 +7940,7 @@ function manual(g: Game, m: ManualOp): string | null {
 			drawRanger(g, m.ranger, m.n)
 			return null
 		case 'drawPath':
-			for (let k = 0; k < m.n; k++) drawPathCard(g, m.ranger)
+			for (let k = 0; k < m.n; k++) drawPathCard(g, m.ranger, 'draws', false, true)
 			return null
 		case 'scoutPath':
 			g.queue.unshift({ kind: 'scout', ranger: m.ranger, deck: 'path', cards: g.pathDeck.slice(0, m.n) })
@@ -8033,6 +8151,16 @@ function step(g: Game, it: Intent): string | null {
 			return null
 		case 'scouted': {
 			if (head?.kind !== 'scout') return 'Nothing to scout.'
+			if (head.deck === 'fatigue') {
+				// the top of the stack is the end of the list
+				const f = g.rangers[head.ranger].fatigue
+				f.splice(f.length - head.cards.length)
+				f.push(...it.top.slice().reverse())
+				f.unshift(...it.bottom.slice().reverse())
+				log(g, `${rangerName(g, head.ranger)} scouts ${head.cards.length} from their fatigue stack.`)
+				g.queue.shift()
+				return null
+			}
 			const deck = head.deck === 'path' ? g.pathDeck : head.deck.startsWith('side:') ? (sideDeck(g, head.deck.slice(5)) ?? g.pathDeck) : g.rangers[head.ranger].deck
 			deck.splice(0, head.cards.length)
 			deck.unshift(...it.top)

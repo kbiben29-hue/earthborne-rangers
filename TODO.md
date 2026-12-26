@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-25):** 360 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-25):** 364 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -82,7 +82,7 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
 
 ## Part 3: Stewards of the Valley
 
-3 cards are still wholly or partly by hand: `STEWARDS_BY_HAND` in `src/engine/rangercards.ts`. Take each card off that list when it works.
+None of the listed cards is by hand any more.
 
 - [x] (2026-12-24) **11. Spirits and beings.** First add a test that counts by-hand steps in every box, so the number can only go down. Then: Atrox, Irix and
   Lutrinal Spirits, Spirit of the Verdessa, and also Sitka Spirit and Spirit of the Silverfin (missing from the list). Done when they run with tests.
@@ -110,7 +110,10 @@ mission or reward, write something down, or find a card. The Heart chapter alrea
   Our readings: All is Clay's cards trade places (Rangers' own beings move freely, a Romping Lutrinal its spirit would hold can't take part, and Essays aren't
   offered during it); Essays ask about every being that would move, except when one of your own cards moves it, and the rest of that effect still happens;
   Gratitude is offered on arriving after you travel, not when a day begins, and gives tokens only to gear that prints a kind of its own.
-- [ ] **13d. Drawing cards.** The Best Teacher, A Circuitous Route, The Tale of Two Rivers. Done when `STEWARDS_BY_HAND` is empty.
+- [x] (2026-12-25) **13d. Drawing cards.** The Best Teacher, A Circuitous Route, The Tale of Two Rivers. Tests in `sov.test.ts`; `STEWARDS_BY_HAND` is gone.
+  Our readings: the Teacher looks through the deck from the top, then the discard, never counts itself, and the deck is shuffled after; the Route isn't
+  offered when an entry has you draw several cards and choose one, and a presence of X counts as 0 in the discard; Two Rivers covers the whole effect (scout
+  and draw), draws what there is if the stack runs out, and isn't offered for the card drawn at refresh (a rule, not an effect).
 
 ## Part 4: Spire in Bloom, then Shadow of the Storm
 

@@ -4,7 +4,7 @@ Moved from CLAUDE.md (index there).
 
 1. Core box Ranger cards, rewards, path cards and locations: all done (`rangercards.ts`, tests in `rangercards.test.ts` / `pathcards.test.ts`).
    Core weather and missions: done (`missions.ts`, tests in `missions.test.ts`). Still up to the player: what a guide entry itself tells you to do, unless its prompt says the game does it.
-   Stewards of the Valley by hand: `STEWARDS_BY_HAND` in `rangercards.ts` (TODO.md part 3).
+   Stewards of the Valley Ranger cards: done (`docs/stewards.md`).
 2. Done: tracker weather per day (`WEATHER_SCHEDULE`, `weatherMode` difficulty), entries above days
    (`entriesForDay`, `dayEntries`), days 31–45. Rules audit vs the rulebook: `src/engine/rules.test.ts`.
 3. Done: title-bar entries for every box, replaced by missions where they say so (`src/engine/entries.ts`). Still by hand: Collapse!'s

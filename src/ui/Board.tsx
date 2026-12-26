@@ -1498,9 +1498,9 @@ function Scout({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: '
 	return (
 		<div className="panel prompt">
 			<h3>
-				Scout {head.cards.length} {head.deck === 'path' ? 'path' : 'Ranger'} card{head.cards.length === 1 ? '' : 's'}
+				Scout {head.cards.length} {head.deck === 'path' ? 'path' : head.deck === 'fatigue' ? 'fatigue' : 'Ranger'} card{head.cards.length === 1 ? '' : 's'}
 			</h3>
-			<p className="sub">Put each card on the top or bottom of the {head.deck === 'path' ? 'path deck' : `${g.rangers[head.ranger].name}'s deck`}, in any order. The first card listed ends up on top.</p>
+			<p className="sub">Put each card on the top or bottom of {head.deck === 'path' ? 'the path deck' : `${g.rangers[head.ranger].name}'s ${head.deck === 'fatigue' ? 'fatigue stack' : 'deck'}`}, in any order. The first card listed ends up on top.</p>
 			<ul className="scout">
 				{order.map((c, k) => (
 					<li key={c.i}>

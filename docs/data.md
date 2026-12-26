@@ -17,4 +17,3 @@ Moved from CLAUDE.md (index there).
   "Update Earthborne cards" workflow). RangersDB's API refuses other sites' pages (CORS), so the game reads this file from raw.githubusercontent, or the copy
   built in. `src/campaign/decks.ts`: `readList()` (card list or a copied deck page), `checkDeck()`, `suggest()` (1 Ranger: decks their authors played solo,
   `for: 's'`; 2–4: `TEAMS` published as a set, then pairings by `fit()`). `src/ui/Decks.tsx` = the page (from Home and New campaign).
-  `STEWARDS_BY_HAND` (rangercards.ts) warns about cards still by hand: take a card off it when it's done.

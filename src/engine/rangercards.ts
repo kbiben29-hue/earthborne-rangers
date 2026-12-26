@@ -254,6 +254,10 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 	'03034A:play': eff('Move any number of beings or features; each area keeps its number of path cards.', { k: 'clay' }),
 	'03010A:ab1': eff('It does not move.', { k: 'note', text: 'The being does not move.' }),
 	'03201A:ab0': eff('2 tokens on a gear, or a free gear, for each Ranger.', { k: 'eachRanger', steps: [{ k: 'gratitude' }] }),
+	// The Best Teacher; A Circuitous Route (drawPathCard() and detour() offer it); The Tale of Two Rivers (twoRivers() offers it)
+	'03004A:ab0': eff('Choose a Ranger: they name a trait and search their deck and discard for the next moment with it.', { k: 'teach' }),
+	'03018A:ab0': eff('Discard the top card of the path deck instead, then suffer fatigue equal to its presence.', { k: 'note', text: 'No path card is drawn.' }),
+	'03062A:ab0': eff('They use their fatigue stack instead.', { k: 'note', text: 'The fatigue stack is used instead.' }),
 	'03058A:play': eff('Choose a being: it fatigues the Ranger it is within reach of and is shuffled into the path deck. They scout cards equal to its presence, then draw 1.', { k: 'chooseSome', f: NEAR_ANYONE, amt: one, min: 1 }, { k: 'valor' }),
 	// Go Forth, Fearless Ranger (startTest() doubles the difficulty, commit() records the feats). Conductor: testExtras(); Influential: commit()
 	'03061A:play': eff('Choose a Ranger to perform a test at double difficulty. If they succeed: they soothe 2 fatigue, and you record feats equal to the difficulty before doubling.', { k: 'goForth' }),
@@ -398,7 +402,7 @@ export const CORE_BUILT: Record<string, () => Effect> = {
 }
 
 /** Response moments that are offered on the test screen (or as something happens): not playable at any other time. */
-export const AT_ITS_MOMENT = new Set(['01019', '01029', '01039', '01048', '01049', '01064', '01070', '01074', '01084', '01087', '01221', '02220', '03201'])
+export const AT_ITS_MOMENT = new Set(['01019', '01029', '01039', '01048', '01049', '01064', '01070', '01074', '01084', '01087', '01221', '02220', '03004', '03018', '03062', '03201'])
 /** What an attachment may go on, from its first lines ("Attach to a Ranger's equipped tech"). */
 export function attachesTo(text: string): Filter {
 	const m = text.match(/Attach to (?:an?|any|one of your|your)(?: Ranger[’']s)?(?: equipped)? (location or feature|path card|[\w]+)/i)
@@ -408,5 +412,3 @@ export function attachesTo(text: string): Filter {
 	if (what === 'location or feature') return { words: ['location', 'feature'] }
 	return { words: [what] }
 }
-/** Stewards of the Valley cards the player still carries out (partly) by hand: said when choosing a community deck. */
-export const STEWARDS_BY_HAND = new Set(['The Best Teacher', 'A Circuitous Route', 'The Tale of Two Rivers'])

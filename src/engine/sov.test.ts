@@ -699,3 +699,120 @@ test('Gratitude of the Valley: on arrival each Ranger adds 2 tokens to a gear or
 	const essays = Object.values(g.inst).find((i) => i.id === '03010')
 	assert.deepEqual([essays?.owner, essays?.tokens, g.rangers[1].hand.includes('03010')], [1, 2, false])
 })
+
+/** Answers prompts that aren't about `name`, until one is (or nothing is left to answer). */
+function until(g: Game, name: string): Game {
+	for (let k = 0; k < 20 && g.queue.length; k++) {
+		const h = g.queue[0]
+		if (h.kind === 'ask' && h.title.startsWith(name)) return g
+		if (h.kind === 'travel') g = apply(g, { t: 'stay' })
+		else if (h.kind === 'ask') g = apply(g, { t: 'answer', yes: false })
+		else if (h.kind === 'guide') g = apply(g, { t: 'guideRead' })
+		else if (h.kind === 'choose') g = apply(g, { t: 'choose', uids: h.options.slice(0, h.min) })
+		else return g
+	}
+	return g
+}
+
+test('The Best Teacher: a path card cleared by progress; the Ranger names a trait and finds the next moment with it', () => {
+	const g0 = table()
+	assert.match(playIt(g0, '03004').err ?? '', /Response/)
+	const flora = path(g0, '01262', 'reach')
+	const R = g0.rangers[0]
+	R.hand = ['03004']
+	R.deck = ['01001', '03018', '03034', '01002'].filter((id) => card(id))
+	R.discard = ['03062']
+	const clear = (g: Game, what: 'progress' | 'harm') => until(apply(g, { t: 'manual', op: { op: 'tokens', uid: flora, what, delta: 20 } } as never), 'The Best Teacher')
+	assert.ok(clear(g0, 'harm').queue[0]?.kind !== 'ask', 'not when cleared by harm')
+	let g = clear(g0, 'progress')
+	assert.match((g.queue[0] as { title: string }).title, /Best Teacher/)
+	g = reload(apply(g, { t: 'answer', yes: true }))
+	const h = g.queue[0]
+	assert.ok(h?.kind === 'ask' && h.options && h.cards?.length === h.options.length)
+	assert.ok(!h.options.some((o) => /^Experience \(/.test(o) && !R.deck.some((id) => /Experience/.test(card(id).traits ?? '') && card(id).type === 'Moment')), 'the one being played is not counted')
+	// Tale: only in the discard
+	const tale = apply(g, { t: 'answer', yes: false, pick: h.options.findIndex((o) => o.startsWith('Tale')) })
+	assert.deepEqual([tale.rangers[0].hand, tale.rangers[0].discard], [['03062'], ['03004']])
+	// Wisdom: the deck
+	const wise = apply(g, { t: 'answer', yes: false, pick: h.options.findIndex((o) => o.startsWith('Wisdom')) })
+	assert.ok(wise.rangers[0].hand.includes('03018'))
+	assert.equal(wise.rangers[0].deck.length, R.deck.length - 1)
+})
+
+test('A Circuitous Route: offered as a new round begins; discards the top path card for fatigue equal to its presence', () => {
+	const g0 = table()
+	assert.match(playIt(g0, '03018').err ?? '', /Response/)
+	g0.rangers[0].hand = ['03018']
+	g0.pathDeck.unshift('01262')
+	const n = card('01262').presence as number
+	let g = until(apply(g0, { t: 'rest', ranger: 0 }), 'A Circuitous Route')
+	assert.match((g.queue[0] as { title: string }).title, /Circuitous/)
+	g = reload(g)
+	const [deck, tired] = [g.pathDeck.length, g.rangers[0].fatigue.length]
+	const yes = apply(g, { t: 'answer', yes: true })
+	assert.equal(yes.pathDeck.length, deck - 1)
+	assert.equal(yes.pathDiscard.at(-1), '01262')
+	assert.equal(yes.rangers[0].fatigue.length, tired + n)
+	assert.ok(yes.rangers[0].discard.includes('03018') && !Object.values(yes.inst).some((i) => i.id === '01262'))
+	const no = apply(g, { t: 'answer', yes: false })
+	assert.equal(no.rangers[0].fatigue.length, tired)
+	assert.ok(no.rangers[0].hand.includes('03018') && Object.values(no.inst).some((i) => i.id === '01262'))
+	// no energy: no question
+	const poor = structuredClone(g0)
+	poor.rangers[0].aspects = { ...poor.rangers[0].aspects, AWA: 0 }
+	poor.rangers[0].energy.AWA = 0
+	assert.ok(!/Circuitous/.test(JSON.stringify(until(apply(poor, { t: 'rest', ranger: 0 }), 'A Circuitous Route').queue)))
+})
+
+test('A Circuitous Route with two Rangers: each draw is settled before the next one', () => {
+	const g0 = clear2()
+	g0.rangers[0].hand = []
+	g0.rangers[1].hand = []
+	g0.rangers[g0.lead].hand = ['03018']
+	g0.rangers[g0.lead].energy.AWA = 5
+	g0.pathDeck.unshift('01262', '01268')
+	let g = g0
+	for (const r of [0, 1]) g = apply(g, { t: 'rest', ranger: r })
+	g = until(g, 'A Circuitous Route')
+	assert.match((g.queue[0] as { title: string }).title, /Circuitous/)
+	assert.equal(g.pathDeck[0], '01262')
+	g = apply(g, { t: 'answer', yes: true })
+	assert.ok(Object.values(g.inst).some((i) => i.id === '01268') && !Object.values(g.inst).some((i) => i.id === '01262'))
+})
+
+test('The Tale of Two Rivers: Remember scouts and draws from the fatigue stack; it comes back with 5 or more fatigue', () => {
+	const go = (tired: number) => {
+		const g0 = table()
+		assert.match(playIt(g0, '03062').err ?? '', /Response/)
+		const R = g0.rangers[0]
+		R.hand = ['03062']
+		R.fatigue = R.deck.splice(0, tired)
+		let g = apply(g0, { t: 'test', ranger: 0, src: null, test: 'remember', target: null })
+		g = apply(top(g, 'crest'), { t: 'commit', energy: 3, discards: [], extra: 0 })
+		return reload(until(g, 'The Tale of Two Rivers'))
+	}
+	const g = go(6)
+	assert.match((g.queue[0] as { title: string }).title, /Two Rivers/)
+	const [deck, stack] = [g.rangers[0].deck, g.rangers[0].fatigue]
+	let yes = apply(g, { t: 'answer', yes: true })
+	const h = yes.queue[0]
+	assert.ok(h?.kind === 'scout' && h.deck === 'fatigue')
+	assert.deepEqual(h.cards, stack.slice(-h.cards.length).reverse(), 'the top of the stack first')
+	// the second card on top, the others at the bottom
+	yes = apply(yes, { t: 'scouted', top: [h.cards[1]], bottom: h.cards.filter((_, k) => k !== 1) })
+	assert.deepEqual(yes.rangers[0].deck, deck)
+	assert.deepEqual([yes.rangers[0].fatigue.length, yes.rangers[0].hand], [5, [h.cards[1], '03062']])
+	assert.ok(!yes.rangers[0].discard.includes('03062'))
+	// fewer than 5 left: it stays in the discard
+	let few = apply(go(3), { t: 'answer', yes: true })
+	few = apply(few, { t: 'scouted', top: (few.queue[0] as { cards: string[] }).cards, bottom: [] })
+	assert.deepEqual([few.rangers[0].fatigue.length, few.rangers[0].hand.length, few.rangers[0].discard.includes('03062')], [2, 1, true])
+	// not played: the deck, asked only once
+	const no = apply(g, { t: 'answer', yes: false })
+	const s = no.queue[0]
+	assert.ok(s?.kind === 'scout' && s.deck === 'ranger')
+	const after = apply(no, { t: 'scouted', top: s.cards, bottom: [] })
+	assert.deepEqual([after.rangers[0].fatigue.length, after.rangers[0].hand.includes(deck[0]), after.queue[0]?.kind], [6, true, undefined])
+	// no fatigue: no question
+	assert.ok(!/Two Rivers/.test(JSON.stringify(go(0).queue)))
+})

@@ -127,6 +127,8 @@ export interface Job {
 	cid?: number
 	/** The card that was just played ("After you play a moment or attachment"). */
 	played?: string
+	/** The Tale of Two Rivers: Ranger `r` scouts and draws from their fatigue stack during this effect; `by` played it. */
+	rivers?: { r: number; by: number; via?: 'recall' | number }[]
 	/** Answer kept while another question is asked in the middle of the effect. */
 	was?: boolean
 }
@@ -173,7 +175,7 @@ export type Prompt =
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
 	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string; /** That card (91–93: which part to read). */ of?: string; /** Challenge cards drawn to choose the line to read (DRAWS in guide.ts). */ drawn?: number[] }
-	| { kind: 'scout'; ranger: number; deck: 'path' | 'ranger' | `side:${string}`; cards: string[]; drawAfter?: number }
+	| { kind: 'scout'; ranger: number; deck: 'path' | 'ranger' | /** The Tale of Two Rivers */ 'fatigue' | `side:${string}`; cards: string[]; drawAfter?: number }
 	| { kind: 'equip'; ranger: number }
 	| { kind: 'travel' }
 	| { kind: 'dayOver'; reason: string }

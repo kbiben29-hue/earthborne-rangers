@@ -30,3 +30,7 @@ Moved from CLAUDE.md (index there).
 - Moving: All is Clay is the `clay` step (`clay()` = what can move; the prompt's `even` makes the `choose` intent refuse an uneven pick, `uneven()`).
   Essays on Shepherding: `moveCard()` calls `shepherd()`, which puts the question in front and makes the move later (`moveNow`); pass `own` for a move the
   Ranger chose. Gratitude of the Valley: `gratitude` step per Ranger, `thanks()` = the gear it can help (not offered when there is none).
+- Drawing: The Best Teacher is the `teach` step (`lessons()` = the moments a Ranger can find, in order). A Circuitous Route: `drawPathCard()` puts a `detour`
+  step in front instead of drawing (`sure`: already offered); a step that needs the drawn card right away calls `detour()` itself (`drawIf`). The Tale of
+  Two Rivers: `twoRivers()` in the `drawRanger` and `scoutRanger` steps asks once per effect and notes it in `Job.rivers`; `riversEnd` gives the card back.
+  The top of a fatigue stack is the end of the list. Remember only becomes a job when somebody can play Two Rivers.
