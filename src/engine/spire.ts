@@ -1,0 +1,80 @@
+// Spire in Bloom: card parts built step by step, so the engine can run them (same meaning).
+// Keyed like scripts.ts: `id+side:part`. Brookside's and Olyv's Responses are in spireResponds() in engine.ts.
+import type { Cond, Effect, Filter, StepWhen } from './dsl'
+
+export const BROOKSIDE = '04003'
+export const SCULPTURE = '04016'
+export const OLYV = '04018'
+
+const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
+const self = { r: 'self' } as const
+const that = { r: 'that' } as const
+const w = (...words: string[]): Filter => ({ words })
+const off = (what: 'progress' | 'tokens', n: number, to: typeof self | typeof that): StepWhen => ({ k: 'remTok', what, amt: { n }, to })
+/** "You may exhaust your role. If you do not, …" (an exhausted role can't be exhausted). */
+const roleOr = (la: string, lb: string, b: StepWhen): StepWhen[] => [
+	{ k: 'either', a: [{ k: 'exhaustRole' }], b: [b], la, lb, when: { c: 'roleReady' } },
+]
+const roleElse = (lb: string, hurt: StepWhen): StepWhen[] => [{ ...hurt, when: { c: 'not', x: { c: 'roleReady' } } }, ...roleOr('Exhaust your role', lb, hurt)]
+/** "another active human with [progress] on them" */
+const chatty: Cond = { c: 'exists', f: { ...w('human'), active: true, notSelf: true, hasProg: true }, bind: true }
+
+const crossingArrival = built('Search the path deck for the next human and put them into play. If there are no humans, search for the next being instead.', [
+	{ k: 'searchPath', f: w('human'), then: 'play' },
+	{ k: 'searchPath', f: w('being'), then: 'play', when: { c: 'not', x: { c: 'thatIs', f: {} } } },
+])
+const crossingSun = built('If there is more than one active human, discard 1[progress] from each active human.', [{ k: 'remTok', what: 'progress', amt: { n: 1 }, to: { r: 'each', f: { ...w('human'), active: true } } }], {
+	c: 'exists',
+	f: { ...w('human'), active: true },
+	atLeast: 2,
+	bind: false,
+})
+
+export const SPIRE_BUILT: Record<string, () => Effect> = {
+	// Spire Crossing
+	'04002A:arrival0': crossingArrival,
+	'04002B:arrival0': crossingArrival,
+	'04002A:sun': crossingSun,
+	'04002B:sun': crossingSun,
+	// Busy Marketplace
+	'04007A:clear': built('Each Ranger whose [ranger] is on this feature may shuffle any number of cards from their hand into their deck, then draw that many cards.', [
+		{ k: 'eachRanger', steps: [{ k: 'swapHand', when: { c: 'tokenOn', f: w('busy marketplace') } }] },
+	]),
+	// Pertinacious Peddlers
+	'04009A:mountain': built('If there is another active human with [progress] on them, discard 2[progress] from that human.', [off('progress', 2, that)], chatty),
+	// Rambunctious Teens
+	'04010A:sun': built('You may exhaust your role. If you do not, this being fatigues you.', roleElse('This being fatigues you', { k: 'fatiguesYou', from: self })),
+	// Scrounging Corvids
+	'04011A:test0': built('Discard 1 bird from this flock. If your effort is 3 or more, discard 2 birds instead.', [off('tokens', 1, self), { ...off('tokens', 1, self), when: { c: 'effortAtLeast', n: 3 } }]),
+	// Local Townsfolk
+	'04012A:mountain': built('If there is another active human with [progress] on them, exhaust this being, then discard 2[progress] from both humans.', [off('progress', 2, self), off('progress', 2, that)], chatty, [{ k: 'exhaust', to: self }]),
+	// Etra, Master of Revels
+	'04013A:mountain': built('If this test added [progress] to another human, add 1 additional [progress].', [{ k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'lastProgress' } }], { c: 'addedTo', f: { ...w('human'), notSelf: true } }),
+	// Festival Grounds
+	'04014A:test0': built('Discard 1 task from this feature. Then, if there are no tasks remaining: [guide] 205.2', [off('tokens', 1, self), { k: 'guide', entry: '205.2', when: { c: 'selfTok', what: 'tokens', max: 0 } }]),
+	'04014A:sun': built('Add 1[progress] to each active human.', [{ k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'each', f: { ...w('human'), active: true } } }]),
+	// Raemon, Caravaneer
+	'04015A:mountain': built('You may discard 1 supply from Raemon to gain 1 energy of any type.', [
+		{ k: 'either', a: [off('tokens', 1, self), { k: 'energy', n: 1, gain: true }], b: [], la: 'Discard 1 supply: gain 1 energy of any type', lb: 'No thanks', when: { c: 'selfTok', what: 'tokens', min: 1 } },
+	]),
+	// Broken Sculpture (it clears by Ranger tokens only when all of them are on it: clearsBy())
+	'04016A:clear': built('If all [ranger] are on this feature: [guide] 207', [{ k: 'guide', entry: '207' }]),
+	'04016A:crest': built('If your [ranger] is on this feature, you may exhaust your role. If you do not, suffer 1 injury.', roleElse('Suffer 1 injury', { k: 'injury', amt: { n: 1 }, who: 'you' }), { c: 'tokenOn', f: w('broken sculpture') }),
+	// Olyv, Ranger Aspirant
+	'04018A:sun': built('You may discard 1 XP from Olyv to add 1[progress] to another path card.', [
+		{
+			k: 'either',
+			a: [off('tokens', 1, self), { k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'choose', f: { path: true, notSelf: true } } }],
+			b: [],
+			la: 'Discard 1 XP: add 1 progress to another path card',
+			lb: 'No thanks',
+			when: { c: 'and', all: [{ c: 'selfTok', what: 'tokens', min: 1 }, { c: 'exists', f: { path: true, notSelf: true }, bind: false }] },
+		},
+	]),
+	'04018A:ab0': built('', []),
+	// Backalley Shortcut
+	'04029A:test0': built('Move your [ranger] to, or remove it from, this feature.', [
+		{ k: 'either', a: [{ k: 'rangerToken', to: self }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Move your Ranger token to this feature', lb: 'Return it to your role', when: { c: 'tokenOn', f: w('backalley shortcut') } },
+		{ k: 'rangerToken', to: self, when: { c: 'not', x: { c: 'tokenOn', f: w('backalley shortcut') } } },
+	]),
+}

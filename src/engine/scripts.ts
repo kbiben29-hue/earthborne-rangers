@@ -9,6 +9,7 @@ import { HEART_BUILT } from './heart'
 import { LEGACY_BUILT, LEGACY_REWRITE } from './loamissions'
 import { MISSION_BUILT } from './missions'
 import { CORE_BUILT } from './rangercards'
+import { SPIRE_BUILT } from './spire'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
 import type { Parsed, Sym } from './text'
 
@@ -205,7 +206,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	// an arcology location's back is the same card again (arrival reads that side)
 	const loa = stratumOf(id) ? `${id}A` : key
 	const get = (part: string) => REWRITE[`${key}:${part}`] ?? LOA_REWRITE[`${loa}:${part}`] ?? LEGACY_REWRITE[`${key}:${part}`] ?? REWARD_REWRITE[`${key}:${part}`]
-	const make = (part: string) => (HEART_BUILT[`${loa}:${part}`] ?? LOA_BUILT[`${loa}:${part}`] ?? LEGACY_BUILT[`${key}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
+	const make = (part: string) => (HEART_BUILT[`${loa}:${part}`] ?? LOA_BUILT[`${loa}:${part}`] ?? LEGACY_BUILT[`${key}:${part}`] ?? MISSION_BUILT[`${key}:${part}`] ?? REWARD_BUILT[`${key}:${part}`] ?? SPIRE_BUILT[`${key}:${part}`] ?? CORE_BUILT[`${key}:${part}`])?.()
 	for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) {
 		const t = get(sym)
 		if (t !== undefined) {
@@ -252,7 +253,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 		if (t !== undefined) a.effect = effect(t)
 		// handled by the engine where it happens: nothing to offer
 		if (t === '') a.timing = undefined
-		const b = BUILT[`${key}:ab${k}`] ?? REWARD_BUILT[`${key}:ab${k}`] ?? CORE_BUILT[`${key}:ab${k}`]
+		const b = BUILT[`${key}:ab${k}`] ?? REWARD_BUILT[`${key}:ab${k}`] ?? SPIRE_BUILT[`${key}:ab${k}`] ?? CORE_BUILT[`${key}:ab${k}`]
 		if (b) a.effect = b()
 	})
 	const pl = get('play')

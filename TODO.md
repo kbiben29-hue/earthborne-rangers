@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-25):** 364 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-25):** 376 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -117,10 +117,14 @@ None of the listed cards is by hand any more.
 
 ## Part 4: Spire in Bloom, then Shadow of the Storm
 
-By hand now: 25 cards in Spire in Bloom, 26 in Shadow of the Storm. New effects go in their own file, as `arcology.ts` does for Legacy.
+By hand now: 19 cards in Spire in Bloom, 26 in Shadow of the Storm. New effects go in their own file, as `arcology.ts` does for Legacy.
 
-- [ ] **14. Spire in Bloom: the festival.** Cards 04002–04019 and 04029: Spire Crossing, Wild Growth, Busy Marketplace, the townsfolk, Raemon,
-  Olyv, Deadfall, Broken Sculpture, Backalley Shortcut. *Check first:* river travel at Silverfin Docks. Done when none is by hand.
+- [x] (2026-12-25) **14a. Spire in Bloom: the festival's own effects.** Spire Crossing, Brookside's Response, Busy Marketplace, the townsfolk, Etra,
+  Festival Grounds, Raemon, Broken Sculpture, Olyv, Backalley Shortcut's test, Corvids' Shoo. In `spire.ts`, tests in `spire.test.ts`, readings in `docs/spire.md`.
+- [ ] **14b. Spire in Bloom: weather, Deadfall and standing rules.** Still by hand: Wild Growth / Pollen Clouds (04005: pollen added, gathered, flipped) and
+  Deadfall (04019: its sun and mountain, +1 presence while your role is exhausted on your turn). Printed rules to check, since nothing shows them as by hand:
+  Crowded Thoroughfare loses obstacle while a Ranger is injured, Scrounging Corvids gain obstacle and disconnected at 4 birds, no interacting with humans
+  while your token is on the Backalley Shortcut. *Check first:* river travel at Silverfin Docks. Done when none is by hand.
 - [ ] **15. Spire in Bloom: Parental Bond and the young.** The eight cards 04021–04028, which share most of their text. Done as in step 14.
 - [ ] **16. Spire in Bloom: missions.** Lost Letter, Flower Collection, Supply Run, Tracking Destruction (04032–04035). Done as in step 14.
 - [ ] **17. Spire in Bloom: guide entries.** About 32 of 104 (1.201–1.224, 203–216), in the step 4 table. Done as in step 5.

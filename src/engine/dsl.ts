@@ -278,6 +278,8 @@ export type Step =
 	| { k: 'recycle'; n: number; upTo?: boolean }
 	/** Dancer's Round: change partners. */
 	| { k: 'dance' }
+	/** Busy Marketplace: shuffle any number of cards from your hand into your deck, then draw that many. */
+	| { k: 'swapHand' }
 	/** Flood: attach to the feature or being with the highest presence that isn't flooded yet. */
 	| { k: 'flood' }
 	/** The Green Guardian: exhaust / discard the feature with the lowest presence, or pay to affect another. */
@@ -352,6 +354,9 @@ export type Cond =
 	| { c: 'ask'; text: string }
 	| { c: 'fatiguedTest' }
 	| { c: 'addedProgress' }
+	/** The card this test last added progress to matches. */
+	| { c: 'addedTo'; f: Filter }
+	| { c: 'roleReady' }
 	| { c: 'locTok'; min?: number; max?: number }
 	| { c: 'location'; name: string }
 	| { c: 'targetIs'; f: Filter }

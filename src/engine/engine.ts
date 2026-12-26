@@ -8,6 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
+import { BROOKSIDE, OLYV, SCULPTURE } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -960,6 +961,10 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 		}
 		case 'addedProgress':
 			return g.progressTo != null
+		case 'addedTo':
+			return g.progressTo != null && matches(g, g.progressTo, c.f, job)
+		case 'roleReady':
+			return !g.inst[g.rangers[job.ranger].roleUid].exhausted
 		case 'fatiguedTest':
 			return (g.fatiguedThisTest ?? 0) > 0
 		case 'location':
@@ -2521,6 +2526,26 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			R.deck = shuffle([...R.deck, ...got], g.rng)
 			log(g, `${R.name} shuffles ${got.map((id) => card(id).name).join(' and ')} into their deck.`)
 			if (!all && s.n > 1) g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ ...s, n: s.n - 1 }], auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
+		case 'swapHand': {
+			const R = g.rangers[r]
+			const picked = (job.picks[key + 'all'] ??= [])
+			const p = job.picks[key]
+			if (p && p[0] >= 0) picked.push(p[0])
+			const left = R.hand.map((_, k) => k).filter((k) => !picked.includes(k))
+			if (left.length && !(p && p[0] < 0)) {
+				delete job.picks[key]
+				const text = `${R.name}: shuffle a card from your hand into your deck? You draw as many as you shuffle in${picked.length ? ` (${picked.length} so far)` : ''}. Skip when you're done.`
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text, ranger: r, key, from: 'hand', options: left, optional: true })
+				return 'wait'
+			}
+			const n = picked.length
+			if (!n) return 'ok'
+			R.deck = shuffle([...R.deck, ...picked.map((k) => R.hand[k])], g.rng)
+			R.hand = R.hand.filter((_, k) => !picked.includes(k))
+			log(g, `${R.name} shuffles ${n} card${n > 1 ? 's' : ''} from their hand into their deck.`)
+			g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ k: 'drawRanger', amt: { n } }], auto: true }, stage: 'pre', i: 0, picks: {} })
 			return 'ok'
 		}
 		case 'dance': {
@@ -5746,6 +5771,15 @@ function offerJob(g: Game, o: Offer, ev: Ev, prefix: Step[] = [], declineTo: Ste
 export function fire(g: Game, ev: Ev) {
 	if (g.ended) return
 	for (const o of offers(g, ev)) addJob(g, offerJob(g, o, ev))
+	spireResponds(g, ev)
+}
+/** Spire in Bloom: Responses on a location and a being. */
+function spireResponds(g: Game, ev: Ev) {
+	const loc = g.inst[g.location]
+	if (ev.e === 'success' && ev.test === 'traverse' && loc?.id === BROOKSIDE && ev.target === loc.uid && ev.effort >= 2)
+		addJob(g, { title: nameOf(g, loc.uid), eff: parsedOf(BROOKSIDE).abilities[0].effect, src: loc.uid, ranger: ev.ranger, effort: ev.effort })
+	if (ev.e === 'clear' && ev.presence > 0 && g.inst[ev.uid]?.kind === 'path' && !traitsOf(g, g.location).includes('ranger station'))
+		for (const i of inPlay(g)) if (i.id === OLYV && !i.faceDown && i.uid !== ev.uid) addTokens(g, i.uid, 'tokens', ev.presence)
 }
 /** "When you would suffer …, … to prevent it": offer the prevention before it happens. */
 function offerPrevention(g: Game, ev: Ev, hurt: Step): boolean {
@@ -6926,7 +6960,7 @@ function moveCard(g: Game, uid: number, zone: 'along' | 'reach' | 'surroundings'
 function clearsBy(g: Game, i: Inst): 'progress' | 'harm' | 'ranger' | null {
 	const pt = threshold(g, i.uid, 'prog')
 	const ht = threshold(g, i.uid, 'harm')
-	if (pt === 'ranger' && g.rangers.every((r) => r.token === i.uid)) return 'ranger'
+	if ((pt === 'ranger' || i.id === SCULPTURE) && g.rangers.every((r) => r.token === i.uid)) return 'ranger'
 	if (typeof pt === 'number' && pt > 0 && i.progress >= pt && !rescued(g, i.uid)) return 'progress'
 	if (typeof ht === 'number' && ht > 0 && i.harm >= ht) return 'harm'
 	return null

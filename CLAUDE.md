@@ -23,6 +23,7 @@ Code: `src/engine/` (rules, no DOM), `src/campaign/` (tracker, builder, decks), 
 - `docs/core-cards.md`: core path cards, `CORE_BUILT`, `g.reveal`, anything that can be facedown (use `textOf(g, uid)`, not `card(i.id).text`).
 - `docs/stewards.md`: Stewards of the Valley cards, spirits, spiritspeaking, aspirations.
 - `docs/legacy.md`: Legacy of the Ancestors: arcology, rewards, missions, the heart chapter (`arcology.ts`, `legacyrewards.ts`, `loamissions.ts`, `heart.ts`).
+- `docs/spire.md`: Spire in Bloom cards (`spire.ts`).
 - `docs/guide-entries.md`: what guide entries do, for any box (`entries.ts`, `guide.ts`).
 - `docs/missions.md`: core missions and weather (`missions.ts`).
 - `docs/campaign.md`: campaign tracker, day setup, endings, the bot that plays whole campaigns (`campaign.ts`).
