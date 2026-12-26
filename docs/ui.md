@@ -19,6 +19,8 @@ Moved from CLAUDE.md (index there).
   Minimized = hidden but still mounted, with a pill in `.pop-dock` above the hand; nothing is answered, and the game still waits for the prompt.
   It opens again when `show` / `on` changes, so state that opens a window holds a new object (or count) each time. A card's window closes if that card
   leaves while it is minimized. Not minimized: the small bubble on a tapped card, the last test result and toasts (a tap elsewhere or a few seconds clears them).
+- `src/ui/swipe.ts` — **swipe back closes the top `Drawer`** (one without `close` is minimized): a drag to the right anywhere on it, or the phone's own edge swipe /
+  Android back, caught with one extra history entry. Not from a text box, a row scrolled sideways, or while zoomed in.
 - `src/ui/guide.tsx` — campaign guide window: fetches earthborne.build's index + campaign-guides.html from
   raw.githubusercontent at runtime (never stored here) and shows the one entry (`.rules-page`).
 - `src/ui/lesson.ts` — the guided lesson for complete beginners: `tutorialSetup()` stacks hand, path deck and
