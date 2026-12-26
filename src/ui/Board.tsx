@@ -14,6 +14,7 @@ import {
 	timingOf,
 	attachments,
 	availableTests,
+	barred,
 	between,
 	canTakeTurn,
 	commonTargetOk,
@@ -354,9 +355,10 @@ export function Board({
 	const cardActions = (uid: number) => {
 		const out: { label: string; aspect?: Aspect; run: () => void }[] = []
 		if (!idle || !mine || !g.inst[uid]) return out
-		for (const t of availableTests(g, me).filter((t) => t.src === uid))
+		const no = barred(g, me, uid) // (the card's own window says why)
+		for (const t of no ? [] : availableTests(g, me).filter((t) => t.src === uid))
 			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: uid, test: t.test, useRole }) })
-		for (const t of baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, uid, me)))
+		for (const t of no ? [] : baseTests(g, me).filter((t) => t.targets && commonTargetOk(g, t.key, uid, me)))
 			out.push({ label: t.name, aspect: t.aspect, run: () => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: uid, useRole }) })
 		P(g, uid).abilities.forEach((a, i) => {
 			if (a.kind !== 'exhaust' || (a.timing && !/^Before your first turn/i.test(a.timing)) || /^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.text)) return
@@ -1638,7 +1640,8 @@ function Viewer({
 	const keep = (o: ManualOp) => {
 		dispatch({ t: 'manual', op: o })
 	}
-	const fat = between(g, me, inst.uid).filter((u) => !has(g, u, 'Friendly')).reduce((s, u) => s + presence(g, u), 0)
+	const fat = between(g, me, inst.uid).filter((u) => !has(g, u, 'Friendly')).reduce((s, u) => s + presence(g, u, me), 0)
+	const no = barred(g, me, inst.uid)
 	const abilities = p.abilities.map((a, i) => ({ l: a.text, i, kind: a.kind })).filter((a) => a.kind === 'exhaust' && !othersCard(g, me, inst.uid) && !(p.abilities[a.i].timing && !/^Before your first turn/i.test(p.abilities[a.i].timing!)) && !/^Exhaust[^:]*: When (?:a Ranger|you) performs?/i.test(a.l))
 	return (
 		<div className="panel viewer">
@@ -1654,15 +1657,16 @@ function Viewer({
 			{veiled(g, inst.uid) === 'desert' && <RulesText text={'Nobody can tell what this is. It turns faceup as soon as its area is illuminated.'} />}
 			{veiled(g, inst.uid) === 'garden' && <RulesText text={'Nobody can tell what this is. Succeed at its <b>[AWA] + [reason]: Identify</b> test to turn it faceup.'} />}
 			{fat > 0 && g.phase === 'turns' && <p className="warn">Interacting with this fatigues {R.name} by {fat} (cards in the way).</p>}
+			{no && (tests.length > 0 || commons.length > 0) && g.phase === 'turns' && <p className="warn">{no}</p>}
 			{(tests.length > 0 || commons.length > 0) && g.phase === 'turns' && (
 				<div className="btns">
 					{tests.map((t) => (
-						<button key={String(t.test)} className="primary" disabled={!turnOk || (R.energy[t.aspect] < 1 && !freeTest(g, inst.uid))} onClick={() => dispatch({ t: 'test', ranger: me, src: inst.uid, test: t.test, useRole })}>
+						<button key={String(t.test)} className="primary" disabled={!turnOk || !!no || (R.energy[t.aspect] < 1 && !freeTest(g, inst.uid))} onClick={() => dispatch({ t: 'test', ranger: me, src: inst.uid, test: t.test, useRole })}>
 							{t.name} <small className={`asp-${t.aspect}`}>{t.aspect}</small> [{t.diff === 'X' ? `X=${Math.max(1, presence(g, inst.uid))}` : t.diff}]
 						</button>
 					))}
 					{commons.map((t) => (
-						<button key={t.key} disabled={!turnOk || (R.energy[t.aspect] < 1 && !freeTest(g, inst.uid))} onClick={() => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: inst.uid, useRole })}>
+						<button key={t.key} disabled={!turnOk || !!no || (R.energy[t.aspect] < 1 && !freeTest(g, inst.uid))} onClick={() => dispatch({ t: 'test', ranger: me, src: null, test: t.key, target: inst.uid, useRole })}>
 							{t.name} <small className={`asp-${t.aspect}`}>{t.aspect}</small>
 						</button>
 					))}

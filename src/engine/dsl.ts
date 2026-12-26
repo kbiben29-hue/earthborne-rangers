@@ -30,6 +30,8 @@ export interface Filter {
 	equipped?: boolean
 	/** In this area (areaOf()), when the card whose effect it is has left play. */
 	area?: string
+	/** Has this trait (never by its name: Floral Cloak isn't flora). */
+	trait?: string
 	/** Has any progress. */
 	hasProg?: boolean
 	/** An attachment, or a card with a tale attached to it (Transverse Ocarina). */
@@ -280,6 +282,10 @@ export type Step =
 	| { k: 'dance' }
 	/** Busy Marketplace: shuffle any number of cards from your hand into your deck, then draw that many. */
 	| { k: 'swapHand' }
+	/** Wild Growth: 1 pollen on that flora. */
+	| { k: 'pollen'; to: Ref }
+	/** Deadfall: move this being to another area with such a card, which becomes "that". */
+	| { k: 'stalk'; f: Filter }
 	/** Flood: attach to the feature or being with the highest presence that isn't flooded yet. */
 	| { k: 'flood' }
 	/** The Green Guardian: exhaust / discard the feature with the lowest presence, or pay to affect another. */

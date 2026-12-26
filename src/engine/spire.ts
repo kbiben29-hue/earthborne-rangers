@@ -1,16 +1,25 @@
 // Spire in Bloom: card parts built step by step, so the engine can run them (same meaning).
-// Keyed like scripts.ts: `id+side:part`. Brookside's and Olyv's Responses are in spireResponds() in engine.ts.
+// Keyed like scripts.ts: `id+side:part`. Brookside's, Olyv's and Wild Growth's Responses are in spireResponds() in engine.ts,
+// pollen gathering in gatherPollen(), standing rules in keywords(), presence(), barred() and travelWays().
 import type { Cond, Effect, Filter, StepWhen } from './dsl'
 
+export const DOCKS = '04001'
+/** Where the boats at Silverfin Docks go: Spire Crossing, White Sky, Stoneweaver Bridge. */
+export const BOATS_TO = ['04002', '01377', '01387']
 export const BROOKSIDE = '04003'
+export const WILD_GROWTH = '04005'
+export const CROWD = '04006'
+export const CORVIDS = '04011'
 export const SCULPTURE = '04016'
 export const OLYV = '04018'
+export const DEADFALL = '04019'
+export const BACKALLEY = '04029'
 
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
 const self = { r: 'self' } as const
 const that = { r: 'that' } as const
 const w = (...words: string[]): Filter => ({ words })
-const off = (what: 'progress' | 'tokens', n: number, to: typeof self | typeof that): StepWhen => ({ k: 'remTok', what, amt: { n }, to })
+const off = (what: 'progress' | 'harm' | 'tokens', n: number, to: typeof self | typeof that): StepWhen => ({ k: 'remTok', what, amt: { n }, to })
 /** "You may exhaust your role. If you do not, …" (an exhausted role can't be exhausted). */
 const roleOr = (la: string, lb: string, b: StepWhen): StepWhen[] => [
 	{ k: 'either', a: [{ k: 'exhaustRole' }], b: [b], la, lb, when: { c: 'roleReady' } },
@@ -30,7 +39,31 @@ const crossingSun = built('If there is more than one active human, discard 1[pro
 	bind: false,
 })
 
+/** Done by the engine itself (see the top of this file). */
+const byEngine = built('', [])
+const inBloom = (hasProg: boolean, harm: boolean): Cond => ({
+	c: 'and',
+	all: [hasProg ? { c: 'thatIs', f: { hasProg: true } } : { c: 'not', x: { c: 'thatIs', f: { hasProg: true } } }, harm ? { c: 'thatIs', f: { harm: 1 } } : { c: 'not', x: { c: 'thatIs', f: { harm: 1 } } }],
+})
+
 export const SPIRE_BUILT: Record<string, () => Effect> = {
+	// Silverfin Docks
+	'04001A:ab0': byEngine,
+	'04001B:ab0': byEngine,
+	// Wild Growth / Pollen Clouds
+	'04005A:ab0': byEngine,
+	'04005A:ab1': byEngine,
+	'04005B:ab0': byEngine,
+	'04005A:sun': built(
+		'Add 1 pollen to a flora in play. ⏩ Discard 1[progress] or 1[harm] from that flora.',
+		[
+			{ k: 'either', a: [off('progress', 1, that)], b: [off('harm', 1, that)], la: 'Discard 1 progress from it', lb: 'Discard 1 harm from it', when: inBloom(true, true) },
+			{ ...off('progress', 1, that), when: inBloom(true, false) },
+			{ ...off('harm', 1, that), when: inBloom(false, true) },
+		],
+		{ c: 'exists', f: { trait: 'flora' }, bind: true },
+		[{ k: 'pollen', to: that }],
+	),
 	// Spire Crossing
 	'04002A:arrival0': crossingArrival,
 	'04002B:arrival0': crossingArrival,
@@ -72,6 +105,14 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 		},
 	]),
 	'04018A:ab0': built('', []),
+	// Deadfall
+	'04019A:sun': built('You may exhaust your role. If you do not, suffer 1 fatigue.', roleElse('Suffer 1 fatigue', { k: 'fatigue', amt: { n: 1 }, who: 'you' })),
+	'04019A:mountain': built(
+		'Move this being to an area that has prey. ⏩ Add 1[harm] to each feature in that area.',
+		[{ k: 'addTok', what: 'harm', amt: { n: 1 }, to: { r: 'each', f: { ...w('feature'), sameArea: true } }, when: { c: 'thatIs', f: { sameArea: true } } }],
+		undefined,
+		[{ k: 'stalk', f: w('prey') }],
+	),
 	// Backalley Shortcut
 	'04029A:test0': built('Move your [ranger] to, or remove it from, this feature.', [
 		{ k: 'either', a: [{ k: 'rangerToken', to: self }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Move your Ranger token to this feature', lb: 'Return it to your role', when: { c: 'tokenOn', f: w('backalley shortcut') } },

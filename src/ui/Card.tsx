@@ -83,6 +83,11 @@ export function CardTile({
 						{inst.vines} vine
 					</span>
 				)}
+				{!!inst.pollen && (
+					<span className="badge tok" title="Pollen (Wild Growth)">
+						{inst.pollen} pollen
+					</span>
+				)}
 				{!!inst.trails && (
 					<span className="badge tok" title="Trail tokens (Search)">
 						{inst.trails} trail

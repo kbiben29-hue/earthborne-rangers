@@ -41,6 +41,8 @@ export interface Inst {
 	/** Vine tokens (Trail of Vines) and trail tokens (Search) on a path card; mucus on the location. */
 	vines?: number
 	trails?: number
+	/** Pollen on a flora (Wild Growth); the weather's own pollen is its `tokens`. */
+	pollen?: number
 	mucus?: number
 	/** Other mission tokens on a card: spores, adapters, guidance, the voice. */
 	marks?: Partial<Record<Mark, number>>

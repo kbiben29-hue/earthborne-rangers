@@ -8,7 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
-import { BROOKSIDE, OLYV, SCULPTURE } from './spire'
+import { BACKALLEY, BOATS_TO, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, OLYV, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -184,6 +184,8 @@ export function presence(g: Game, uid: number, who: number | null = g.acting ?? 
 	const boat = who != null ? g.rangers[who]?.token : null
 	if (boat != null && g.inst[boat]?.owner === who && /treat the presence of all water features as 1 lower/i.test(flat(g.inst[boat].id)) && typeOf(g, uid) === 'Feature') n += traitsOf(g, uid).includes('water') ? -1 : 1
 	if (i.zone === 'reach' && lantern(g, i.owner)) n += 1
+	// Deadfall: "During your turn, if your role is exhausted, increase this being's presence by 1."
+	if (i.id === DEADFALL && !v && g.phase === 'turns' && who != null && (g.acting ?? who) === who && g.inst[g.rangers[who].roleUid]?.exhausted) n += 1
 	n -= g.dim?.[uid] ?? 0
 	return Math.max(0, n)
 }
@@ -197,6 +199,9 @@ export function keywords(g: Game, uid: number): string[] {
 	}
 	// Rescue: "The subject of this mission gains Persistent."
 	if (!i0.faceDown && rescued(g, uid)) out.push('Persistent')
+	// Scrounging Corvids: 4 or more birds; Crowded Thoroughfare: no obstacle while a Ranger is injured
+	if (i0.id === CORVIDS && !i0.faceDown && i0.tokens >= 4) out.push('Obstacle', 'Disconnected')
+	if (i0.id === CROWD && !i0.faceDown && g.rangers.some((R) => R.injuries > 0)) out.splice(0, out.length, ...out.filter((k) => k !== 'Obstacle'))
 	if (!g.packs?.includes('LoA')) return out
 	const i = g.inst[uid]
 	const t = textOf(g, uid)
@@ -250,6 +255,7 @@ const rangerName = (g: Game, r: number) => g.rangers[r]?.name ?? 'Ranger'
 /** Tokens a card comes into play with (a mission's gear side has its own: Biscuit Basket). */
 const startTokens = (g: Game, id: string, side: 'A' | 'B') => {
 	const c = card(id)
+	if (id === WILD_GROWTH && side === 'B') return 4 // Pollen Clouds (printed on the card, not in game.json)
 	const t = side === 'B' && c.B?.tokens ? c.B.tokens : c.tokens
 	return t ? t.n * (t.per ? nRangers(g) : 1) : 0
 }
@@ -753,6 +759,7 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	if (f.hasTokens && !(i.side === 'B' ? card(i.id).B?.tokens : card(i.id).tokens)) return false
 	if (f.discardable && cannotLose(g, i)) return false
 	if (f.hasProg && !i.progress) return false
+	if (f.trait && !traitsOf(g, uid).includes(f.trait)) return false
 	if (f.tale && typeOf(g, uid) !== 'Attachment' && !attachments(g, uid).some((a) => !a.faceDown && traitsOf(g, a.uid).includes('tale'))) return false
 	if (f.notFriendly && has(g, uid, 'Friendly')) return false
 	if (f.harmRoom) {
@@ -904,7 +911,7 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 			if (ok && c.bind) {
 				if (found.length === 1 || c.atLeast) job.that = found
 				else {
-					const p = choose(g, job, 'cond', found, 1, `${job.title}: which ${c.f.words?.join(' or ') ?? 'card'}?`)
+					const p = choose(g, job, 'cond', found, 1, `${job.title}: which ${c.f.words?.join(' or ') ?? c.f.trait ?? 'card'}?`)
 					if (!p) return null
 					job.that = p
 				}
@@ -2309,7 +2316,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			if (!t || R.energy[t.aspect] < 1) return 'ok'
 			// The Brilliant Gardener's test is on a feature (with none it can still be performed, for the seed); Sky Whip's on a being
 			const plant = t.success.steps.some((x) => x.k === 'record')
-			const ok = candidates(g, { words: [plant ? 'feature' : 'being'], notFriendly: /\bWeapon\b/.test(card(s.id).traits ?? '') }, job).filter((u) => blockedBy(g, r, u) == null)
+			const ok = candidates(g, { words: [plant ? 'feature' : 'being'], notFriendly: /\bWeapon\b/.test(card(s.id).traits ?? '') }, job).filter((u) => blockedBy(g, r, u) == null && !barred(g, r, u))
 			if (!ok.length && !plant) {
 				log(g, `${title}: there is no being it can affect.`)
 				return 'ok'
@@ -2526,6 +2533,20 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			R.deck = shuffle([...R.deck, ...got], g.rng)
 			log(g, `${R.name} shuffles ${got.map((id) => card(id).name).join(' and ')} into their deck.`)
 			if (!all && s.n > 1) g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ ...s, n: s.n - 1 }], auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
+		case 'pollen':
+			return each(s.to, (u) => addPollen(g, u), 'a flora')
+		case 'stalk': {
+			const from = job.src != null && g.inst[job.src] ? areaOf(g, job.src) : null
+			const near = candidates(g, s.f, job).filter((u) => ['along', 'reach'].includes(g.inst[u].zone) && areaOf(g, u) !== from)
+			const areas = near.filter((u, k) => near.findIndex((x) => areaOf(g, x) === areaOf(g, u)) === k)
+			if (from == null || !areas.length) return 'stop'
+			const p = areas.length > 1 ? choose(g, job, key, areas, 1, `${title}: next to which prey?`) : areas
+			if (!p) return 'wait'
+			const to = g.inst[p[0]]
+			job.that = p
+			moveCard(g, job.src!, to.zone as 'along' | 'reach', to.owner ?? r)
 			return 'ok'
 		}
 		case 'swapHand': {
@@ -5773,11 +5794,40 @@ export function fire(g: Game, ev: Ev) {
 	for (const o of offers(g, ev)) addJob(g, offerJob(g, o, ev))
 	spireResponds(g, ev)
 }
-/** Spire in Bloom: Responses on a location and a being. */
+/** Wild Growth's pollen, on a flora. */
+function addPollen(g: Game, uid: number) {
+	const i = g.inst[uid]
+	i.pollen = (i.pollen ?? 0) + 1
+	log(g, `1 pollen added to ${nameOf(g, uid)}.`)
+}
+/** Wild Growth: 4 or more pollen gathers on it and flips it. Pollen Clouds: with none left, it flips back. Checked with the clears. */
+function gatherPollen(g: Game) {
+	const sky = g.weather.map((u) => g.inst[u]).find((i) => i?.id === WILD_GROWTH)
+	if (!sky) return
+	if (sky.side === 'B') {
+		if (sky.tokens <= 0) flip(g, sky.uid)
+		return
+	}
+	const dusty = inPlay(g).filter((i) => i.pollen && traitsOf(g, i.uid).includes('flora'))
+	const n = dusty.reduce((a, i) => a + i.pollen!, sky.tokens)
+	if (n < 4) return
+	for (const i of dusty) delete i.pollen
+	sky.tokens = n
+	log(g, `${n} pollen gathers on ${nameOf(g, sky.uid)}.`)
+	flip(g, sky.uid)
+}
+/** Backalley Shortcut: "While your [ranger] is on this feature, you cannot interact with humans." Why Ranger r can't interact with that card. */
+export function barred(g: Game, r: number, target: number | null): string | null {
+	const on = g.rangers[r].token
+	if (on == null || g.inst[on]?.id !== BACKALLEY || g.inst[on].faceDown || target == null || !g.inst[target] || !traitsOf(g, target).includes('human')) return null
+	return `${g.rangers[r].name}'s Ranger token is on ${nameOf(g, on)}: they can't interact with humans.`
+}
+/** Spire in Bloom: Responses on a location, a being and the weather. */
 function spireResponds(g: Game, ev: Ev) {
 	const loc = g.inst[g.location]
 	if (ev.e === 'success' && ev.test === 'traverse' && loc?.id === BROOKSIDE && ev.target === loc.uid && ev.effort >= 2)
 		addJob(g, { title: nameOf(g, loc.uid), eff: parsedOf(BROOKSIDE).abilities[0].effect, src: loc.uid, ranger: ev.ranger, effort: ev.effort })
+	if (ev.e === 'enters' && g.inst[ev.uid] && !g.inst[ev.uid].faceDown && traitsOf(g, ev.uid).includes('flora') && g.weather.some((u) => g.inst[u]?.id === WILD_GROWTH && g.inst[u].side === 'A')) addPollen(g, ev.uid)
 	if (ev.e === 'clear' && ev.presence > 0 && g.inst[ev.uid]?.kind === 'path' && !traitsOf(g, g.location).includes('ranger station'))
 		for (const i of inPlay(g)) if (i.id === OLYV && !i.faceDown && i.uid !== ev.uid) addTokens(g, i.uid, 'tokens', ev.presence)
 }
@@ -5963,6 +6013,8 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	if (g.rangers[r].energy[aspect] < 1 && !freeTest(g, target)) return `${rangerName(g, r)} needs at least 1 ${aspect} energy.`
 	// Rulebook, Friendly: a weapon can't affect a friendly card
 	if (typeof it.test === 'number' && it.src != null && target != null && target !== it.src && traitsOf(g, it.src).includes('weapon') && has(g, target, 'Friendly')) return `${nameOf(g, it.src)} is a weapon: it can't affect ${nameOf(g, target)} (friendly).`
+	const no = barred(g, r, target)
+	if (no) return no
 	const ob = wind(g, r, target, name) ? null : blockedBy(g, r, target)
 	if (ob != null) return `${nameOf(g, ob)} (obstacle) is in the way.`
 	const err = beginTurn(g, r, it.useRole, true)
@@ -6983,6 +7035,7 @@ function clearEntry(g: Game, i: Inst, own: string | undefined, how: string, eff:
 function checkClears(g: Game) {
 	if (g.ended) return
 	lightUp(g)
+	gatherPollen(g)
 	missionGoals(g)
 	for (const i of Object.values(g.inst)) {
 		// Crimson Guardian: "When there is no power on this being, discard it."
@@ -7354,6 +7407,13 @@ export function travelWays(g: Game): Way[] {
 	// Marsh of Rebirth: "When you travel, travel to any location connected to a swamp path."
 	if (/When you travel, travel to any location connected to a swamp path/i.test(textOf(g, g.location)))
 		for (const c of Object.values(CARDS)) if (c.type === 'Location' && c.links?.some((l) => l.path === 'swamp')) add(c.id, 'swamp', nameOf(g, g.location))
+	// Silverfin Docks: "if all [ranger] are on this location, you may travel by River to …" (no vehicle needed)
+	if (here === DOCKS && g.rangers.every((R) => R.token === g.location))
+		for (const to of BOATS_TO) {
+			const w = out.find((x) => x.to === to && x.path === 'river')
+			if (w) delete w.why
+			else add(to, 'river', nameOf(g, g.location))
+		}
 	// Heart of the Swamp, set aside
 	if (g.marsh) add(MARSH, 'swamp', card(HEART).name)
 	return out

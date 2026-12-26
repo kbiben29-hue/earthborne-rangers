@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, PREBUILT } from '../data/data'
-import { addJob, apply, newDay, parsedOf, putPathInPlay } from './engine'
+import { addJob, apply, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, travelWays, tryApply } from './engine'
 import type { Game } from './types'
 import type { Effect } from './dsl'
 
@@ -56,7 +56,7 @@ const chal = (g: Game, u: number, sym: 'sun' | 'mountain' | 'crest') => run(g, u
 const role = (g: Game) => g.inst[g.rangers[0].roleUid]
 
 test('none of these cards is by hand any more', () => {
-	for (const c of ['04002', '04003', '04004', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04029'])
+	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04029'])
 		for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
 })
 
@@ -197,3 +197,107 @@ test('Backalley Shortcut: Discover puts your token on it, and later may take it 
 	assert.deepEqual([on.rangers[0].token, on.queue.length], [b, 0])
 	assert.equal(apply(run(on, b, find, 2), { t: 'answer', yes: false }).rangers[0].token, null)
 })
+
+/** Wild Growth (or Pollen Clouds) as the weather. */
+function bloom(side: 'A' | 'B' = 'A', tokens = 0) {
+	const g = table()
+	const w = g.weather[0]
+	Object.assign(g.inst[w], { id: '04005', side, tokens })
+	return { g, w }
+}
+
+test('Wild Growth: flora enter with 1 pollen; 4 gather on it and flip it; an empty Pollen Clouds flips back', () => {
+	const { g, w } = bloom('A', 1)
+	const [a, t] = [put(g, 'Cultivated Gardens'), put(g, 'Local Townsfolk')]
+	assert.deepEqual([g.inst[a].pollen, g.inst[t].pollen], [1, undefined])
+	const b = put(g, 'Cultivated Gardens')
+	let x = nudge(g)
+	assert.deepEqual([x.inst[w].side, x.inst[w].tokens], ['A', 1])
+	put(g, 'Cultivated Gardens')
+	x = nudge(g)
+	assert.deepEqual([x.inst[w].side, x.inst[w].tokens, x.inst[a].pollen, x.inst[b].pollen], ['B', 4, undefined, undefined])
+	putPathInPlay(x, id('Cultivated Gardens'), 0)
+	assert.ok(!Object.values(x.inst).some((i) => i.pollen))
+	const c = bloom('B', 1)
+	const sneeze = run(c.g, c.w, parsedOf('04005', 'B').challenge.crest)
+	assert.deepEqual([sneeze.inst[c.w].side, ...sneeze.rangers.map((R) => R.fatigue.length)], ['A', 1, 1])
+	c.g.inst[c.w].tokens = 0
+	assert.equal(nudge(c.g).inst[c.w].side, 'A')
+	const day = newDay({ seed: 5, day: 1, rangers: [ranger('UndauntedSeeker', 'Ash')], location: CROSSING, terrain: 'thoroughfare', weather: '04005', weatherSide: 'B', missions: [], packs: ['SiB'] })
+	assert.equal(day.inst[day.weather[0]].tokens, 4)
+})
+
+test('Wild Growth, sun: 1 pollen on a flora, then 1 progress or harm off it (you choose if it has both)', () => {
+	const { g, w } = bloom()
+	assert.equal(chal(g, w, 'sun').queue.length, 0)
+	const [a] = [put(g, 'Cultivated Gardens')]
+	g.inst[a].harm = 2
+	const one = chal(g, w, 'sun')
+	assert.deepEqual([one.inst[a].pollen, one.inst[a].harm, one.queue.length], [2, 1, 0])
+	g.inst[a].progress = 2
+	const both = apply(chal(g, w, 'sun'), { t: 'answer', yes: true })
+	assert.deepEqual([both.inst[a].pollen, both.inst[a].progress, both.inst[a].harm], [2, 1, 2])
+	const b = put(g, 'Cultivated Gardens')
+	const pick = chal(g, w, 'sun')
+	assert.equal(pick.queue[0].kind, 'choose')
+	assert.equal(apply(pick, { t: 'choose', uids: [b] }).inst[b].pollen, 2)
+})
+
+test('Deadfall: presence 4 on the turn of a Ranger with an exhausted role; its sun and mountain', () => {
+	const g = table()
+	const d = put(g, 'Deadfall')
+	g.phase = 'turns'
+	g.acting = 0
+	assert.equal(presence(g, d), 3)
+	role(g).exhausted = true
+	assert.deepEqual([presence(g, d), presence(g, d, 1)], [4, 3])
+	g.acting = 1
+	assert.equal(presence(g, d), 3)
+	assert.equal(chal(g, d, 'sun').rangers[0].fatigue.length, 1)
+	role(g).exhausted = false
+	const ex = apply(chal(g, d, 'sun'), { t: 'answer', yes: true })
+	assert.deepEqual([role(ex).exhausted, ex.rangers[0].fatigue.length], [true, 0])
+	// prey only where it already is: it doesn't move
+	const [here, prey] = [put(g, 'Crowded Thoroughfare'), put(g, 'Scrounging Corvids')]
+	assert.equal(chal(g, d, 'mountain').inst[here].harm, 0)
+	const [f, f2] = [put(g, 'Crowded Thoroughfare'), put(g, 'Cultivated Gardens')]
+	for (const u of [prey, f, f2]) Object.assign(g.inst[u], { zone: 'along', owner: null })
+	const x = chal(g, d, 'mountain')
+	assert.deepEqual([x.inst[d].zone, x.inst[f].harm, x.inst[f2].harm, x.inst[here].harm], ['along', 1, 1, 0])
+	const far = put(g, 'Scrounging Corvids')
+	g.inst[far].owner = 1
+	const ask = chal(g, d, 'mountain')
+	assert.equal(ask.queue[0].kind, 'choose')
+	const y = apply(ask, { t: 'choose', uids: [far] })
+	assert.deepEqual([y.inst[d].zone, y.inst[d].owner, y.inst[f].harm], ['reach', 1, 0])
+})
+
+test('Standing rules: the crowd parts for an injured Ranger, 4 birds are an obstacle, no humans from the Backalley Shortcut', () => {
+	const g = table()
+	const [c, b, t, s] = [put(g, 'Crowded Thoroughfare'), put(g, 'Scrounging Corvids'), put(g, 'Local Townsfolk'), put(g, 'Backalley Shortcut')]
+	assert.ok(has(g, c, 'Obstacle') && blockedBy(g, 0, g.location) === c)
+	g.rangers[1].injuries = 1
+	assert.ok(!has(g, c, 'Obstacle') && !has(g, b, 'Obstacle'))
+	g.inst[b].tokens = 4
+	assert.ok(has(g, b, 'Obstacle') && has(g, b, 'Disconnected') && blockedBy(g, 0, g.location) === b)
+	g.phase = 'turns'
+	g.rangers[0].energy.SPI = 2
+	g.rangers[0].token = s
+	const talk = tryApply(g, { t: 'test', ranger: 0, src: null, test: 'connect', target: t })
+	assert.match(JSON.stringify(talk), /can't interact with humans/)
+	assert.ok(!barred(g, 0, b) && !barred(g, 1, t))
+})
+
+test('Silverfin Docks: boats go by river to three places once every token is there, without a vehicle', () => {
+	const g = table('04001')
+	const boats = () => travelWays(g).filter((l) => l.path === 'river' && !l.why).map((l) => l.to).sort()
+	g.rangers[0].token = g.location
+	assert.deepEqual(boats(), [])
+	g.rangers[1].token = g.location
+	assert.deepEqual(boats(), ['01377', '01387', '04002'])
+	g.inst[g.location].progress = 6
+	assert.equal(canTravel(g), null)
+	g.phase = 'travel'
+	assert.equal(card(apply(g, { t: 'travel', to: '01377', camp: false, path: 'river' })), '01377')
+})
+const card = (g: Game) => g.inst[g.location].id
