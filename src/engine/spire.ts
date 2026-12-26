@@ -1,5 +1,6 @@
 // Spire in Bloom: card parts built step by step, so the engine can run them (same meaning).
 // Keyed like scripts.ts: `id+side:part`. Brookside's, Olyv's and Wild Growth's Responses are in spireResponds() in engine.ts,
+// Parental Bond's there and in addTokens(),
 // pollen gathering in gatherPollen(), standing rules in keywords(), presence(), barred() and travelWays().
 import type { Cond, Effect, Filter, StepWhen } from './dsl'
 
@@ -13,6 +14,7 @@ export const CORVIDS = '04011'
 export const SCULPTURE = '04016'
 export const OLYV = '04018'
 export const DEADFALL = '04019'
+export const BOND = '04020'
 export const BACKALLEY = '04029'
 
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
@@ -44,6 +46,17 @@ const byEngine = built('', [])
 const inBloom = (hasProg: boolean, harm: boolean): Cond => ({
 	c: 'and',
 	all: [hasProg ? { c: 'thatIs', f: { hasProg: true } } : { c: 'not', x: { c: 'thatIs', f: { hasProg: true } } }, harm ? { c: 'thatIs', f: { harm: 1 } } : { c: 'not', x: { c: 'thatIs', f: { harm: 1 } } }],
+})
+
+/** The young: a predator that isn't their parent's kind harms them, and their parent protects them. */
+const young = (n: string, kin: string): Record<string, () => Effect> => ({
+	[`${n}A:mountain`]: built(
+		`If there is an active predator other than a ${kin}, exhaust it. ⏩ Add [harm] equal to its presence to this being.`,
+		[{ k: 'addTok', what: 'harm', amt: { presence: 'that' }, to: self }],
+		{ c: 'exists', f: { ...w('predator'), active: true, notSelf: true, notNamed: kin }, bind: true },
+		[{ k: 'exhaust', to: that }],
+	),
+	[`${n}A:crest`]: built('If the being with Parental Bond attached is active, exhaust it. ⏩ Suffer 1 injury.', [{ k: 'injury', amt: { n: 1 }, who: 'you' }], { c: 'exists', f: { bonded: true, active: true }, bind: true }, [{ k: 'exhaust', to: that }]),
 })
 
 export const SPIRE_BUILT: Record<string, () => Effect> = {
@@ -113,6 +126,18 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 		undefined,
 		[{ k: 'stalk', f: w('prey') }],
 	),
+	// Parental Bond
+	'04020A:ab0': byEngine,
+	...young('04021', 'Prowling Wolhund'),
+	...young('04022', 'Dozing Bearsloth'),
+	...young('04023', 'Pouncing Atrox'),
+	...young('04024', 'Hungry Scrof'),
+	...young('04025', 'Romping Lutrinal'),
+	...young('04026', 'Wading Ursus'),
+	...young('04027', 'Hydraworm'),
+	...young('04028', 'Skittish Opilion'),
+	'04021A:sun': built('Ready the being with Parental Bond attached.', [{ k: 'ready', to: { r: 'each', f: { bonded: true, exhausted: true } } }]),
+	'04025A:sun': built('Move this being to the same area as the being with Parental Bond attached.', [{ k: 'move', to: self, area: 'sameAsThat', when: { c: 'not', x: { c: 'thatIs', f: { sameArea: true } } } }], { c: 'exists', f: { bonded: true }, bind: true }),
 	// Backalley Shortcut
 	'04029A:test0': built('Move your [ranger] to, or remove it from, this feature.', [
 		{ k: 'either', a: [{ k: 'rangerToken', to: self }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Move your Ranger token to this feature', lb: 'Return it to your role', when: { c: 'tokenOn', f: w('backalley shortcut') } },

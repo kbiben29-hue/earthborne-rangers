@@ -10,3 +10,7 @@
   Silverfin Docks' boats: `travelWays()`. Filter `trait` matches a trait only (Floral Cloak's name isn't flora).
 - Our readings: Deadfall must go to another area, so nothing happens if the only prey is where it already is; its +1 counts only for the Ranger taking the
   turn; "interact" with humans means tests, not cards played on them; flora already in play when Wild Growth arrives get no pollen.
+- Parental Bond and the young (04020–04028): `young()` in `spire.ts` builds their shared text; filter `bonded` = has a faceup Parental Bond. The Bond's
+  Responses: harm redirected in `addTokens()`, a cleared young in `spireResponds()`. "Hydraworm" as a filter word never matches Hydraworm Spawn.
+- Our readings: the Bond's Responses must resolve and cover every young in play, whoever adds the harm; harm moved from another card, or set by hand, isn't
+  redirected; the predator's mountain harm goes to a ready parent; a Bond that isn't attached does nothing. Entry 211 (how it gets attached) is by hand.

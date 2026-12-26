@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-26):** 381 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-26):** 388 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -117,13 +117,14 @@ None of the listed cards is by hand any more.
 
 ## Part 4: Spire in Bloom, then Shadow of the Storm
 
-By hand now: 16 cards in Spire in Bloom, 26 in Shadow of the Storm. New effects go in their own file, as `arcology.ts` does for Legacy.
+By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the Storm. New effects go in their own file, as `arcology.ts` does for Legacy.
 
 - [x] (2026-12-25) **14a. Spire in Bloom: the festival's own effects.** Spire Crossing, Brookside's Response, Busy Marketplace, the townsfolk, Etra,
   Festival Grounds, Raemon, Broken Sculpture, Olyv, Backalley Shortcut's test, Corvids' Shoo. In `spire.ts`, tests in `spire.test.ts`, readings in `docs/spire.md`.
 - [x] (2026-12-26) **14b. Spire in Bloom: weather, Deadfall and standing rules.** Wild Growth / Pollen Clouds, Deadfall, Crowded Thoroughfare, Scrounging
   Corvids, Backalley Shortcut, and the boats at Silverfin Docks (they were by hand). Tests in `spire.test.ts`, readings in `docs/spire.md`.
-- [ ] **15. Spire in Bloom: Parental Bond and the young.** The eight cards 04021–04028, which share most of their text. Done as in step 14.
+- [x] (2026-12-26) **15. Spire in Bloom: Parental Bond and the young.** Parental Bond (04020) and the eight young, 04021–04028. Tests in `spire.test.ts`,
+  readings in `docs/spire.md`. Entry 211, read when the Bond enters play, is still the players' to carry out (attach it by hand): step 17.
 - [ ] **16. Spire in Bloom: missions.** Lost Letter, Flower Collection, Supply Run, Tracking Destruction (04032–04035). Done as in step 14.
 - [ ] **17. Spire in Bloom: guide entries.** About 32 of 104 (1.201–1.224, 203–216), in the step 4 table. Done as in step 5.
 - [ ] **18. Shadow of the Storm: places, features and effigies.** Cards 04076–04101 that aren't beings: The Otherwoods, Sentinel Peak, The

@@ -8,7 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
-import { BACKALLEY, BOATS_TO, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, OLYV, SCULPTURE, WILD_GROWTH } from './spire'
+import { BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, OLYV, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -721,7 +721,8 @@ function wordMatch(g: Game, uid: number, w: string): boolean {
 	const nm = nameOf(g, uid).toLowerCase()
 	if (w === 'card') return true
 	if (w === 'path card') return c.back === 'path'
-	if (nm.includes(w)) return true
+	// (a Hydraworm Spawn isn't a Hydraworm)
+	if (nm.includes(w) && !(w === 'hydraworm' && nm !== w)) return true
 	const parts = w
 		.split(' ')
 		.map((x) => x.replace(/s$/, ''))
@@ -759,6 +760,7 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	if (f.hasTokens && !(i.side === 'B' ? card(i.id).B?.tokens : card(i.id).tokens)) return false
 	if (f.discardable && cannotLose(g, i)) return false
 	if (f.hasProg && !i.progress) return false
+	if (f.bonded && !attachments(g, uid).some((a) => a.id === BOND && !a.faceDown)) return false
 	if (f.trait && !traitsOf(g, uid).includes(f.trait)) return false
 	if (f.tale && typeOf(g, uid) !== 'Attachment' && !attachments(g, uid).some((a) => !a.faceDown && traitsOf(g, a.uid).includes('tale'))) return false
 	if (f.notFriendly && has(g, uid, 'Friendly')) return false
@@ -1072,7 +1074,7 @@ function fakeMatch(id: string, f: Filter): boolean {
 	if (!f.words?.length) return true
 	const tr = (c.traits ?? '').toLowerCase().split('/').map((t) => t.trim())
 	const nm = c.name.toLowerCase()
-	return f.words.some((w) => w === 'card' || nm.includes(w) || w.split(' ').every((p) => tr.some((t) => t.replace(/s$/, '') === p) || c.type.toLowerCase() === p))
+	return f.words.some((w) => w === 'card' || (nm.includes(w) && !(w === 'hydraworm' && nm !== w)) || w.split(' ').every((p) => tr.some((t) => t.replace(/s$/, '') === p) || c.type.toLowerCase() === p))
 }
 
 /** Runs one step. 'wait' = a prompt was queued; 'stop' = the rest must not happen. */
@@ -5828,6 +5830,11 @@ function spireResponds(g: Game, ev: Ev) {
 	if (ev.e === 'success' && ev.test === 'traverse' && loc?.id === BROOKSIDE && ev.target === loc.uid && ev.effort >= 2)
 		addJob(g, { title: nameOf(g, loc.uid), eff: parsedOf(BROOKSIDE).abilities[0].effect, src: loc.uid, ranger: ev.ranger, effort: ev.effort })
 	if (ev.e === 'enters' && g.inst[ev.uid] && !g.inst[ev.uid].faceDown && traitsOf(g, ev.uid).includes('flora') && g.weather.some((u) => g.inst[u]?.id === WILD_GROWTH && g.inst[u].side === 'A')) addPollen(g, ev.uid)
+	// Parental Bond: a young cleared by harm (ab1) or by progress (ab2)
+	if (ev.e === 'clear' && (ev.how === 'harm' || ev.how === 'progress') && g.inst[ev.uid] && traitsOf(g, ev.uid).includes('young'))
+		for (const b of Object.values(g.inst))
+			if (b.id === BOND && !b.faceDown && b.attachedTo != null && b.attachedTo !== ev.uid && g.inst[b.attachedTo])
+				addJob(g, { title: nameOf(g, b.uid), eff: parsedOf(BOND).abilities[ev.how === 'harm' ? 1 : 2].effect, src: b.uid, ranger: ev.ranger })
 	if (ev.e === 'clear' && ev.presence > 0 && g.inst[ev.uid]?.kind === 'path' && !traitsOf(g, g.location).includes('ranger station'))
 		for (const i of inPlay(g)) if (i.id === OLYV && !i.faceDown && i.uid !== ev.uid) addTokens(g, i.uid, 'tokens', ev.presence)
 }
@@ -6823,6 +6830,14 @@ function common(g: Game, key: string, r: number, target: number | null, effort: 
 function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n: number) {
 	const i = g.inst[uid]
 	if (!i || n <= 0) return
+	// Parental Bond: "Before [harm] would be added to a young, if the attached being is ready, exhaust it and add that [harm] to the attached being instead."
+	const parent = what === 'harm' && !i.faceDown && traitsOf(g, uid).includes('young') ? inPlay(g).find((p) => p.uid !== uid && !p.exhausted && matches(g, p.uid, { bonded: true }, null)) : undefined
+	if (parent) {
+		parent.exhausted = true
+		log(g, `${nameOf(g, parent.uid)} exhausts and takes the harm for ${nameOf(g, uid)}.`)
+		addTokens(g, parent.uid, 'harm', n)
+		return
+	}
 	// A Deeper Connection: "When [harm] would be added to the attached being, discard this attachment to prevent that [harm]."
 	const bond = what === 'harm' ? attachments(g, uid).find((a) => a.id === DEEPER && !a.faceDown) : undefined
 	if (bond) {

@@ -56,7 +56,7 @@ const chal = (g: Game, u: number, sym: 'sun' | 'mountain' | 'crest') => run(g, u
 const role = (g: Game) => g.inst[g.rangers[0].roleUid]
 
 test('none of these cards is by hand any more', () => {
-	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04029'])
+	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029'])
 		for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
 })
 
@@ -301,3 +301,81 @@ test('Silverfin Docks: boats go by river to three places once every token is the
 	assert.equal(card(apply(g, { t: 'travel', to: '01377', camp: false, path: 'river' })), '01377')
 })
 const card = (g: Game) => g.inst[g.location].id
+
+/** A young along the way and its parent within reach of Ash, with Parental Bond. */
+function family(young: string, parent: string) {
+	const g = table()
+	const [y, p, b] = [put(g, young), put(g, parent, 'Core'), put(g, 'Parental Bond')]
+	Object.assign(g.inst[y], { zone: 'along', owner: null })
+	Object.assign(g.inst[p], { exhausted: false })
+	Object.assign(g.inst[b], { attachedTo: p, zone: 'attached', owner: null })
+	return { g, y, p, b }
+}
+const tok = (g: Game, uid: number, what: 'progress' | 'harm', n: number): Game => run(g, uid, { text: '', pre: [], steps: [{ k: 'addTok', what, amt: { n }, to: { r: 'self' } }], auto: true })
+
+test('The young: another kind of predator harms them for its presence; their own kind leaves them alone', () => {
+	const g = table()
+	const [y, kin] = [put(g, 'Wolhund Pup'), put(g, 'Prowling Wolhund', 'Core')]
+	g.inst[kin].exhausted = false
+	assert.deepEqual([chal(g, y, 'mountain').inst[y].harm, chal(g, y, 'mountain').inst[kin].exhausted], [0, false])
+	const foe = put(g, 'Skittish Opilion', 'Core')
+	g.inst[foe].exhausted = false
+	const x = chal(g, y, 'mountain')
+	assert.deepEqual([x.inst[foe].exhausted, x.inst[kin].exhausted, x.inst[y].harm], [true, false, 1])
+	// without a parent in play, the crest does nothing (and asks nothing)
+	const c = chal(g, y, 'crest')
+	assert.deepEqual([c.queue.length, c.rangers[0].injuries], [0, 0])
+})
+
+test('Parental Bond: a ready parent takes the harm for its young, an exhausted one does not; it protects its young from you', () => {
+	const { g, y, p } = family('Bearsloth Cub', 'Dozing Bearsloth')
+	const x = tok(JSON.parse(JSON.stringify(g)), y, 'harm', 2)
+	assert.deepEqual([x.inst[y].harm, x.inst[p].harm, x.inst[p].exhausted], [0, 2, true])
+	const again = tok(x, y, 'harm', 1)
+	assert.deepEqual([again.inst[y].harm, again.inst[p].harm], [1, 2])
+	const c = chal(g, y, 'crest')
+	assert.deepEqual([c.inst[p].exhausted, c.rangers.map((R) => R.injuries)], [true, [1, 0]])
+	assert.equal(chal(c, y, 'crest').rangers[0].injuries, 1)
+})
+
+test('Parental Bond: a young cleared by harm readies the parent and injures everyone; by progress, 4 progress on the parent', () => {
+	const { g, y, p } = family('Wolhund Pup', 'Prowling Wolhund')
+	g.inst[p].exhausted = true
+	const h = tok(g, y, 'harm', 2)
+	assert.deepEqual([h.inst[y], h.inst[p].exhausted, h.rangers.map((R) => R.injuries)], [undefined, false, [1, 1]])
+	const q = tok(g, y, 'progress', 6)
+	assert.deepEqual([q.inst[y], q.inst[p].exhausted, q.inst[p].progress, q.rangers.map((R) => R.injuries)], [undefined, true, 4, [0, 0]])
+	// the parent itself clearing takes the bond with it and hurts nobody
+	const gone = tok(g, p, 'harm', 4)
+	assert.ok(!gone.inst[p] && !Object.values(gone.inst).some((i) => i.id === '04020') && !gone.rangers.some((R) => R.injuries))
+})
+
+test('The young, sun: the pup wakes its parent, the Lutrinal goes to it, the eggs lose progress to a Web Wall', () => {
+	const w = family('Wolhund Pup', 'Prowling Wolhund')
+	w.g.inst[w.p].exhausted = true
+	assert.equal(chal(w.g, w.y, 'sun').inst[w.p].exhausted, false)
+	const l = family('Lutrinal Pup', 'Romping Lutrinal')
+	Object.assign(l.g.inst[l.p], { zone: 'reach', owner: 1 })
+	const moved = chal(l.g, l.y, 'sun').inst[l.y]
+	assert.deepEqual([moved.zone, moved.owner], ['reach', 1])
+	const o = family('Opilion Eggs', 'Skittish Opilion')
+	o.g.inst[o.y].progress = 2
+	assert.equal(chal(o.g, o.y, 'sun').inst[o.y].progress, 2)
+	put(o.g, 'Web Wall', 'Core')
+	assert.equal(chal(o.g, o.y, 'sun').inst[o.y].progress, 1)
+})
+
+test('Hydraworm Spawn: with harm on it, it finds a Hydraworm, never another Spawn', () => {
+	const g = table()
+	const y = put(g, 'Hydraworm Spawn')
+	const [spawn, worm] = [id('Hydraworm Spawn'), id('Hydraworm', 'Core')]
+	g.pathDeck = [spawn, worm]
+	assert.deepEqual(chal(g, y, 'sun').pathDeck.length, 2)
+	g.inst[y].harm = 1
+	assert.deepEqual(chal(g, y, 'sun').pathDeck, [spawn])
+	// and a Spawn isn't "another Hydraworm"
+	const adult = put(g, 'Hydraworm', 'Core')
+	g.inst[y].zone = g.inst[adult].zone
+	g.inst[y].owner = g.inst[adult].owner
+	assert.equal(chal(g, adult, 'mountain').inst[adult].zone, g.inst[adult].zone)
+})

@@ -59,6 +59,8 @@ export interface Filter {
 	hasTokens?: boolean
 	/** Path cards may discard it (Rebreather: "This gear cannot be discarded … by path card effects"). */
 	discardable?: boolean
+	/** Has Parental Bond attached. */
+	bonded?: boolean
 	/** Doesn't have this trait ("a non-human being"). */
 	not?: string
 }
