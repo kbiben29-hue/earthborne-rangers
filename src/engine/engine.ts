@@ -110,7 +110,7 @@ export function mycelium(g: Game, uid: number): number[] {
 	if (!g.packs?.includes('LoA') || !g.inst[uid] || !my(g.inst[uid])) return []
 	return Object.values(g.inst).filter((i) => i.uid !== uid && my(i)).map((i) => i.uid)
 }
-const textOf = (g: Game, uid: number) => {
+export const textOf = (g: Game, uid: number) => {
 	const i = g.inst[uid]
 	if (veiled(g, uid)) return ''
 	const c = card(i.id)

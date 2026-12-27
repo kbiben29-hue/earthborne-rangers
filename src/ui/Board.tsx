@@ -41,6 +41,7 @@ import { entryDoes, guideSays } from '../engine/guide'
 import { missionChoices, missionPick, type MissionPick } from '../engine/missions'
 import { answers } from '../net/online'
 import type { Game, Intent, ManualOp, Prompt } from '../engine/types'
+import { AskGemini } from './AskGemini'
 import { Ask, Choice, PickHand, Travel } from './Choices'
 import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, known, RulesText, shownName } from './Card'
 
@@ -139,6 +140,10 @@ export function Board({
 		setPanelOnly(p)
 		setPanelAt((n) => n + 1)
 	}
+	// the Ask window (questions to Gemini): goes up each time it's opened, 0 = closed
+	const [asking, setAsking] = useState(0)
+	const askCount = useRef(0)
+	const openAsk = () => setAsking(++askCount.current)
 	const [drag, setDrag] = useState<{ index: number; x: number; y: number } | null>(null)
 	const [refZoom, setRefZoom] = useState<{ img: string } | null>(null)
 	// a held card, shown big on top of the table (tap to put it back)
@@ -582,6 +587,9 @@ export function Board({
 						<img src={imgUrl(f)} alt={f === '01431B.jpg' ? 'Round structure' : f === '03206.jpg' ? 'Spirit Speaker tests' : 'Common tests'} />
 					</button>
 				))}
+				<button className="ask-btn" onClick={openAsk} title="Ask about the game">
+					<b>?</b>Ask
+				</button>
 			</aside>
 			<main
 				className="felt"
@@ -778,8 +786,17 @@ export function Board({
 				</Drawer>
 			)}
 
+			<AskGemini show={asking} close={() => setAsking(0)} g={g} me={me} seat={seat} />
 			<div className={`tray ${head && !choosing ? 'asking' : ''} ${head && !choosing && tucked ? 'tucked' : ''}`} data-anchor="tray">
-				{head && !choosing && (tucked ? <Pill label={waiting ? 'Your friend is choosing' : 'title' in head && head.title ? `Your choice: ${head.title}` : 'Back to your choice'} onClick={() => setTucked(false)} /> : <MinButton onClick={() => setTucked(true)} />)}
+				{head && !choosing && (tucked ? <Pill label={waiting ? 'Your friend is choosing' : 'title' in head && head.title ? `Your choice: ${head.title}` : 'Back to your choice'} onClick={() => setTucked(false)} /> : (
+					<>
+						{/* an upright phone's prompt can cover the button beside the table */}
+						<button className="tray-ask" onClick={openAsk}>
+							? Ask
+						</button>
+						<MinButton onClick={() => setTucked(true)} />
+					</>
+				))}
 				{coachOn && !lessonOn && intro < 0 && (step || note) && (
 					<div className={`coach-panel ${coachMin ? 'min' : ''}`}>
 						{coachMin ? (

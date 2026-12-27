@@ -29,6 +29,7 @@ Code: `src/engine/` (rules, no DOM), `src/campaign/` (tracker, builder, decks), 
 - `docs/campaign.md`: campaign tracker, day setup, endings, the bot that plays whole campaigns (`campaign.ts`).
 - `docs/online.md`: playing with a friend: invites, QR, who may do what, reconnecting (`src/net/`, `Online.tsx`).
 - `docs/ui.md`: anything on screen: table, prompts, card choices, phone layout, guide window, lesson, coach.
+- `docs/ask.md`: the Ask window: questions to Google's Gemini about the table, what is sent, no spoilers (`AskGemini.tsx`, `gemini.ts`, `snapshot.ts` in `src/ui/`).
 - `docs/progress.md`: background per box: what is done, still by hand, and the agreed expansion order.
 
 New details about one campaign, set or feature go in `docs/`, with at most one index line here.

@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-26):** 388 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-26):** 403 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -168,3 +168,5 @@ By hand now: 18 cards on the Path, 17 in the Valley. Reword them in `MOMENT_TEXT
   published since, and whether there are pictures. Done when they can be picked in the deck editor.
 - [x] (2026-12-24) **33. Online play with a friend.** Kris asked for it: invite by link, code or QR code. Works for up to three friends. Details: `docs/online.md`.
   Not checked: two real phones on different networks, and the public PeerJS service itself (tested between two browsers through a broker on this machine).
+- [x] (2026-12-26) **Ask about the game.** Kris asked for it: an Ask button left of the table that sends a question and what's on the table to Google's
+  Gemini, with his own free key. Details: `docs/ask.md`. Not checked: a real answer from Google (tested with a stand-in), a real iPhone keyboard.
