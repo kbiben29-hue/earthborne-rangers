@@ -102,5 +102,5 @@ export const MISSION_TOKENS: Record<string, string> = { '03361A': 'trail', '0336
 /** Rattling the Cage: the entry to read at the start of the day, by days since it was received. */
 export const RATTLING: Record<number, string> = { 3: '196.1', 6: '196.2', 9: '196.3', 11: '196.4', 12: '196.5', 13: '196.6' }
 
-/** The other side of these isn't written on the campaign tracker: the next day starts on side A again, with the same bubbles (Lost Letter then flips by itself). */
-export const SAME_LINE = ['01428', '03368', '03374', '03375', '03376', '04032']
+/** The other side of these isn't written on the campaign tracker: the next day starts on side A again, with the same bubbles (Lost Letter then flips by itself; Supply Run and Tracking Destruction have to be done again). */
+export const SAME_LINE = ['01428', '03368', '03374', '03375', '03376', '04032', '04034', '04035']

@@ -26,3 +26,7 @@
   the mission's `prey` (goal 1.218). Side B: her clears in `subjectClears()` and `clearsBy()`, her test in `givesTest()`, the additional effort in `testExtras()`.
 - Our readings: with no feature in play she is only discarded; a second sighting moves the mission to the new feature; Deadfall put into play by hand (☰, Search for a card)
   does enter play; features set aside aren't kept overnight; the additional effort counts harm and progress together, rounded down; her effects resolve even if she is exhausted.
+- Guide entries of these missions (step 17a): `ENTRIES.SiB` in `guide.ts` (`go` takes a `pack`; `holds` = tokens on a card; `stock` = more supplies; `turn` with `back`).
+  Return Trip and Stop the Rampage are in `SAME_LINE`: the next day starts on side A. The letter, supplies and Deadfall are written down as completed by side A's name.
+  Once her mission is completed Deadfall is out of the Valley set (`goneForGood()`).
+- Our readings: Pollen Collection is offered only if you don't have it and haven't completed it; the Adaptive Glass Shard is one unlocked reward (a deck may take 2 copies, the 4 aren't counted).

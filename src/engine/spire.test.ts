@@ -2,7 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, PREBUILT } from '../data/data'
-import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, testOptions, travelWays, tryApply } from './engine'
+import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, travelWays, tryApply } from './engine'
+import { entryDoes } from './guide'
+import { finishDay, newCampaign } from '../campaign/campaign'
 import type { Game } from './types'
 import type { Effect } from './dsl'
 
@@ -611,7 +613,7 @@ test('Tracking Destruction: Deadfall joins the path deck away from pivotal place
 		two = h.kind === 'guide' ? apply(two, { t: 'guideRead' }) : settle(two)
 	}
 	assert.equal(seen.filter((e) => e === '1.218').length, 1)
-	assert.equal(two.inst[m].prey?.length, 2)
+	assert.deepEqual([two.inst[m].side, two.inst[m].prey, !!find(two, D)], ['B', undefined, true])
 })
 
 test('Stop the Rampage: Deadfall enters play; harm reads 1.219, progress never clears her', () => {
@@ -646,4 +648,110 @@ test('Stop the Rampage: Deadfall enters play; harm reads 1.219, progress never c
 	t.queue = []
 	t = run(t, m, parsedOf('04035', 'B').tests[0].success)
 	assert.ok(t.queue[0].kind === 'guide' && t.queue[0].entry === '1.220' && t.queue[0].pack === 'SiB')
+})
+
+// ---- step 17a: what the entries of the missions do
+/** Reads this entry and those it leads to; `pick` = the option taken. */
+const readOut = (g: Game, entry: string, pick = 0) => {
+	let x = structuredClone(g)
+	x.queue.unshift({ kind: 'guide', entry, why: 'test', pack: 'SiB' })
+	const read: string[] = []
+	for (let k = 0; k < 30 && x.queue.length; k++) {
+		const h = x.queue[0]
+		if (h.kind === 'guide') read.push(h.entry)
+		if (h.kind === 'guide' && !entryDoes(h.entry, h.pack)) assert.fail(`${h.pack} ${h.entry} is by hand`)
+		x = h.kind === 'ask' ? apply(x, { t: 'answer', yes: pick === 0, pick }) : h.kind === 'guide' ? apply(x, { t: 'guideRead' }) : h.kind === 'choose' ? apply(x, { t: 'choose', uids: h.options.slice(0, h.min) }) : assert.fail(h.kind)
+	}
+	return { g: x, read }
+}
+const up = (g: Game) => g.missions.map((u) => g.inst[u].id + g.inst[u].side)
+const tired = (g: Game, n = 5) => {
+	for (const R of g.rangers) R.fatigue.push(...R.deck.splice(0, n))
+	return g
+}
+const left = (g: Game) => g.rangers.map((R) => R.fatigue.length)
+const wrote = (g: Game) => g.tracker?.events ?? []
+const find = (g: Game, c: string) => Object.values(g.inst).find((i) => i.id === c && i.kind === 'path')
+
+test('every Spire in Bloom entry of step 17a is in the table', () => {
+	for (const e of ['210', '1.201', '1.202', '1.203', '1.204', '1.205', '1.206', '1.207', '1.208', '1.212', '1.214', '1.215', '1.216', '1.216A', '1.217', '1.218', '1.219', '1.220', '1.221', '1.223']) assert.ok(entryDoes(e, 'SiB'), e)
+})
+
+test('1.201, 1.206 and 1.207: the flowers, then the pollen, once', () => {
+	const { g } = onMission('04033', 'A', BROOK)
+	put(g, 'Etra, Master of Revels')
+	const x = readOut(tired(g), '1.201')
+	assert.deepEqual([x.read, up(x.g), wrote(x.g), left(x.g), find(x.g, '04013')], [['1.201', '1.206'], ['04033B'], ['FESTIVAL SUPPLIES GATHERED'], [3, 3], undefined])
+	assert.deepEqual(up(readOut(g, '1.201', 1).g), [])
+	const y = readOut(x.g, '1.207').g
+	assert.deepEqual([up(y), y.rewards.includes('04204')], [[], true])
+	assert.deepEqual(up(readOut(y, '1.206').g), [])
+})
+
+test('1.203 to 1.205: Raemon joins with 6 supplies, is lost, or arrives', () => {
+	const { g } = onMission('04034', 'A', '01377')
+	const x = readOut(g, '1.203')
+	const r = find(x.g, '04015')!
+	assert.deepEqual([x.read, up(x.g), r.tokens], [['1.203'], ['04034B'], 6])
+	const lost = settle(tok(x.g, r.uid, 'harm', 4))
+	assert.deepEqual([up(lost), find(lost, '04015'), lost.pathDiscard.includes('04015'), left(lost)], [['04034A'], undefined, false, left(x.g).map((n) => n + 3)])
+	for (const [n, soothed, supplies] of [[2, 2, false], [3, 2, true], [6, 4, true]] as const) {
+		const y = tired(structuredClone(x.g))
+		y.inst[r.uid].tokens = n
+		const z = readOut(y, '1.205', 1)
+		assert.deepEqual([z.read, up(z.g), find(z.g, '04015'), wrote(z.g).length > 0], [['1.205', '1.206'], [], undefined, supplies])
+		assert.deepEqual(left(z.g), left(y).map((k) => k - soothed))
+	}
+})
+
+test('1.214 to 1.216: the letter is found, opened or not, and delivered', () => {
+	const { g } = onMission('04032', 'A')
+	const x = readOut(g, '1.215').g
+	const letter = Object.values(x.inst).find((i) => i.id === '04032')!
+	assert.deepEqual([letter.side, letter.zone, letter.tokens, wrote(x)], ['B', 'player', 1, ["FOUND BO'S LETTER"]])
+	const opened = readOut(readOut(x, '1.216').g, '1.216A').g
+	assert.deepEqual(wrote(opened), ["FOUND BO'S LETTER", 'BROKE THE SEAL'])
+	const o = put(x, 'Olyv, Ranger Aspirant')
+	x.inst[o].progress = 2
+	tired(x)
+	const y = readOut(x, '1.214').g
+	assert.deepEqual([up(y), y.inst[letter.uid], y.inst[o].progress, left(y)], [[], undefined, 0, left(x).map((n) => n - 2)])
+	assert.deepEqual(y.completed?.map((c) => c.id + c.side), ['04032A'])
+	tired(opened)
+	opened.inst[letter.uid].tokens = 0
+	assert.deepEqual(left(readOut(opened, '1.214').g), left(opened))
+})
+
+test('1.218 to 1.220: Deadfall is found, and once dealt with is gone for good', () => {
+	const { g, m } = onMission('04035', 'A', '01384')
+	const D = id('Deadfall')
+	g.inst[m].prey = [id('Busy Marketplace'), id('Cultivated Gardens')]
+	g.pathDeck = [D]
+	// (both features are set aside, so the mission itself opens the entry)
+	const first = nudge(g)
+	assert.ok(first.queue[0].kind === 'guide' && first.queue[0].entry === '1.218')
+	const x = { g: settle(first) }
+	assert.deepEqual([ up(x.g), x.g.inst[m].prey, x.g.pathDeck], [['04035B'], undefined, []])
+	const d = find(x.g, D)!
+	const over = (y: Game) => {
+		assert.deepEqual([up(y), find(y, D), y.pathDiscard.includes(D), y.rewards.includes('04201')], [[], undefined, false, true])
+		assert.deepEqual(y.completed?.map((c) => c.id + c.side), ['04035A'])
+	}
+	over(settle(tok(x.g, d.uid, 'harm', 10)))
+	const freed = readOut(x.g, '1.220').g
+	over(freed)
+	// tomorrow: not in the Valley set any more
+	const c = finishDay({ ...newCampaign('T', [], []), missions: [{ id: '04035', side: 'A', day: 1, note: '', boxes: 0 }] }, apply(freed, { t: 'endDay', reason: 'x' }))
+	assert.ok(c.events.some((e) => e.startsWith('Completed: Tracking Destruction')) && c.rewards.includes('04201') && !c.missions.length)
+	const valley = (events: string[]) => setAll({ ...freed, events, completed: [], tracker: undefined }, 'The Valley').includes(D)
+	assert.deepEqual([valley([]), valley(c.events)], [true, false])
+})
+
+test('Return Trip and Stop the Rampage start over the next day, older saves too', () => {
+	for (const mid of ['04034', '04035'])
+		for (const saved of ['A', 'B'] as const) {
+			const { g } = onMission(mid, 'B')
+			const c = finishDay({ ...newCampaign('T', [], []), missions: [{ id: mid, side: saved, day: 1, note: '', boxes: 0 }] }, apply(g, { t: 'endDay', reason: 'x' }))
+			assert.deepEqual(c.missions.map((x) => x.id + x.side), [mid + 'A'])
+		}
 })

@@ -4801,6 +4801,7 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 	if ('cleared' in w) return Object.values(g.inst).some((i) => i.id === w.cleared && !!i.clearing && (!w.by || i.clearing === w.by))
 	if ('helping' in w) return missionsUp(g).some((m) => HANDS.includes(m.id) && m.attachedTo != null && g.inst[m.attachedTo]?.id === w.helping)
 	if ('busy' in w) return !freeHand(g)
+	if ('holds' in w) return Object.values(g.inst).some((i) => i.id === w.holds.id && !i.faceDown && i.tokens >= w.holds.min)
 	if ('basket' in w) return Object.values(g.inst).some((i) => i.id === '01417' && i.zone === 'player')
 	if ('event' in w) return written(g).some((e) => e.toUpperCase().replace(/’/g, "'").includes(w.event.replace(/’/g, "'")))
 	if ('day' in w) return w.day.includes(g.day)
@@ -4821,8 +4822,9 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 		return (g.completed ?? []).some((c) => c.id === id && c.side === side && (!subject || c.subject === subject)) || written(g).some((e) => e.toLowerCase().startsWith(`completed: ${missionTitle(id, side, subject)}`.toLowerCase()))
 	}
 	const { id, subject } = w.met
-	const done = (['A', 'B'] as const).map((side) => `completed: ${missionTitle(id, side, subject)}`.toLowerCase())
-	return missionsUp(g).some((m) => m.id === id && (m.subject ?? '') === (subject ?? '')) || (g.completed ?? []).some((c) => c.id === id && (c.subject ?? '') === (subject ?? '')) || written(g).some((e) => done.some((t) => e.toLowerCase().startsWith(t)))
+	const sides = w.met.side ? [w.met.side] : (['A', 'B'] as const)
+	const done = sides.map((side) => `completed: ${missionTitle(id, side, subject)}`.toLowerCase())
+	return missionsUp(g).some((m) => m.id === id && sides.some((s) => s === m.side) && (m.subject ?? '') === (subject ?? '')) || (g.completed ?? []).some((c) => c.id === id && sides.some((s) => s === c.side) && (c.subject ?? '') === (subject ?? '')) || written(g).some((e) => done.some((t) => e.toLowerCase().startsWith(t)))
 }
 /** "Done reading": the entry's effects run before anything that was waiting behind it (guide.ts). */
 function readGuide(g: Game, head: Extract<Prompt, { kind: 'guide' }>) {
@@ -4851,8 +4853,8 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 		case 'complete': {
 			const m = missionsUp(g).find((x) => x.id === d.id && (x.side === d.side || d.id === '01414') && (!d.subject || !x.subject || x.subject === d.subject))
 			if (!m) break
-			// the basket is written down as the delivery it was
-			if (m.id === '01417') m.side = 'A'
+			// the basket is written down as the delivery it was; the same for Spire in Bloom's second sides that aren't on the tracker
+			if (['01417', '04032', '04034', '04035'].includes(m.id)) m.side = 'A'
 			completeMission(g, m)
 			break
 		}
@@ -4878,7 +4880,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			break
 		}
 		case 'go':
-			step({ k: 'guide', entry: d.entry, pack: 'Core', why: `${job.title} sends you on` })
+			step({ k: 'guide', entry: d.entry, pack: d.pack ?? 'Core', why: `${job.title} sends you on` })
 			break
 		case 'afterDraw':
 			g.afterDraw = [...(g.afterDraw ?? []), ...d.then]
@@ -4967,14 +4969,21 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 				g.pathDeck.splice(g.pathDeck.indexOf(d.id), 1)
 				g.pathDeck = shuffle(g.pathDeck, g.rng)
 			} else takeCopy(g, d.id)
-			putPathInPlay(g, d.id, g.lead, 'finds')
+			putPathInPlay(g, d.id, g.lead, 'finds', undefined, undefined, d.quiet)
 			break
 		case 'turn': {
-			const m = mission(g, `${d.id}A`)
+			const m = mission(g, `${d.id}${d.back ? 'B' : 'A'}`)
 			if (!m) break
 			// (the job that sent you here would turn it too: only once)
 			for (const j of g.jobs) if (j.src === m.uid) j.eff.steps = j.eff.steps.filter((s, k) => k < j.i || s.k !== 'flip')
 			flip(g, m.uid)
+			break
+		}
+		case 'stock': {
+			const it = thisOne(g, d.id)
+			if (!it) break
+			it.tokens += d.n
+			log(g, `${d.n} ${(card(d.id).tokens?.name ?? 'tokens').toLowerCase()} added to ${nameOf(g, it.uid)}.`)
 			break
 		}
 		case 'afterwards':
@@ -7603,7 +7612,9 @@ function goneForGood(g: Game): string[] {
 	const dealt = SUBJECTS['01428'].filter((id) => (['A', 'B'] as const).some((s) => wrote.some((e) => e.startsWith(`completed: ${missionTitle('01428', s, id)}`.toLowerCase()))))
 	// Intervention: the Caustic Mulcher (1.41)
 	const beaten = wrote.some((e) => e.startsWith(`completed: ${missionTitle('01418', 'B')}`.toLowerCase())) ? ['01265'] : []
-	return [...lost, ...dealt, ...beaten]
+	// Stop the Rampage: Deadfall (1.219, 1.220)
+	const calmed = wrote.some((e) => (['A', 'B'] as const).some((s) => e.startsWith(`completed: ${missionTitle('04035', s)}`.toLowerCase()))) ? [DEADFALL] : []
+	return [...lost, ...dealt, ...beaten, ...calmed]
 }
 /** Every copy of a set in every pack in play (expansions add cards to The Valley, General, Lone Tree Station…). */
 export function setAll(g: Game, name: string): string[] {

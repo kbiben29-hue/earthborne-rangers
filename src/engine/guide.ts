@@ -5,12 +5,13 @@ import { card } from '../data/data'
 import type { Step } from './dsl'
 import type { Prompt } from './types'
 import { missionTitle, type MissionPick } from './missions'
+import { DEADFALL, LETTER_FOUND, RAEMON, SEAL_BROKEN, WILD_GROWTH } from './spire'
 
 export type When =
 	/** Written on the tracker ("If you've …"). */
 	| { event: string }
-	/** Gained or completed, either side of the card. */
-	| { met: { id: string; subject?: string } }
+	/** Gained or completed, either side of the card unless one is named. */
+	| { met: { id: string; side?: 'A' | 'B'; subject?: string } }
 	/** A mission card in play (that side up, if it matters). */
 	| { on: { id: string; side?: 'A' | 'B'; subject?: string } }
 	/** One of these days. */
@@ -34,6 +35,8 @@ export type When =
 	| { helping: string }
 	/** Both copies of Helping Hand are with someone. */
 	| { busy: true }
+	/** This card or mission is in play with at least this many tokens of its own (supplies, a seal). */
+	| { holds: { id: string; min: number } }
 	/** A Ranger has the Biscuit Basket equipped. */
 	| { basket: true }
 	| { not: When }
@@ -58,7 +61,7 @@ export type Do =
 	/** An inquiry or interrogation token on Deeper Motives. */
 	| { do: 'answer'; mark: 'inquiry' | 'interrogation' }
 	/** "Go to" another entry: it's read next. */
-	| { do: 'go'; entry: string }
+	| { do: 'go'; entry: string; /** Which box's guide, if not the core one. */ pack?: string }
 	/** Once the path cards of the new round are drawn. */
 	| { do: 'afterDraw'; then: Do[] }
 	/** Once arrival setup is done, before the path cards. */
@@ -82,7 +85,9 @@ export type Do =
 	| { do: 'endDay'; camp?: 'here' | { at: string; terrain: string } }
 	| { do: 'reward'; id: string }
 	/** Turn this mission to its other side (Lure → Confront, Search → Rescue): its subject joins a Ranger the players choose. */
-	| { do: 'turn'; id: string }
+	| { do: 'turn'; id: string; /** To its first side again. */ back?: boolean }
+	/** More tokens of its own on this card (Raemon's supplies). */
+	| { do: 'stock'; id: string; n: number }
 	/** Once what this entry puts into play is there. */
 	| { do: 'afterwards'; then: Do[] }
 	/** Progress per Ranger on the predator of Confront. */
@@ -151,7 +156,7 @@ export type Do =
 	/** Write an entry above the day this many days from now (once: a copy still ahead stays where it is). */
 	| { do: 'above'; entry: string; days: number }
 	/** Search the box or the path deck (`deck`: only there) for a path card and put it into play. */
-	| { do: 'find'; id: string; deck?: boolean }
+	| { do: 'find'; id: string; deck?: boolean; /** Its own entry isn't read. */ quiet?: boolean }
 	/** This path card isn't in the path deck here. */
 	| { do: 'leaveOut'; id: string }
 	| { do: 'discard'; id: string }
@@ -438,6 +443,20 @@ const stay = (id: string): Do[] => [
 const allFound: When = { has: { id: ARCOLOGY, side: 'A', what: 'boxes', min: 3 } }
 
 /** By guide (pack of the box), then entry. */
+// Spire in Bloom
+const [FLOWERS, SUPPLY, LETTER, TRACKING] = ['04033', '04034', '04032', '04035']
+const ETRA = '04013'
+const SUPPLIED = 'FESTIVAL SUPPLIES GATHERED'
+const TIELLA: Do = { do: 'go', entry: '1.206', pack: 'SiB' }
+const supplied = (enough: boolean, n: number): Do[] => [
+	{ do: 'complete', id: SUPPLY, side: 'B' },
+	{ do: 'home', id: RAEMON },
+	...(enough ? [{ do: 'event', text: SUPPLIED } as const] : []),
+	{ do: 'soothe', n },
+	TIELLA,
+]
+const RAMPAGE_OVER: Do[] = [{ do: 'complete', id: TRACKING, side: 'B' }, { do: 'home', id: DEADFALL }, { do: 'forGood', id: DEADFALL }, { do: 'soothe', n: 2 }, { do: 'reward', id: '04201' }]
+
 export const ENTRIES: Record<string, Record<string, Do[]>> = {
 	Core: {
 		'1': [
@@ -1173,6 +1192,47 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		// Flood Damage repaired
 		'95': [{ do: 'discard', id: DAMAGE }, { do: 'dry' }, { do: 'soothe', n: 4 }],
 	},
+	// Spire in Bloom (step 17a: the missions but the festival itself; the rest is still by hand)
+	SiB: {
+		// Flower Collection done (from Etra's own entry), then Tiella
+		'1.201': [
+			{ do: 'complete', id: FLOWERS, side: 'A' },
+			{ do: 'if', when: { not: { cleared: ETRA } }, then: [{ do: 'discard', id: ETRA }] },
+			{ do: 'event', text: SUPPLIED },
+			{ do: 'soothe', n: 2 },
+			TIELLA,
+		],
+		// Supply Run: Raemon at White Sky, lost on the way, or safe at Brookside
+		'1.203': [{ do: 'find', id: RAEMON, quiet: true }, { do: 'stock', id: RAEMON, n: 4 }, { do: 'turn', id: SUPPLY }],
+		'1.204': [{ do: 'turn', id: SUPPLY, back: true }, { do: 'home', id: RAEMON }, { do: 'fatigue', n: 3 }],
+		'1.205': [{ do: 'if', when: { holds: { id: RAEMON, min: 6 } }, then: supplied(true, 4), else: [{ do: 'if', when: { holds: { id: RAEMON, min: 3 } }, then: supplied(true, 2), else: supplied(false, 2) }] }],
+		// Pollen Collection (once only: both festival errands lead here)
+		'1.206': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Collect pollen for Tiella', card: WILD_GROWTH, not: { met: { id: FLOWERS, side: 'B' } }, then: [{ do: 'gain', id: FLOWERS, side: 'B' }] },
+					{ label: 'Leave it to her', card: 'here', then: [] },
+				],
+			},
+		],
+		'1.207': [{ do: 'complete', id: FLOWERS, side: 'B' }, { do: 'reward', id: '04204' }],
+		// Lost Letter: a search finds nothing, except in 1.215
+		...Object.fromEntries(['1.202', '1.208', '1.212', '1.217', '1.221', '1.223'].map((e) => [e, []])),
+		'1.214': [
+			{ do: 'if', when: { holds: { id: LETTER, min: 1 } }, then: [{ do: 'soothe', n: 2 }] },
+			{ do: 'complete', id: LETTER, side: 'B' },
+			{ do: 'keep', id: '04018' },
+		],
+		'1.215': [{ do: 'turn', id: LETTER }, { do: 'event', text: LETTER_FOUND }],
+		'1.216': [{ do: 'event', text: SEAL_BROKEN }],
+		'1.216A': [{ do: 'event', text: SEAL_BROKEN }],
+		// Tracking Destruction: found, then beaten or helped
+		'210': [],
+		'1.218': [{ do: 'turn', id: TRACKING }, { do: 'find', id: DEADFALL, quiet: true }],
+		'1.219': RAMPAGE_OVER,
+		'1.220': RAMPAGE_OVER,
+	},
 	LoA: {
 		'1': [{ do: 'weather', id: '01374' }, { do: 'gain', id: DESCENT, side: 'A' }],
 	},
@@ -1242,7 +1302,10 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 			case 'find':
 				return test({ inPlay: d.id }) ? [] : [d.deck ? `puts ${card(d.id).name} into play, if there’s one in the path deck` : `puts ${card(d.id).name} into play`]
 			case 'turn':
+				if (card(d.id).pack === 'SiB') return test({ on: { id: d.id, side: d.back ? 'B' : 'A' } }) ? [`turns ${missionTitle(d.id, d.back ? 'B' : 'A')} over to ${missionTitle(d.id, d.back ? 'A' : 'B')}`] : []
 				return test({ on: { id: d.id, side: 'A' } }) ? [`turns ${missionTitle(d.id)} over to ${missionTitle(d.id, 'B')} and puts the one it’s about into play within reach of a Ranger you choose`] : []
+			case 'stock':
+				return [`adds ${d.n} ${(card(d.id).tokens?.name ?? 'tokens').toLowerCase()} to ${card(d.id).name}`]
 			case 'afterwards':
 				return guideSays(d.then, test, day)
 			case 'calm':
@@ -1338,6 +1401,6 @@ export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: stri
 	list.every((d) => {
 		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
 		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'ride', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
-		const next = entryDoes(d.entry, 'Core', story)
+		const next = entryDoes(d.entry, d.pack ?? 'Core', story)
 		return !!next && asksNothing(next, test, story)
 	})
