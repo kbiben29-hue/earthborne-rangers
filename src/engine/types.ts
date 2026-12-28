@@ -215,7 +215,7 @@ export interface Game {
 	/** Notable events on the campaign tracker when the day began. */
 	events?: string[]
 	/** What the game writes on the tracker when the day is recorded: events, entries above the next day, entries crossed off (by their start). */
-	tracker?: { events: string[]; next: string[]; cross: string[]; /** Rewards gained, and entries above a given day. */ rewards?: string[]; above?: { day: number; entry: string }[]; /** Events crossed off. */ erase?: string[]; /** Weather written under days, by day. */ weather?: Record<number, string> }
+	tracker?: { events: string[]; next: string[]; cross: string[]; /** Missions replaced by another one: neither completed nor failed. */ swapped?: string[]; /** Rewards gained, and entries above a given day. */ rewards?: string[]; above?: { day: number; entry: string }[]; /** Events crossed off. */ erase?: string[]; /** Weather written under days, by day. */ weather?: Record<number, string> }
 	/** Beat Regulator: if the Heart flips this test, only 1 of its challenge cards resolves. */
 	steady?: boolean
 	/** Which campaign guide comes first: 'LoA' in the Legacy of the Ancestors campaign. */

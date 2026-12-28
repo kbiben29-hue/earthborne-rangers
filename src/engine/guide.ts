@@ -2,7 +2,7 @@
 // page (readAtCamp() in campaign.ts). Never the guide's text: only effects, in the order the entry gives them.
 // Choice labels are our own words. An entry that isn't here is still followed by hand.
 import { card } from '../data/data'
-import type { Step } from './dsl'
+import type { Step, StepWhen } from './dsl'
 import type { Prompt } from './types'
 import { missionTitle, shortName, type MissionPick } from './missions'
 import { CROSSING, DEADFALL, GROUNDS, LETTER_FOUND, OLYV, RAEMON, SCULPTURE, SEAL_BROKEN, WILD_GROWTH } from './spire'
@@ -55,6 +55,8 @@ export type When =
 	| { place: string }
 	/** A card of this name is in the path discard. */
 	| { discarded: string }
+	/** At least this many humans in the path discard. */
+	| { crowd: number }
 	/** More fatigue between all Rangers than this many for each. */
 	| { tired: number }
 
@@ -116,6 +118,10 @@ export type Do =
 	| { do: 'resolve'; id: string; sym: 'sun' | 'mountain' | 'crest' }
 	/** Each Ranger may equip a gear from their hand for free, or else soothes. */
 	| { do: 'wares'; or: number }
+	/** Each Ranger may trade energy of one aspect for another, or else soothes. */
+	| { do: 'treats'; or: number }
+	/** This mission takes the place of that one, which is neither completed nor failed. */
+	| { do: 'swap'; from: string; to: string }
 	/** Once what this entry puts into play is there. */
 	| { do: 'afterwards'; then: Do[] }
 	/** Progress per Ranger on the predator of Confront. */
@@ -486,6 +492,14 @@ export const [HIVE, SWARM] = ['01283', '01284']
 const festivalOver: Do[] = [CAUSE, FESTIVITIES, FLOWERS, SUPPLY].flatMap((id) => (['A', 'B'] as const).map((side): Do => ({ do: 'complete', id, side })))
 /** The places around Spire: under attack, 1.224 is read instead. */
 const village = (list: Do[]): Do[] => [{ do: 'if', when: { on: { id: FALL, side: 'A' } }, then: [{ do: 'go', entry: '1.224', pack: 'SiB' }], else: list }]
+const CONSENSUS = 'SPREAD THE WORD'
+const PICKED: When = { has: { id: FLOWERS, side: 'A', what: 'boxes', min: 3 } }
+/** On Supply Run or Flower Collection. */
+const PREPARING: When = { not: { all: [{ not: { on: { id: SUPPLY, side: 'A' } } }, { not: { on: { id: FLOWERS, side: 'A' } } }] } }
+const TO_GROUNDS: StepWhen[] = [
+	{ k: 'chooseSome', f: { words: ['festival grounds'] }, amt: { n: 1 }, text: 'You may move your Ranger token to Festival Grounds.', when: { c: 'not', x: { c: 'tokenOn', f: { words: ['festival grounds'] } } } },
+	{ k: 'rangerToken', to: { r: 'that' }, when: { c: 'not', x: { c: 'tokenOn', f: { words: ['festival grounds'] } } } },
+]
 /** Raemon is on the road, not in the path deck. */
 const noRaemon: Do = { do: 'if', when: { on: { id: SUPPLY } }, then: [{ do: 'leaveOut', id: RAEMON }] }
 const supplied = (enough: boolean, n: number): Do[] => [
@@ -1382,6 +1396,39 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		'213.6': [{ do: 'if', when: { event: DRINK }, then: [{ do: 'stock', id: RAEMON, n: 4 }] }],
 		...Object.fromEntries(['213.8', '213.9', '213.10', '213.11', '213.12', '213.13', '213.14'].map((e) => [e, fun(1)])),
 		'213.12a': fun(2, BO, OLYV),
+		// Etra, Master of Revels: the preparations, the way to the festival, a basket of treats, or a consensus
+		'204': signpost(
+			ETRA,
+			[[PICKED, '1.201'], [PREPARING, '204.1'], [{ on: { id: FESTIVITIES, side: 'A' } }, '204.2'], [{ event: CONSENSUS }, '204.3'], [null, '204.4']],
+			[[PICKED, '1.201'], [PREPARING, '204.5'], [{ on: { id: FESTIVITIES, side: 'A' } }, '204.6'], [{ event: CONSENSUS }, '204.7'], [{ all: [{ helping: ETRA }, { crowd: 4 }] }, '204.9'], [{ helping: ETRA }, '204.8'], [null, '204.10']],
+			'204.11',
+		),
+		...Object.fromEntries(['204.1', '204.2', '204.3', '204.4'].map((e) => [e, []])),
+		'204.5': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Switch to Flower Collection', card: FLOWERS, not: { not: { on: { id: SUPPLY, side: 'A' } } }, then: [{ do: 'swap', from: SUPPLY, to: FLOWERS }] },
+					{ label: 'Switch to Supply Run', card: SUPPLY, not: { not: { on: { id: FLOWERS, side: 'A' } } }, then: [{ do: 'swap', from: FLOWERS, to: SUPPLY }] },
+					{ label: 'Carry on as you are', card: ETRA, then: [] },
+				],
+			},
+			...rest(2),
+		],
+		'204.6': [
+			...rest(2),
+			{
+				do: 'if',
+				when: { inPlay: GROUNDS },
+				then: [{ do: 'if', when: { not: { holds: { id: GROUNDS, min: 1 } } }, then: [{ do: 'steps', steps: [{ k: 'eachRanger', steps: TO_GROUNDS }], says: 'lets each Ranger move their token to Festival Grounds' }] }],
+				else: [{ do: 'if', when: { discarded: 'Festival Grounds' }, then: [{ do: 'find', id: GROUNDS }], else: [{ do: 'find', id: GROUNDS, deck: true }] }],
+			},
+		],
+		'204.7': [{ do: 'treats', or: 2 }],
+		'204.8': keepOn(ETRA, 2),
+		'204.9': [{ do: 'helped', id: ETRA }, { do: 'event', text: CONSENSUS }, { do: 'reward', id: '04205' }, { do: 'treats', or: 2 }],
+		'204.10': offer(ETRA, 'Gather people for the Forge', 2),
+		'204.11': DAY_ENDS,
 		// Raemon, Caravaneer: worn out, on Return Trip, or taken for a drink
 		'206': signpost(
 			RAEMON,
@@ -1504,7 +1551,7 @@ export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | 
 }
 /** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
 const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69', '1.48', '70', '71', '72', '74', '76', '77', '78', '80', '81', '82', '83', '84', '85', '86', '87', '90', '91', '92', '93']
-const SPIRE_SIGNPOSTS = ['201', '202', '203', '205', '206', '207', '208', '209', '213', '215']
+const SPIRE_SIGNPOSTS = ['201', '202', '203', '204', '205', '206', '207', '208', '209', '213', '215']
 /** Whose guide an entry written on the tracker is in, when its number is only in a box's own. */
 export const guideOf = (entry: string): string | undefined => (!ENTRIES.Core[entry] && ENTRIES.SiB[entry] ? 'SiB' : undefined)
 /** Entries where challenge cards say which line to read: how many the game draws as the entry comes up. */
@@ -1585,6 +1632,10 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return [`lets each Ranger resolve ${card(d.id).name}’s ${d.sym} effect`]
 			case 'wares':
 				return [`lets each Ranger equip a gear from their hand for free, or soothe ${d.or} fatigue`]
+			case 'treats':
+				return [`lets each Ranger soothe ${d.or} fatigue, or trade energy of one aspect for another`]
+			case 'swap':
+				return [`replaces ${missionTitle(d.from, 'A')} with ${missionTitle(d.to, 'A')}`]
 			case 'afterwards':
 				return guideSays(d.then, test, day)
 			case 'calm':
@@ -1681,7 +1732,7 @@ export const optionsOf = (d: Extract<Do, { do: 'choose' }>, test: (w: When) => b
 export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: string): boolean =>
 	list.every((d) => {
 		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
-		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'restock', 'resolve', 'wares', 'ride', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
+		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'restock', 'resolve', 'wares', 'treats', 'ride', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
 		const next = entryDoes(d.entry, d.pack ?? 'Core', story)
 		return !!next && asksNothing(next, test, story)
 	})

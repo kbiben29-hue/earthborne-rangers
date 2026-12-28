@@ -2118,6 +2118,42 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			for (const [u, a] of moves) moveCard(g, u, a === 'along' ? 'along' : 'reach', a === 'along' ? r : Number(a.slice(6)), true, true)
 			return 'ok'
 		}
+		case 'tradeEnergy': {
+			const R = g.rangers[r]
+			const have = ASPECTS.filter((a) => R.energy[a] > 0)
+			if (have.length && !job.picks[`${key}q`]) {
+				const options = ['Trade energy', s.or ? `Soothe ${s.or} fatigue` : 'Keep my energy']
+				job.option = undefined
+				g.queue.unshift({ kind: 'ask', title: job.title, text: `${R.name}: spend energy of one aspect to gain as much of another?`, ranger: r, yes: options[0], options, cards: ['04205', g.inst[R.roleUid].id] })
+				job.picks[`${key}q`] = [-1]
+				return 'wait'
+			}
+			const q = job.picks[`${key}q`]
+			// (settled once: the amount below is answered through job.option as well)
+			if (q && q[0] < 0) {
+				job.picks[`${key}q`] = [job.option ?? (job.asked === false ? 1 : 0)]
+				job.option = undefined
+				job.asked = undefined
+			}
+			if (!have.length || job.picks[`${key}q`][0] === 1) {
+				if (s.or) soothe(g, r, s.or)
+				return 'ok'
+			}
+			const ask = (at: string, text: string, options: Aspect[]) => {
+				if (!job.picks[at]) g.queue.unshift({ kind: 'aspect', title: job.title, text, ranger: r, options, key: at })
+				return job.picks[at] ? ASPECTS[job.picks[at][0]] : null
+			}
+			const from = ask(`${key}a`, `${R.name}: spend energy of which aspect? You have ${have.map((a) => `${R.energy[a]} ${a}`).join(', ')}.`, have)
+			if (!from) return 'wait'
+			const to = ask(`${key}b`, `${R.name}: gain energy of which aspect for your ${from}?`, ASPECTS.filter((a) => a !== from))
+			if (!to) return 'wait'
+			const n = R.energy[from] === 1 ? 1 : askNumber(g, job, `${key}n`, `${R.name}: how much ${from} becomes ${to}?`, 1, R.energy[from])
+			if (n == null) return 'wait'
+			R.energy[from] -= n
+			R.energy[to] += n
+			log(g, `${R.name} trades ${n} ${from} for ${n} ${to}.`)
+			return 'ok'
+		}
 		case 'gratitude': {
 			const R = g.rangers[r]
 			const { gear: mine, hand } = thanks(g, r)
@@ -4844,6 +4880,7 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 	if ('terrain' in w) return g.terrain === w.terrain
 	if ('place' in w) return traitsOf(g, g.location).includes(w.place)
 	if ('discarded' in w) return g.pathDiscard.some((id) => card(id).name === w.discarded)
+	if ('crowd' in w) return g.pathDiscard.filter(isHuman).length >= w.crowd
 	if ('tired' in w) return g.rangers.reduce((n, R) => n + R.fatigue.length, 0) > w.tired * nRangers(g)
 	if ('cleared' in w) return Object.values(g.inst).some((i) => i.id === w.cleared && !!i.clearing && (!w.by || i.clearing === w.by))
 	if ('helping' in w) return missionsUp(g).some((m) => HANDS.includes(m.id) && m.attachedTo != null && g.inst[m.attachedTo]?.id === w.helping)
@@ -5125,6 +5162,22 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 		case 'wares': {
 			const order = g.rangers.map((_, k) => (g.lead + k) % nRangers(g))
 			g.jobs.splice(g.jobs.indexOf(job) + 1, 0, ...order.map((r): Job => ({ ...afterSetup(g, []), title: `${job.title}: ${rangerName(g, r)}`, ranger: r, eff: { text: '', pre: [], steps: [{ k: 'gratitude', or: d.or }], auto: true } })))
+			break
+		}
+		case 'treats': {
+			const order = g.rangers.map((_, k) => (g.lead + k) % nRangers(g))
+			g.jobs.splice(g.jobs.indexOf(job) + 1, 0, ...order.map((r): Job => ({ ...afterSetup(g, []), title: `${job.title}: ${rangerName(g, r)}`, ranger: r, eff: { text: '', pre: [], steps: [{ k: 'tradeEnergy', or: d.or }], auto: true } })))
+			break
+		}
+		case 'swap': {
+			const m = mission(g, `${d.from}A`)
+			if (!m) break
+			log(g, `${missionTitle(d.to, 'A')} replaces ${nameOf(g, m.uid)}.`)
+			g.missions = g.missions.filter((u) => u !== m.uid)
+			for (const R of g.rangers) if (R.token === m.uid) R.token = null
+			delete g.inst[m.uid]
+			t().swapped = [...new Set([...(t().swapped ?? []), d.from])]
+			gainMission(g, d.to, 'A')
 			break
 		}
 		case 'afterwards':

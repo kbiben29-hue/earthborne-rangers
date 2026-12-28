@@ -356,6 +356,8 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		for (const { day, entry } of T.above ?? []) if (!Object.entries(n.dayEntries ?? {}).some(([d, l]) => Number(d) >= n.day && l.includes(entry))) n.dayEntries = { ...n.dayEntries, [day]: [...(n.dayEntries?.[day] ?? []), entry] }
 		if (T.next.length) n.dayEntries = { ...n.dayEntries, [n.day]: [...new Set([...(n.dayEntries?.[n.day] ?? []), ...T.next])] }
 	}
+	// A mission replaced by another one (Etra's Supply Run and Flower Collection) just goes
+	if (T?.swapped?.length) n.missions = n.missions.filter((m) => !T.swapped!.includes(m.id) || g.missions.some((u) => g.inst[u]?.id === m.id))
 	// Mission cards flipped during play keep their side (a new mission from today), and their bubbles.
 	for (const u of g.missions) {
 		const i = g.inst[u]

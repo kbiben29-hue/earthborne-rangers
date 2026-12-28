@@ -185,4 +185,6 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 		{ k: 'either', a: [{ k: 'rangerToken', to: self }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Move your Ranger token to this feature', lb: 'Return it to your role', when: { c: 'tokenOn', f: w('backalley shortcut') } },
 		{ k: 'rangerToken', to: self, when: { c: 'not', x: { c: 'tokenOn', f: w('backalley shortcut') } } },
 	]),
+	// Rousing Speech
+	'04205A:play': built('Each Ranger may spend any amount of energy of one aspect to gain that much energy of another aspect.', [{ k: 'eachRanger', steps: [{ k: 'tradeEnergy' }] }]),
 }

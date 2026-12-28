@@ -47,3 +47,7 @@
   `wares` = step `gratitude` with `or` (a free gear, or fatigue soothed). Once `OLYV EARNED HER CLOAK` is written, `setAll()` has her in The Valley, not Lone Tree Station.
 - Our readings: Raemon with more supplies (206.4) stays without his progress; 206.5 needs only The Hearty Brew in play, as printed; exactly 4 XP earns the cloak (209.4 lists 4 twice);
   the Lost Letter is offered only if you never had it; Letter from Bo counts as being on Lost Letter; Tracking Destruction counts whichever side is up.
+- Etra (step 17c2), 204, and Rousing Speech: `treats` = step `tradeEnergy` with `or` for each Ranger; `swap` = one mission for another (`g.tracker.swapped`: `finishDay()` drops the old one
+  from the campaign, neither completed nor failed); condition `crowd` = humans in the path discard. Rousing Speech is `04205A:play` in `SPIRE_BUILT`.
+- Our readings: Return Trip isn't Supply Run, so Etra's other parts are read then; a mission swapped in starts with no checkmarks, and the path deck isn't assembled again that day;
+  204.6 takes Festival Grounds only from the path deck or path discard, and does nothing more if it's in play with tasks; a Ranger without energy just soothes.

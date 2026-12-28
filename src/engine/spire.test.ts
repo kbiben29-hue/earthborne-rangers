@@ -1323,3 +1323,96 @@ test('Villagers hurt: 5 fatigue each, and they go', () => {
 	const y = apply(x, { t: 'guideRead' })
 	assert.deepEqual([left(y), y.inst[u]], [[5, 5], undefined])
 })
+
+// ---- Etra, Master of Revels (204)
+const ETR = '04013'
+const etra = (mid?: string, side: 'A' | 'B' = 'A') => tired(mid ? onMission(mid, side).g : table())
+/** Answers every "trade energy" question: the first Ranger trades 2 of `from`, the others say no. */
+const trade = (g: Game, from: 'AWA' | 'FIT' | 'FOC' | 'SPI', to: 'AWA' | 'FIT' | 'FOC' | 'SPI') => {
+	let first = true
+	for (let k = 0; k < 12 && g.queue.length; k++) {
+		const h = g.queue[0]
+		if (h.kind === 'aspect') g = apply(g, { t: 'aspect', a: h.options.includes(from) ? from : to })
+		else if (h.kind === 'ask' && h.cards) {
+			g = apply(g, { t: 'answer', yes: first, pick: first ? 0 : 1 })
+			first = false
+		} else if (h.kind === 'ask') g = apply(g, { t: 'answer', yes: false, pick: 1 })
+		else assert.fail(h.kind)
+	}
+	return g
+}
+
+test('every entry of Etra is in the table', () => {
+	for (const e of ['204', ...Array.from({ length: 11 }, (_, k) => `204.${k + 1}`)]) assert.ok(entryDoes(e, 'SiB'), e)
+})
+
+test('Etra: Helping Hand until 4 humans are in the path discard, then the speech, and energy traded', () => {
+	const g = etra()
+	const no = meet(g, ETR, 'progress', 1)
+	assert.deepEqual([no.enters, no.cleared, left(no.x), no.x.inst[no.u]], [['204.4'], ['204.10'], [3, 3], undefined])
+	const yes = meet(g, ETR, 'progress', 0)
+	assert.deepEqual([yes.x.inst[yes.u].progress, helps(yes.x, yes.u), left(yes.x)], [0, true, [5, 5]])
+	yes.x.pathDiscard = ['04012', '04012', '04009']
+	const few = cleared20(yes.x, yes.u)
+	assert.deepEqual([few.entry, few.x.inst[yes.u].progress, helps(few.x, yes.u)], [['204.8'], 0, true])
+	yes.x.pathDiscard.push('04010')
+	yes.x.rangers[0].energy = { AWA: 3, FIT: 1, FOC: 0, SPI: 0 }
+	const x = trade(apply(fill(yes.x, yes.u, 'progress', 20), { t: 'guideRead' }), 'AWA', 'SPI')
+	assert.deepEqual([wrote(x), x.rewards.includes('04205'), x.missions.length, x.inst[yes.u]], [['SPREAD THE WORD'], true, 0, undefined])
+	assert.deepEqual([x.rangers[0].energy, left(x)], [{ AWA: 1, FIT: 1, FOC: 0, SPI: 2 }, [5, 3]])
+	const hurt = meet(g, ETR, 'harm')
+	assert.deepEqual([hurt.cleared, !!hurt.x.ended], [['204.11'], true])
+})
+
+test('Etra, once you spread the word: a treat; without energy it is always the rest', () => {
+	const g = etra()
+	g.events = ['SPREAD THE WORD (day 4)']
+	for (const R of g.rangers) R.energy = { AWA: 0, FIT: 0, FOC: 0, SPI: 0 }
+	const { enters, cleared, x } = meet(g, ETR, 'progress')
+	assert.deepEqual([enters, cleared, left(x), x.queue.length], [['204.3'], ['204.7'], [3, 3], 0])
+})
+
+test('Etra during the preparations: one errand for the other, gone from the tracker without being completed', () => {
+	const g = etra('04034')
+	const same = meet(g, ETR, 'progress', 1)
+	assert.deepEqual([same.enters, same.cleared, up(same.x), left(same.x)], [['204.1'], ['204.5'], ['04034A'], [3, 3]])
+	const { x, u } = meet(g, ETR, 'progress', 0)
+	assert.deepEqual([up(x), x.completed ?? [], left(x), x.inst[u]], [['04033A'], [], [3, 3], undefined])
+	const next = finishDay({ ...newCampaign('T', [], []), missions: [{ id: '04034', side: 'A', day: 1, note: '', boxes: 0 }] }, apply(x, { t: 'endDay', reason: 'x' }))
+	assert.deepEqual([next.missions.map((m) => m.id), next.events.filter((e) => /Supply Run/.test(e))], [['04033'], []])
+	const back = meet(etra('04033'), ETR, 'progress', 0).x
+	assert.deepEqual(up(back), ['04034A'])
+	const full = etra('04033')
+	full.inst[full.missions[0]].boxes = 3
+	putPathInPlay(full, ETR, 0, 'draws', 'reach')
+	assert.deepEqual(opens(nudge(full)), ['1.201'])
+})
+
+test('Etra on The Festivities Begin: to Festival Grounds, from the path deck or already there', () => {
+	const g = etra('04031')
+	g.pathDeck.push('04014')
+	const { enters, cleared, x } = meet(g, ETR, 'progress')
+	assert.deepEqual([enters, cleared, left(x), !!find(x, '04014'), x.pathDeck.includes('04014')], [['204.2'], ['204.6'], [3, 3], true, false])
+	const nowhere = etra('04031')
+	nowhere.pathDeck = nowhere.pathDeck.filter((c) => c !== '04014')
+	assert.equal(find(meet(nowhere, ETR, 'progress').x, '04014'), undefined)
+	const h = etra('04031')
+	const u = put(h, 'Festival Grounds')
+	h.inst[u].tokens = 0
+	let y = meet(h, ETR, 'progress').x
+	assert.ok(y.queue[0].kind === 'choose')
+	y = apply(y, { t: 'choose', uids: [u] })
+	assert.deepEqual([y.rangers[0].token, y.queue[0]?.kind], [u, 'choose'])
+	y = apply(y, { t: 'choose', uids: [] })
+	assert.deepEqual([y.rangers.map((R) => R.token), y.queue.length], [[u, null], 0])
+	h.inst[u].tokens = 1
+	assert.equal(meet(h, ETR, 'progress').x.queue.length, 0)
+})
+
+test('Rousing Speech: each Ranger may trade energy', () => {
+	const g = table()
+	for (const R of g.rangers) R.energy = { AWA: 0, FIT: 3, FOC: 0, SPI: 0 }
+	g.rangers[0].hand.push('04205')
+	const x = trade(apply(g, { t: 'play', ranger: 0, hand: g.rangers[0].hand.length - 1 }), 'FIT', 'FOC')
+	assert.deepEqual(x.rangers.map((R) => R.energy), [{ AWA: 0, FIT: 1, FOC: 2, SPI: 0 }, { AWA: 0, FIT: 3, FOC: 0, SPI: 0 }])
+})

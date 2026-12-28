@@ -259,7 +259,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	})
 	const pl = get('play')
 	if (pl !== undefined) p.choice = effect(pl)
-	const pb = BUILT[`${key}:play`] ?? REWARD_BUILT[`${key}:play`] ?? CORE_BUILT[`${key}:play`]
+	const pb = BUILT[`${key}:play`] ?? REWARD_BUILT[`${key}:play`] ?? SPIRE_BUILT[`${key}:play`] ?? CORE_BUILT[`${key}:play`]
 	if (pb) p.choice = pb()
 	// "Discard this gear from play to …": something to do with it, like an Exhaust ability
 	const use = CORE_BUILT[`${key}:use`]?.()
