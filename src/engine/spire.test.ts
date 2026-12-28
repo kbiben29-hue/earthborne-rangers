@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, PREBUILT } from '../data/data'
-import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, travelWays, tryApply } from './engine'
+import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, testOptions, travelWays, tryApply } from './engine'
 import type { Game } from './types'
 import type { Effect } from './dsl'
 
@@ -56,7 +56,7 @@ const chal = (g: Game, u: number, sym: 'sun' | 'mountain' | 'crest') => run(g, u
 const role = (g: Game) => g.inst[g.rangers[0].roleUid]
 
 test('none of these cards is by hand any more', () => {
-	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029', '04032', '04033', '04034'])
+	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029', '04032', '04033', '04034', '04035'])
 		for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
 })
 
@@ -565,4 +565,85 @@ test('Letter from Bo: Peek, the injury Response of its owner, and Olyv', () => {
 	const met = nudge(g)
 	assert.deepEqual(met.queue.flatMap((q) => (q.kind === 'guide' ? [q.entry] : [])), ['1.214'])
 	assert.equal(nudge(settle(met)).queue.length, 0)
+})
+
+test('Tracking Destruction: Deadfall joins the path deck away from pivotal places, and leaves a trail instead of entering play', () => {
+	assert.ok(onMission('04035', 'A', '01384').deck.includes('Deadfall'))
+	assert.ok(CARDS[CROSSING].pivotal && !onMission('04035', 'A').deck.includes('Deadfall'))
+	const { g, m } = onMission('04035', 'A', '01384')
+	const D = id('Deadfall')
+	const draw = (x: Game) => {
+		x = structuredClone(x)
+		putPathInPlay(x, D, 0)
+		return nudge(x)
+	}
+	// no feature: only discarded
+	const none = draw(g)
+	assert.deepEqual([none.pathDiscard.at(-1), none.inst[m].attachedTo, Object.values(none.inst).some((i) => i.id === D)], [D, null, false])
+	const [a, b] = [put(g, 'Busy Marketplace'), put(g, 'Cultivated Gardens')]
+	let x = draw(g)
+	assert.ok(x.queue[0].kind === 'choose' && x.queue[0].options.length === 2)
+	x = apply(x, { t: 'choose', uids: [a] })
+	assert.deepEqual([x.inst[a].harm, x.inst[b].harm, x.inst[m].attachedTo, x.queue.length], [1, 0, a, 0])
+	// crest: 1 AWA from a Ranger, or it comes off
+	for (const R of x.rangers) R.energy.AWA = 0
+	const crest = (y: Game) => run(y, m, parsedOf('04035').challenge.crest)
+	assert.equal(crest(x).inst[m].attachedTo, null)
+	x.rangers[1].energy.AWA = 1
+	const ask = crest(x)
+	assert.ok(ask.queue[0].kind === 'choose' && ask.queue[0].options.length === 1)
+	const paid = apply(ask, { t: 'choose', uids: [x.rangers[1].roleUid] })
+	assert.deepEqual([paid.inst[m].attachedTo, paid.rangers[1].energy.AWA], [a, 0])
+	assert.equal(apply(ask, { t: 'choose', uids: [] }).inst[m].attachedTo, null)
+	// cleared by harm: discarded; by progress: set aside; the second one leads to 1.218
+	const lost = settle(tok(x, a, 'harm', 20))
+	assert.deepEqual([lost.inst[m].attachedTo, lost.inst[m].prey, lost.pathDiscard.includes(id('Busy Marketplace'))], [null, undefined, true])
+	x = settle(tok(x, a, 'progress', 20))
+	assert.deepEqual([x.inst[a], x.inst[m].prey, x.inst[m].attachedTo, x.pathDiscard.includes(id('Busy Marketplace'))], [undefined, [id('Busy Marketplace')], null, false])
+	x = draw(x)
+	assert.equal(x.inst[m].attachedTo, b)
+	const reads = tok(x, b, 'progress', 20)
+	let two = reads
+	const seen: string[] = []
+	for (let k = 0; k < 10 && two.queue.length; k++) {
+		const h = two.queue[0]
+		if (h.kind === 'guide') seen.push(h.entry)
+		two = h.kind === 'guide' ? apply(two, { t: 'guideRead' }) : settle(two)
+	}
+	assert.equal(seen.filter((e) => e === '1.218').length, 1)
+	assert.equal(two.inst[m].prey?.length, 2)
+})
+
+test('Stop the Rampage: Deadfall enters play; harm reads 1.219, progress never clears her', () => {
+	const { g, m } = onMission('04035', 'B', '01384')
+	const d = put(g, 'Deadfall')
+	assert.ok(g.inst[d])
+	const p = tok(g, d, 'progress', 20)
+	assert.deepEqual([p.inst[d].progress, p.queue.length], [20, 0])
+	const h = tok(g, d, 'harm', 10)
+	assert.deepEqual(h.queue.flatMap((q) => (q.kind === 'guide' ? [q.entry] : [])), ['1.219'])
+	assert.equal(settle(h).inst[d], undefined)
+	// mountain: nothing under 4 harm; then her sun (exhaust your role or 1 fatigue) and her crest (1 injury within reach)
+	const wild = (n: number) => {
+		const x = structuredClone(g)
+		x.inst[d].harm = n
+		return run(x, m, parsedOf('04035', 'B').challenge.mountain)
+	}
+	assert.equal(wild(3).queue.length, 0)
+	const x = settle(wild(4))
+	assert.equal(x.rangers[0].injuries, 1)
+	assert.ok(role(x).exhausted || x.rangers[0].fatigue.length === 1)
+	// the test is hers, and what is on her helps
+	const tests = availableTests(g, 0).filter((t) => t.name === 'Remove')
+	assert.deepEqual(tests.map((t) => [t.src, t.diff]), [[d, 10]])
+	Object.assign(g.inst[d], { harm: 7, progress: 8 })
+	g.phase = 'turns'
+	g.rangers[0].energy.FIT = 3
+	let t = apply(g, { t: 'test', ranger: 0, src: d, test: tests[0].test })
+	const q = t.queue[0]
+	assert.ok(q.kind === 'test')
+	assert.deepEqual(testOptions(t, q).mods.map((y) => y.effort), [7])
+	t.queue = []
+	t = run(t, m, parsedOf('04035', 'B').tests[0].success)
+	assert.ok(t.queue[0].kind === 'guide' && t.queue[0].entry === '1.220' && t.queue[0].pack === 'SiB')
 })

@@ -340,7 +340,7 @@ export type MissionAct =
 	| 'mucus' | 'quisi' | 'keepAttached' | 'scoutReclaimers' | 'lureReclaimers' | 'moveMark' | 'addMark' | 'dropMark' | 'nip' | 'commune' | 'strain'
 	| 'track' | 'deluge' | 'sweep' | 'collapse' | 'poach' | 'provoke' | 'prowl' | 'bring' | 'bringAttach' | 'carry' | 'help' | 'storm'
 	// Spire in Bloom (spire.ts)
-	| 'gather' | 'gust' | 'spill' | 'mail' | 'whereNext' | 'morning'
+	| 'gather' | 'gust' | 'spill' | 'mail' | 'whereNext' | 'morning' | 'trail' | 'rampage'
 	// Legacy of the Ancestors (loamissions.ts); legacyStep() in engine.ts
 	| 'lurk' | 'rebuild' | 'surge' | 'unexplored' | 'dig' | 'unearth' | 'aftershock' | 'reunion' | 'collect' | 'spread' | 'bloom' | 'cloud' | 'puff' | 'choke' | 'alarm' | 'arc' | 'slip'
 	| 'overload' | 'counsel' | 'lead' | 'dream' | 'wake' | 'notYet' | 'lieInWait' | 'holdOn' | 'voice' | 'chase' | 'fade' | 'lose' | 'strangle' | 'debris'

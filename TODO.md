@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-27):** 412 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-27):** 414 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -129,7 +129,8 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   Their entries (1.203–1.207) are still the players' to carry out: step 17.
 - [x] (2026-12-27) **16b. Spire in Bloom: Lost Letter, both sides** (04032). Tests in `spire.test.ts`, readings in `docs/spire.md`.
   Its entries (the seven a search can lead to, 1.214, 1.216) are still the players' to carry out: step 17.
-- [ ] **16c. Spire in Bloom: Tracking Destruction, both sides** (04035). Done as in step 14.
+- [x] (2026-12-27) **16c. Spire in Bloom: Tracking Destruction, both sides** (04035). Tests in `spire.test.ts`, readings in `docs/spire.md`.
+  Its entries (1.218–1.220) are still the players' to carry out, so the mission is flipped and Deadfall put into play by hand: step 17.
 - [ ] **17. Spire in Bloom: guide entries.** About 32 of 104 (1.201–1.224, 203–216), in the step 4 table. Done as in step 5.
 - [ ] **18. Shadow of the Storm: places, features and effigies.** Cards 04076–04101 that aren't beings: The Otherwoods, Sentinel Peak, The
   Undergrove, Nimbus Facility, Glade of Effigies, Transdimensional Rift and the rest. Done when none is by hand.

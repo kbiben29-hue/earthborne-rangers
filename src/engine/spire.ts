@@ -162,6 +162,15 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	'04034B:ab0': byEngine,
 	'04034B:ab1': byEngine,
 	'04034B:sun': built('Exhaust Raemon. ⏩ Move 1 supply from Raemon to the feature with the fewest supplies.', [{ k: 'mission', act: 'spill' }], { c: 'exists', f: { ...w('raemon, caravaneer'), ready: true }, bind: true }, [{ k: 'exhaust', to: that }]),
+	// Tracking Destruction / Stop the Rampage (setting aside: missionsOnClear(); Deadfall's clears and test: subjectClears(), clearsBy(), givesTest())
+	'04035A:ab0': built('Discard Deadfall. Then, add 1[harm] to a feature and attach this mission to that feature.', [{ k: 'mission', act: 'trail' }]),
+	'04035A:ab1': byEngine,
+	'04035A:crest': built('If this mission is attached, unattach it unless a Ranger discards 1 AWA energy.', [{ k: 'mission', act: 'keepAttached' }], { c: 'selfAttached' }),
+	'04035B:ab0': byEngine,
+	'04035B:ab1': byEngine,
+	'04035B:clear1': byEngine,
+	'04035B:test0': built('Remove the glass shard: [guide] 1.220', [{ k: 'guide', entry: '1.220' }]),
+	'04035B:mountain': built('If Deadfall has 2[per_ranger] or more [harm], resolve her [sun] effect, then her [crest] effect.', [{ k: 'mission', act: 'rampage' }]),
 	// Backalley Shortcut
 	'04029A:test0': built('Move your [ranger] to, or remove it from, this feature.', [
 		{ k: 'either', a: [{ k: 'rangerToken', to: self }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Move your Ranger token to this feature', lb: 'Return it to your role', when: { c: 'tokenOn', f: w('backalley shortcut') } },

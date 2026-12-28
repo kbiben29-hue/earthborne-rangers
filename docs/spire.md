@@ -22,3 +22,7 @@
   entries already read stay in the mission's `checked`. The seal is the gear's token (`startTokens()`), its Response is in `injure()`, Olyv is a goal (`GOALS`).
 - Our readings: you choose which of the seven entries to read, and may read one again (it says "read before"); once the tracker says FOUND BO'S LETTER no more letters are
   added; the Response is for injuries of the Ranger who has the letter, and must resolve; without a seal there is no Peek; entry 1.214 is given once a day.
+- Mission 04035, Tracking Destruction / Stop the Rampage: Deadfall is stopped at the top of `putPathInPlay()` (returns -1), acts `trail` / `rampage`, features set aside =
+  the mission's `prey` (goal 1.218). Side B: her clears in `subjectClears()` and `clearsBy()`, her test in `givesTest()`, the additional effort in `testExtras()`.
+- Our readings: with no feature in play she is only discarded; a second sighting moves the mission to the new feature; Deadfall put into play by hand (☰, Search for a card)
+  does enter play; features set aside aren't kept overnight; the additional effort counts harm and progress together, rounded down; her effects resolve even if she is exhausted.

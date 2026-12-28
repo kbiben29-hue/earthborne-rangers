@@ -107,7 +107,7 @@ export function CardTile({
 				)}
 				{!!inst.prey?.length && (
 					<span className="badge tok" title={`Set aside: ${inst.prey.map((id) => card(id).name).join(', ')}`}>
-						{inst.id === '03365' ? `${inst.prey.length}/3 tested` : inst.id === '03370' ? `${inst.prey.length}/4 released` : `${inst.id === '03374' ? '🌿' : '🦌'}${inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5`}
+						{inst.id === '04035' ? `${inst.prey.length}/2` : inst.id === '03365' ? `${inst.prey.length}/3 tested` : inst.id === '03370' ? `${inst.prey.length}/4 released` : `${inst.id === '03374' ? '🌿' : '🦌'}${inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5`}
 					</span>
 				)}
 				{!!inst.saved?.length && (

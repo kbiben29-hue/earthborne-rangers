@@ -622,8 +622,16 @@ function bubble(g: Game, m: Inst, name?: string): boolean {
 	log(g, `${nameOf(g, m.uid)}: bubble ${m.boxes} is checked off on the campaign tracker.`)
 	return true
 }
-export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', area?: 'reach' | 'along', ambush?: 'none' | 'injury', quiet = false): number {
+export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', area?: 'reach' | 'along', ambush?: 'none' | 'injury', quiet = false, byHand = false): number {
 	const c = card(id)
+	// Tracking Destruction: "Before Deadfall would enter play, discard her. Then, …"
+	const trail = id === DEADFALL && !byHand ? mission(g, '04035A') : undefined
+	if (trail) {
+		g.pathDiscard.push(id)
+		log(g, `${rangerName(g, r)} ${why.replace(/:$/, '')} ${c.name}: she is discarded, but she leaves a trail.`)
+		addJob(g, { title: nameOf(g, trail.uid), eff: parsedOf('04035').abilities[0].effect, src: trail.uid, ranger: r })
+		return -1
+	}
 	// Rulebook, Path Moments: they don't enter play; the Ranger who drew it resolves its text, then discards it.
 	if (isPathMoment(id)) {
 		const uid = addInst(g, id, 'surroundings', null, 'path')
@@ -1352,7 +1360,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				if (s.then === 'discard') {
 					g.pathDiscard.push(id)
 					log(g, `${card(id).name} is found in the path deck and discarded.`)
-				} else job.that = [putPathInPlay(g, id, r, 'finds')]
+				} else job.that = [putPathInPlay(g, id, r, 'finds')].filter((u) => g.inst[u])
 				return 'ok'
 			}
 			job.that = []
@@ -1389,7 +1397,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 					log(g, `${card(id).name} is shuffled into the path deck.`)
 				} else {
 					const u = putPathInPlay(g, id, r, 'finds')
-					job.that = [u]
+					job.that = g.inst[u] ? [u] : []
 				}
 			}
 			return 'ok'
@@ -3575,6 +3583,12 @@ function missionsOnClear(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'):
 				if (how !== 'harm' || !FLOWERS.includes(i.id) || !bubble(g, m, i.id)) break
 				log(g, `${title}: ${nm} collected (${m.boxes} of 3).${m.boxes === 3 ? ' Return to Etra.' : ''}`)
 				break
+			case '04035A':
+				if (how !== 'progress' || m.attachedTo !== i.uid) break
+				m.prey = [...(m.prey ?? []), i.id]
+				kept = true
+				log(g, `${title}: ${nm} is set aside (${m.prey.length} of 2).`)
+				break
 			case '04034B': {
 				const n = type === 'Feature' ? mark(g, i.uid, 'supply') : 0
 				const raemon = n ? inPlay(g).find((x) => x.id === RAEMON) : undefined
@@ -3605,6 +3619,7 @@ function subjectClears(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'): E
 		if (m.id === '01428' && m.side === 'B' && quarry(g, m)?.uid === i.uid) return { text: '', pre: [], steps: [{ k: 'guide', entry: how === 'harm' ? '1.44' : '1.43', pack: 'Core', why: `${title}: cleared by ${by}` }], auto: true }
 		if (m.id === '01429' && m.side === 'B' && m.subject === i.id && how === 'harm')
 			return { text: '', pre: [], steps: [{ k: 'guide', entry: '1.48', pack: 'Core', why: `${title}: cleared by ${by} (the game asks who carries them)` }, { k: 'mission', act: 'carry' }], auto: true }
+		if (m.id + m.side === '04035B' && i.id === DEADFALL && how === 'harm') return { text: '', pre: [], steps: [{ k: 'guide', entry: '1.219', pack: 'SiB', why: `${title}: ${nameOf(g, i.uid)} was cleared by harm` }], auto: true }
 		const own = legacySubjectClears(g, m, i, how, title)
 		if (own) return own
 	}
@@ -3785,12 +3800,13 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 		}
 		case 'keepAttached': {
 			if (!m || m.attachedTo == null) return 'ok'
-			const who = volunteer(g.rangers.map((_, k) => k).filter((k) => g.rangers[k].energy.FOC > 0), 'Which Ranger spends 1 FOC to keep it attached? (choose nobody to let it come off)')
+			const a: Aspect = m.id === '04035' ? 'AWA' : 'FOC'
+			const who = volunteer(g.rangers.map((_, k) => k).filter((k) => g.rangers[k].energy[a] > 0), `Which Ranger spends 1 ${a} to keep it attached? (choose nobody to let it come off)`)
 			if (who === null) return 'wait'
 			if (who < 0) removeInst(g, m.uid, 'discard')
 			else {
-				g.rangers[who].energy.FOC--
-				log(g, `${rangerName(g, who)} spends 1 FOC to keep ${nameOf(g, m.uid)} attached.`)
+				g.rangers[who].energy[a]--
+				log(g, `${rangerName(g, who)} spends 1 ${a} to keep ${nameOf(g, m.uid)} attached.`)
 			}
 			return 'ok'
 		}
@@ -3868,6 +3884,26 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 			m.checked = [...new Set([...seen, LETTER_ENTRIES[k]])]
 			g.queue.unshift({ kind: 'guide', entry: LETTER_ENTRIES[k], why: `${nameOf(g, m.uid)}: your search`, pack: 'SiB' })
 			return 'pause'
+		}
+		case 'trail': {
+			const c = candidates(g, { words: ['feature'] }, job)
+			if (!m || !c.length) return 'ok'
+			const p = c.length === 1 ? c : choose(g, job, key, c, 1, 'Which feature did Deadfall damage? (1 harm, and the mission is attached to it)')
+			if (!p) return 'wait'
+			addTokens(g, p[0], 'harm', 1)
+			Object.assign(m, { attachedTo: p[0], zone: 'attached' })
+			log(g, `${nameOf(g, m.uid)} is attached to ${nameOf(g, p[0])}.`)
+			return 'ok'
+		}
+		case 'rampage': {
+			const d = named(DEADFALL)
+			if (!d || d.harm < 2 * nRangers(g)) return 'ok'
+			const again = (['sun', 'crest'] as const).flatMap((sym): Job[] => {
+				const e = P(g, d.uid).challenge[sym]
+				return e ? [{ ...job, title: `${nameOf(g, d.uid)} ${SYM_LABEL[sym]}`, eff: e, src: d.uid, stage: 'cond', i: 0, picks: {}, that: null, chal: false }] : []
+			})
+			g.jobs.splice(1, 0, ...again)
+			return 'ok'
 		}
 		case 'spill': {
 			const raemon = named(RAEMON)
@@ -4029,13 +4065,15 @@ function addMark(g: Game, uid: number, what: Mark, n: number) {
 	log(g, `${Math.abs(n)} ${what} ${n > 0 ? 'added to' : 'removed from'} ${nameOf(g, uid)}.`)
 }
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['04032A', '04033B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
+const GIVERS = ['04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
 		case '04032A':
 			return mark(g, uid, 'letter') > 0
 		case '04033B':
 			return pollenOn(g.inst[uid]) > 0
+		case '04035B':
+			return g.inst[uid].id === DEADFALL && !g.inst[uid].faceDown
 		case '03365A':
 			return mark(g, uid, 'spore') > 0
 		case '03366A':
@@ -6213,6 +6251,11 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	const tArea = pr.target != null && g.inst[pr.target] ? areaOf(g, pr.target) : null
 	// Aid of the Ancestors: "Commit 1 effort to all tests that interact with this being."
 	if (pr.target != null) for (const a of attachments(g, pr.target)) if (/Commit 1 effort to all tests that interact with this being/i.test(flat(a.id))) mods.push({ label: nameOf(g, a.uid), effort: 1 })
+	// Stop the Rampage: "Commit 1 additional effort for every 1[per_ranger] [harm] and/or [progress] on this being."
+	const shard = pr.src != null ? g.inst[pr.src] : undefined
+	const bear = shard && shard.id + shard.side === '04035B' && pr.target != null ? g.inst[pr.target] : undefined
+	const worn = bear ? Math.floor((bear.harm + bear.progress) / nRangers(g)) : 0
+	if (worn) mods.push({ label: nameOf(g, shard!.uid), effort: worn })
 	const lt = g.inst[g.location] ? textOf(g, g.location) : ''
 	// Drenching Chamber: 1 energy of any type for 1 effort; Inverted Forest: 1 effort while your token is up there
 	if (pr.name === 'Traverse' && pr.target === g.location && /may spend 1 energy of any type/i.test(lt))
@@ -7115,7 +7158,7 @@ function clearsBy(g: Game, i: Inst): 'progress' | 'harm' | 'ranger' | null {
 	const pt = threshold(g, i.uid, 'prog')
 	const ht = threshold(g, i.uid, 'harm')
 	if ((pt === 'ranger' || i.id === SCULPTURE) && g.rangers.every((r) => r.token === i.uid)) return 'ranger'
-	if (typeof pt === 'number' && pt > 0 && i.progress >= pt && !rescued(g, i.uid)) return 'progress'
+	if (typeof pt === 'number' && pt > 0 && i.progress >= pt && !rescued(g, i.uid) && !(i.id === DEADFALL && mission(g, '04035B'))) return 'progress'
 	if (typeof ht === 'number' && ht > 0 && i.harm >= ht) return 'harm'
 	return null
 }
@@ -7325,6 +7368,7 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 				const [pid] = pool.splice(k, 1)
 				g.pathDeck = shuffle(g.pathDeck, g.rng)
 				host = putPathInPlay(g, pid, r, 'finds')
+				if (!g.inst[host]) host = null
 				break
 			}
 		}
@@ -8182,7 +8226,7 @@ function manual(g: Game, m: ManualOp): string | null {
 			else if (m.place === 'discard') (isPath ? g.pathDiscard : R.discard).push(m.id)
 			else if (m.place === 'shuffle') g.pathDeck = shuffle([...g.pathDeck, m.id], g.rng)
 			else if (m.place === 'top') g.pathDeck.unshift(m.id)
-			else if (isPath) putPathInPlay(g, m.id, m.ranger, 'finds', m.place === 'along' ? 'along' : m.place === 'reach' ? 'reach' : undefined)
+			else if (isPath) putPathInPlay(g, m.id, m.ranger, 'finds', m.place === 'along' ? 'along' : m.place === 'reach' ? 'reach' : undefined, undefined, false, true)
 			else {
 				const uid = addInst(g, m.id, c.type === 'Gear' ? 'player' : 'reach', m.ranger, 'ranger')
 				g.inst[uid].deckOf = m.ranger

@@ -118,6 +118,7 @@ export const GOALS: Record<string, Goal> = {
 	'03368A': { what: 'rangers', n: 0, entry: '1.118', pack: 'LoA' }, // Contact Nal
 	'03375A': { what: 'fungi', n: 1, per: true, plus: 2, entry: '1.136', pack: 'LoA', flips: true }, // Mycelial Networking
 	'04032B': { what: 'olyv', n: 1, entry: '1.214', pack: 'SiB' }, // Letter from Bo
+	'04035A': { what: 'prey', n: 2, entry: '1.218', pack: 'SiB' }, // Tracking Destruction: features set aside
 }
 /** The Valley's Secrets: the thirteen things to have written on the campaign tracker, in capitals without punctuation. */
 export const SECRETS = [
