@@ -142,7 +142,7 @@ test('Broken Sculpture: entry 207 once every Ranger token is on it; 4 progress j
 	assert.ok(!done.inst[s] && !done.queue.length)
 	g.rangers[1].token = s
 	const h = nudge(g).queue[0]
-	assert.ok(h.kind === 'guide' && h.entry === '207')
+	assert.ok(h.kind === 'guide' && h.entry === '207.2')
 })
 
 test('Etra adds 1 more progress only to another human helped by this test', () => {
@@ -1152,4 +1152,174 @@ test('Buzzkill’s mountain readies the hive or a swarm that is exhausted', () =
 	g.inst[s].exhausted = true
 	const x = run(g, m, parsedOf('04030', 'B').challenge.mountain)
 	assert.deepEqual([x.inst[h].exhausted, x.inst[s].exhausted, x.queue.length], [false, false, 0])
+})
+
+// ---- The people on the road (step 17c)
+test('every entry of Raemon, the sculpture, Bo, Olyv and the villagers is in the table', () => {
+	const parts = (n: number, k: number) => [`${n}`, ...Array.from({ length: k }, (_, j) => `${n}.${j + 1}`)]
+	for (const e of [...parts(206, 8), ...parts(207, 3), ...parts(208, 9), ...parts(209, 6), '214']) assert.ok(entryDoes(e, 'SiB'), e)
+})
+/** One of them joins you (which part opens), then is cleared (which part opens then), and the entry is carried out with this choice. */
+const meet = (g: Game, c: string, how: 'progress' | 'harm', pick = 0) => {
+	g = structuredClone(g)
+	const u = putPathInPlay(g, c, 0, 'draws', 'reach')
+	let x = nudge(g)
+	const enters = opens(x)
+	while (x.queue[0]?.kind === 'guide') x = apply(x, { t: 'guideRead' })
+	const came = x
+	x = fill(x, u, how, 20)
+	const cleared = opens(x)
+	x = apply(x, { t: 'guideRead' })
+	if (x.queue[0]?.kind === 'ask') x = apply(x, { t: 'answer', yes: pick === 0, pick })
+	return { u, enters, came, cleared, x }
+}
+const [RAE, BOT, OLY] = ['04015', '04017', '04018']
+const helps = (g: Game, u: number) => g.missions.some((m) => g.inst[m].attachedTo === u)
+const cleared20 = (g: Game, u: number, pick = 0) => {
+	let x = fill(g, u, 'progress', 20)
+	const entry = opens(x)
+	x = apply(x, { t: 'guideRead' })
+	if (x.queue[0]?.kind === 'ask') x = apply(x, { t: 'answer', yes: pick === 0, pick })
+	return { entry, x }
+}
+
+test('Raemon: Helping Hand until The Hearty Brew is in play, then a drink', () => {
+	const g = tired(table())
+	const no = meet(g, RAE, 'progress', 1)
+	assert.deepEqual([no.enters, no.cleared, left(no.x), no.x.inst[no.u], no.x.queue.length], [['206.2'], ['206.7'], [3, 3], undefined, 0])
+	const yes = meet(g, RAE, 'progress', 0)
+	assert.deepEqual([yes.x.inst[yes.u].progress, helps(yes.x, yes.u), left(yes.x)], [0, true, [5, 5]])
+	const on = cleared20(yes.x, yes.u)
+	assert.deepEqual([on.entry, on.x.inst[yes.u].progress, helps(on.x, yes.u)], [['206.6'], 0, true])
+	const part = cleared20(yes.x, yes.u, 1).x
+	assert.deepEqual([part.inst[yes.u], part.missions.length, left(part)], [undefined, 0, [3, 3]])
+	const inn = structuredClone(yes.x)
+	putPathInPlay(inn, '01359', 0, 'draws', 'along')
+	inn.queue = []
+	inn.jobs = []
+	const drink = cleared20(inn, yes.u)
+	assert.deepEqual([drink.entry, wrote(drink.x), drink.x.missions.length, drink.x.inst[yes.u], left(drink.x)], [['206.5'], ['SHARED A DRINK'], 0, undefined, [3, 3]])
+	const hurt = meet(g, RAE, 'harm')
+	assert.deepEqual([hurt.cleared, !!hurt.x.ended], [['206.8'], true])
+})
+
+test('Raemon, once you shared a drink: 4 more supplies, and each Ranger may use one', () => {
+	const g = tired(table())
+	g.events = ['SHARED A DRINK (day 4)']
+	const { u, enters, came, cleared, x } = meet(g, RAE, 'progress')
+	assert.deepEqual([enters, came.inst[u].tokens, cleared, x.inst[u].tokens, x.inst[u].progress], [['206.1'], 6, ['206.4'], 10, 0])
+	const sum = (y: Game) => y.rangers.map((R) => Object.values(R.energy).reduce((a, b) => a + b, 0))
+	const was = sum(x)
+	let y = x
+	const asked: number[] = []
+	for (let k = 0; k < 8 && y.queue.length; k++) {
+		const h = y.queue[0]
+		if (h.kind === 'ask') {
+			asked.push(h.ranger!)
+			y = apply(y, { t: 'answer', yes: asked.length === 1, pick: asked.length === 1 ? 0 : 1 })
+		} else if (h.kind === 'aspect') y = apply(y, { t: 'aspect', a: 'AWA' })
+		else assert.fail(h.kind)
+	}
+	assert.deepEqual([asked, y.inst[u].tokens, sum(y).reduce((a, b) => a + b, 0) - was.reduce((a, b) => a + b, 0), y.inst[u].progress], [[0, 1], 9, 1, 0])
+	const bye = meet(g, RAE, 'progress', 1)
+	assert.deepEqual([bye.x.inst[bye.u], left(bye.x)], [undefined, [3, 3]])
+})
+
+test('Raemon on Return Trip: up to 2 supplies come back from features, or everyone rests', () => {
+	const { g } = onMission('04034', 'B')
+	tired(g)
+	const [a, b] = [put(g, 'Busy Marketplace'), put(g, 'Cultivated Gardens')]
+	const u = put(g, 'Raemon, Caravaneer')
+	const none = cleared20(g, u)
+	assert.deepEqual([none.entry, left(none.x), !!none.x.inst[u], none.x.queue.length], [['206.3'], [3, 3], true, 0])
+	g.inst[a].marks = { supply: 1 }
+	g.inst[b].marks = { supply: 2 }
+	let x = cleared20(g, u).x
+	assert.ok(x.queue[0].kind === 'choose')
+	x = apply(x, { t: 'choose', uids: [a] })
+	assert.deepEqual([x.queue.length, x.inst[u].tokens, x.inst[a].marks?.supply ?? 0, x.inst[b].marks?.supply, x.inst[u].progress, left(x)], [0, g.inst[u].tokens + 2, 0, 1, 0, [5, 5]])
+	const rested = cleared20(g, u, 1).x
+	assert.deepEqual([rested.inst[u].tokens, left(rested)], [g.inst[u].tokens, [3, 3]])
+})
+
+test('Broken Sculpture: on Deadfall’s trail, once', () => {
+	const g = tired(table())
+	const s = put(g, 'Broken Sculpture')
+	for (const R of g.rangers) R.token = s
+	const x = nudge(g)
+	assert.deepEqual(opens(x), ['207.2'])
+	const does = (pick: number) => apply(apply(x, { t: 'guideRead' }), { t: 'answer', yes: pick === 0, pick })
+	assert.deepEqual([up(does(0)), does(0).inst[s], left(does(0))], [['04035A'], undefined, [5, 5]])
+	assert.deepEqual([up(does(1)), does(1).inst[s], left(does(1))], [[], undefined, [3, 3]])
+	g.events = ['Completed: Tracking Destruction (day 3)']
+	const again = nudge(g)
+	assert.deepEqual([opens(again), left(apply(again, { t: 'guideRead' }))], [['207.3'], [3, 3]])
+})
+
+test('Bo: his letter, then Olyv comes along, and they make up', () => {
+	const g = tired(table())
+	const take = meet(g, BOT, 'progress')
+	assert.deepEqual([take.enters, take.cleared, up(take.x), take.x.inst[take.u]], [['208.4'], ['208.8'], ['04032A'], undefined])
+	const wait = meet(take.x, BOT, 'progress')
+	assert.deepEqual([wait.enters, wait.cleared, left(wait.x)], [['208.2'], ['208.6'], [3, 3]])
+	const done = structuredClone(g)
+	done.events = ['Completed: Lost Letter (day 3)', 'OLYV EARNED HER CLOAK (day 5)']
+	const both = meet(done, BOT, 'progress')
+	assert.deepEqual([both.enters, find(both.came, OLY)?.tokens, both.cleared], [['208.3'], 4, ['208.7']])
+	assert.deepEqual([both.x.inst[both.u], find(both.x, OLY), left(both.x), both.x.rewards.includes('04202'), wrote(both.x)], [undefined, undefined, [1, 1], true, ['FRIENDS RECONCILED']])
+	// Olyv has left again: the letter isn't lost twice
+	const alone = structuredClone(both.came)
+	delete alone.inst[find(alone, OLY)!.uid]
+	const talk = cleared20(alone, both.u)
+	assert.deepEqual([talk.entry, up(talk.x), left(talk.x), talk.x.queue.length], [['208.8'], [], [3, 3], 0])
+	const hurt = meet(g, BOT, 'harm')
+	assert.deepEqual([hurt.cleared, !!hurt.x.ended], [['208.9'], true])
+})
+
+test('Bo, once they made up: each Ranger equips a gear from hand for free, or rests', () => {
+	const g = tired(table())
+	g.events = ['FRIENDS RECONCILED (day 6)']
+	const gear = Object.values(CARDS).find((c) => c.type === 'Gear' && c.back === 'player' && c.pack === 'Core' && c.equip === 1)!.id
+	g.rangers[0].hand = [gear]
+	g.rangers[1].hand = []
+	const { enters, cleared, x } = meet(g, BOT, 'progress')
+	assert.deepEqual([enters, cleared], [['208.1'], ['208.5']])
+	const h = x.queue[0]
+	assert.ok(h.kind === 'pickHand' && h.ranger === 0)
+	const wears = apply(x, { t: 'pickHand', index: 0 })
+	const has0 = (y: Game) => Object.values(y.inst).some((i) => i.id === gear && i.zone === 'player')
+	assert.deepEqual([has0(wears), wears.rangers[0].hand.length, left(wears)], [true, 0, [5, 3]])
+	const skip = apply(x, { t: 'pickHand', index: null })
+	assert.deepEqual([has0(skip), skip.rangers[0].hand.length, left(skip)], [false, 3, [3, 3]])
+})
+
+test('Olyv: 4 XP earn her the cloak, and she moves to the Valley set', () => {
+	const g = tired(table())
+	const { u, enters, cleared, x } = meet(g, OLY, 'progress')
+	assert.deepEqual([enters, cleared, helps(x, u), x.inst[u].progress], [['209.2'], ['209.5'], true, 0])
+	x.inst[u].tokens = 3
+	const early = cleared20(x, u)
+	assert.deepEqual([early.entry, early.x.inst[u].progress, helps(early.x, u), wrote(early.x)], [['209.4'], 0, true, []])
+	assert.ok(setAll(early.x, 'Lone Tree Station').includes(OLY) && !setAll(early.x, 'The Valley').includes(OLY))
+	x.inst[u].tokens = 4
+	const cloak = cleared20(x, u).x
+	assert.deepEqual([cloak.inst[u], cloak.missions.length, wrote(cloak), left(cloak)], [undefined, 0, ['OLYV EARNED HER CLOAK'], [3, 3]])
+	assert.ok(!setAll(cloak, 'Lone Tree Station').includes(OLY))
+	assert.equal(setAll(cloak, 'The Valley').filter((c) => c === OLY).length, 1)
+	const later = tired(table())
+	later.events = ['OLYV EARNED HER CLOAK (day 5)']
+	const y = meet(later, OLY, 'progress')
+	assert.deepEqual([y.enters, y.came.inst[y.u].tokens, y.cleared, y.x.inst[y.u].tokens, y.x.inst[y.u].progress], [['209.1'], 4, ['209.3'], 6, 0])
+	const bye = meet(later, OLY, 'progress', 1)
+	assert.deepEqual([bye.x.inst[bye.u], left(bye.x)], [undefined, [3, 3]])
+	assert.ok(meet(g, OLY, 'harm').x.ended)
+})
+
+test('Villagers hurt: 5 fatigue each, and they go', () => {
+	const g = table()
+	const u = put(g, 'Local Townsfolk')
+	const x = fill(g, u, 'harm', 20)
+	assert.deepEqual(opens(x), ['214'])
+	const y = apply(x, { t: 'guideRead' })
+	assert.deepEqual([left(y), y.inst[u]], [[5, 5], undefined])
 })

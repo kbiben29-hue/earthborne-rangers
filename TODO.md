@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-28):** 445 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-28):** 454 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -139,8 +139,10 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   of 213 (moved here from 17c: it hands out the mirth). Tests in `spire.test.ts`, readings in `docs/spire.md`.
 - [x] (2026-12-28) **17b3. Spire in Bloom: Buzzkill** (04030B) and how the festival ends: 1.211A–C, 1.213 and 215. Tests in `spire.test.ts`,
   readings in `docs/spire.md`.
-- [ ] **17c. Spire in Bloom: the people and features.** 204, 206–209, 211 (attaching Parental Bond), 212, 214, with their parts, and the new Spire's entry 5.
-  Entries that only send you on go in `SPIRE_SIGNPOSTS`. Done as in step 5: a test lists all 104.
+- [x] (2026-12-28) **17c. Spire in Bloom: Raemon, the Broken Sculpture, Bo, Olyv and the villagers.** 206–209 with their parts, and 214. Tests in `spire.test.ts`,
+  readings in `docs/spire.md`.
+- [ ] **17c2. Spire in Bloom: Etra, and the rest.** 204 with its parts (energy of one aspect for another, also Rousing Speech), 211 (attaching Parental Bond),
+  212 with its parts (travel straight away), and the new Spire's entry 5. Entries that only send you on go in `SPIRE_SIGNPOSTS`. Done as in step 5: a test lists all 104.
 - [ ] **18. Shadow of the Storm: places, features and effigies.** Cards 04076–04101 that aren't beings: The Otherwoods, Sentinel Peak, The
   Undergrove, Nimbus Facility, Glade of Effigies, Transdimensional Rift and the rest. Done when none is by hand.
 - [ ] **19. Shadow of the Storm: beings, and its Ranger cards.** Snowtrodding Hare, Viv Terra, Oz Terra, Nimbus Spirit (both), Prismatic Elk, Remi

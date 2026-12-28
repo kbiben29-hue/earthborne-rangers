@@ -79,7 +79,7 @@ test('Deeper Motives only counts at Tumbledown; Return Trip only for harm', () =
 	g = quiet({ missions: dm, location: '01413' })
 	putPathInPlay(g, by('Spirit Speaker Nal'), 0)
 	assert.equal(guide(g)?.entry, '92')
-	for (const [how, e] of [['harm', '1.204'], ['progress', '206']] as const) {
+	for (const [how, e] of [['harm', '1.204'], ['progress', '206.3']] as const) {
 		g = quiet({ packs: ['SiB'], missions: [{ id: '04034', side: 'B' }] })
 		const u = putPathInPlay(g, by('Raemon', 'SiB'), 0)
 		assert.equal(guide(g)?.entry, '206')

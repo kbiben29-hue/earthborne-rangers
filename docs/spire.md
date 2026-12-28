@@ -31,7 +31,7 @@
   Once her mission is completed Deadfall is out of the Valley set (`goneForGood()`).
 - Our readings: Pollen Collection is offered only if you don't have it and haven't completed it; the Adaptive Glass Shard is one unlocked reward (a deck may take 2 copies, the 4 aren't counted).
 - The festival's calendar and the places (step 17b): `do: 'forecast'` writes a weather under days (`g.tracker.weather` → `Campaign.dayWeather`, read by `dailyWeather()`);
-  `withBox()` in campaign.ts = the box ticked on the campaign page; `guideOf()` = whose guide an entry above a day is in; `SPIRE_SIGNPOSTS` = 201–203 and 205.
+  `withBox()` in campaign.ts = the box ticked on the campaign page; `guideOf()` = whose guide an entry above a day is in; `SPIRE_SIGNPOSTS` = entries that only send you on.
 - Our readings: Wild Growth replaces a fixed weather (difficulty setting) too; joining after day 8, 216.1 goes above the next perfect day, today included if it hasn't begun;
   216.2 completes the festival missions still open, on whichever side; Festival Grounds put into play by 1.222 keeps its 2 tasks.
 - The festival (step 17b2), mission 04031: goals `grounds` (every Ranger token on Festival Grounds) and 3 time; Attend belongs to Festival Grounds (`givesTest()`); `marks.mirth`,
@@ -43,3 +43,7 @@
   (`subjectClears()`). The bees: `traitsOf()`, `threshold()`, `startTokens()`. `festive()` says 213 or 215. In `guide.ts`: `sting`, `mirthOn`, `packUp`, and `evening` on `endDay`.
 - Our readings: with no mirth at all when 1.211 is read, the bees arrive and the festival is lost at once; mirth on Buzzkill itself counts, and can be the one discarded at refresh;
   the mission's end and the Floral Cloak are for any amount of mirth (1.213); 215 also takes the place of the villagers' entry; a human cleared by Ranger tokens reads nothing.
+- The people on the road (step 17c), 206–209 and 214: `restock` = supplies from features back on Raemon (condition `marked`), `resolve` = each Ranger may resolve a card's challenge effect,
+  `wares` = step `gratitude` with `or` (a free gear, or fatigue soothed). Once `OLYV EARNED HER CLOAK` is written, `setAll()` has her in The Valley, not Lone Tree Station.
+- Our readings: Raemon with more supplies (206.4) stays without his progress; 206.5 needs only The Hearty Brew in play, as printed; exactly 4 XP earns the cloak (209.4 lists 4 twice);
+  the Lost Letter is offered only if you never had it; Letter from Bo counts as being on Lost Letter; Tracking Destruction counts whichever side is up.

@@ -5,7 +5,7 @@ import { card } from '../data/data'
 import type { Step } from './dsl'
 import type { Prompt } from './types'
 import { missionTitle, shortName, type MissionPick } from './missions'
-import { CROSSING, DEADFALL, GROUNDS, LETTER_FOUND, OLYV, RAEMON, SEAL_BROKEN, WILD_GROWTH } from './spire'
+import { CROSSING, DEADFALL, GROUNDS, LETTER_FOUND, OLYV, RAEMON, SCULPTURE, SEAL_BROKEN, WILD_GROWTH } from './spire'
 
 export type When =
 	/** Written on the tracker ("If you've …"). */
@@ -37,6 +37,8 @@ export type When =
 	| { busy: true }
 	/** This card or mission is in play with at least this many tokens of its own (supplies, a seal). */
 	| { holds: { id: string; min: number } }
+	/** A feature in play has at least one of these on it (a box of supplies). */
+	| { marked: 'supply' }
 	/** A Ranger has the Biscuit Basket equipped. */
 	| { basket: true }
 	| { not: When }
@@ -108,6 +110,12 @@ export type Do =
 	| { do: 'turn'; id: string; /** To its first side again. */ back?: boolean }
 	/** More tokens of its own on this card (Raemon's supplies). */
 	| { do: 'stock'; id: string; n: number }
+	/** Up to this many boxes of supplies, from features the players choose, back on Raemon. */
+	| { do: 'restock'; n: number }
+	/** Each Ranger in turn may resolve this challenge effect of the card. */
+	| { do: 'resolve'; id: string; sym: 'sun' | 'mountain' | 'crest' }
+	/** Each Ranger may equip a gear from their hand for free, or else soothes. */
+	| { do: 'wares'; or: number }
 	/** Once what this entry puts into play is there. */
 	| { do: 'afterwards'; then: Do[] }
 	/** Progress per Ranger on the predator of Confront. */
@@ -501,6 +509,11 @@ const fun = (n: number, ...who: string[]): Do[] => [...(who.length ? who.map((id
 const friends: Do[] = [DACE, ORLIN, TOLLIN, BO, RAEMON].map((id) => ({ do: 'shuffleIn', id, n: 1 }))
 /** The bees are gone, whichever way. */
 const beesGone: Do[] = [{ do: 'packUp', ids: [HIVE, SWARM] }, { do: 'event', text: 'SAVED THE FESTIVAL' }, { do: 'go', entry: '1.213', pack: 'SiB' }]
+/** Olyv joins Bo, with what she learned if she's a Ranger by now. */
+const EARNED = 'OLYV EARNED HER CLOAK'
+const olyvToo: Do = { do: 'if', when: { inPlay: OLYV }, then: [], else: [{ do: 'beside', id: OLYV, who: BO, any: true }, { do: 'if', when: { event: EARNED }, then: [{ do: 'stock', id: OLYV, n: 4 }] }] }
+const DRINK = 'SHARED A DRINK'
+const BREW = '01359'
 /** No tasks on Festival Grounds. */
 const ready: Do = { do: 'steps', steps: [{ k: 'remTok', what: 'tokens', amt: { n: 9 }, to: { r: 'named', name: 'Festival Grounds' } }], says: 'takes the tasks off Festival Grounds' }
 
@@ -1365,10 +1378,97 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 			[null, '213.7'],
 		]),
 		...Object.fromEntries(['213.1', '213.2', '213.3', '213.4', '213.5', '213.7'].map((e) => [e, []])),
-		'213.5a': [{ do: 'if', when: { inPlay: OLYV }, then: [], else: [{ do: 'beside', id: OLYV, who: BO, any: true }, { do: 'if', when: { event: 'OLYV EARNED HER CLOAK' }, then: [{ do: 'stock', id: OLYV, n: 4 }] }] }],
-		'213.6': [{ do: 'if', when: { event: 'SHARED A DRINK' }, then: [{ do: 'stock', id: RAEMON, n: 4 }] }],
+		'213.5a': [olyvToo],
+		'213.6': [{ do: 'if', when: { event: DRINK }, then: [{ do: 'stock', id: RAEMON, n: 4 }] }],
 		...Object.fromEntries(['213.8', '213.9', '213.10', '213.11', '213.12', '213.13', '213.14'].map((e) => [e, fun(1)])),
 		'213.12a': fun(2, BO, OLYV),
+		// Raemon, Caravaneer: worn out, on Return Trip, or taken for a drink
+		'206': signpost(
+			RAEMON,
+			[[{ event: DRINK }, '206.1'], [null, '206.2']],
+			[[{ on: { id: SUPPLY, side: 'B' } }, '206.3'], [{ event: DRINK }, '206.4'], [{ inPlay: BREW }, '206.5'], [{ helping: RAEMON }, '206.6'], [null, '206.7']],
+			'206.8',
+		),
+		'206.1': [{ do: 'stock', id: RAEMON, n: 4 }],
+		'206.2': [],
+		'206.3': [
+			{ do: 'keep', id: RAEMON },
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Pick up fallen supplies', card: RAEMON, not: { not: { marked: 'supply' } }, then: [{ do: 'restock', n: 2 }] },
+					{ label: 'Take a breather', card: 'here', then: rest(2) },
+				],
+			},
+		],
+		'206.4': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Look through his wares (he stays)', card: RAEMON, then: [{ do: 'keep', id: RAEMON }, { do: 'stock', id: RAEMON, n: 4 }, { do: 'resolve', id: RAEMON, sym: 'mountain' }] },
+					{ label: 'Say goodbye', card: 'here', then: rest(2) },
+				],
+			},
+		],
+		'206.5': [{ do: 'helped', id: RAEMON }, ...rest(2), { do: 'event', text: DRINK }],
+		'206.6': keepOn(RAEMON, 2),
+		'206.7': offer(RAEMON, 'Take him somewhere to rest: The Hearty Brew', 2),
+		'206.8': DAY_ENDS,
+		// Broken Sculpture: the way to Deadfall
+		'207': signpost(SCULPTURE, [[null, '207.1']], [[{ met: { id: TRACKING } }, '207.3'], [null, '207.2']]),
+		'207.1': [],
+		'207.2': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Track down Deadfall', card: TRACKING, then: [{ do: 'gain', id: TRACKING, side: 'A' }] },
+					{ label: 'Another time', card: SCULPTURE, then: rest(2) },
+				],
+			},
+		],
+		'207.3': rest(2),
+		// Bo Talos: his letter, and his old friend
+		'208': signpost(
+			BO,
+			[[RECONCILED, '208.1'], [{ on: { id: LETTER } }, '208.2'], [{ done: { id: LETTER, side: 'A' } }, '208.3'], [null, '208.4']],
+			[[RECONCILED, '208.5'], [{ on: { id: LETTER } }, '208.6'], [{ all: [{ done: { id: LETTER, side: 'A' } }, { inPlay: OLYV }] }, '208.7'], [null, '208.8']],
+			'208.9',
+		),
+		'208.1': [],
+		'208.2': [],
+		'208.3': [olyvToo],
+		'208.4': [],
+		'208.5': [{ do: 'wares', or: 2 }],
+		'208.6': rest(2),
+		'208.7': [{ do: 'discard', id: OLYV }, ...rest(4), { do: 'reward', id: '04202' }, { do: 'event', text: 'FRIENDS RECONCILED' }],
+		'208.8': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Look for his letter', card: LETTER, not: { met: { id: LETTER } }, then: [{ do: 'gain', id: LETTER, side: 'A' }] },
+					{ label: 'Sorry, no time', card: BO, then: rest(2) },
+				],
+			},
+		],
+		'208.9': DAY_ENDS,
+		// Olyv: on the trail with you until she has learned enough
+		'209': signpost(OLYV, [[{ event: EARNED }, '209.1'], [null, '209.2']], [[{ event: EARNED }, '209.3'], [{ helping: OLYV }, '209.4'], [null, '209.5']], '209.6'),
+		'209.1': [{ do: 'stock', id: OLYV, n: 4 }],
+		'209.2': [],
+		'209.3': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Let her tag along', card: OLYV, then: [{ do: 'keep', id: OLYV }, { do: 'stock', id: OLYV, n: 2 }] },
+					{ label: 'Say goodbye', card: 'here', then: rest(2) },
+				],
+			},
+		],
+		'209.4': [{ do: 'if', when: { holds: { id: OLYV, min: 4 } }, then: [{ do: 'helped', id: OLYV }, { do: 'event', text: EARNED }, ...rest(2)], else: [{ do: 'keep', id: OLYV }] }],
+		'209.5': offer(OLYV, 'Train her on the trail', 2),
+		'209.6': DAY_ENDS,
+		// The villagers, hurt
+		'214': [{ do: 'fatigue', n: 5 }],
 		// Around Spire while it's under attack
 		'1.224': [{ do: 'shuffleIn', id: POLYP, n: 1 }, { do: 'shuffleIn', id: SEEKER, n: 3 }, { do: 'if', when: { at: CROSSING }, then: [noRaemon] }],
 		'201': village([]),
@@ -1404,7 +1504,7 @@ export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | 
 }
 /** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
 const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69', '1.48', '70', '71', '72', '74', '76', '77', '78', '80', '81', '82', '83', '84', '85', '86', '87', '90', '91', '92', '93']
-const SPIRE_SIGNPOSTS = ['201', '202', '203', '205', '213', '215']
+const SPIRE_SIGNPOSTS = ['201', '202', '203', '205', '206', '207', '208', '209', '213', '215']
 /** Whose guide an entry written on the tracker is in, when its number is only in a box's own. */
 export const guideOf = (entry: string): string | undefined => (!ENTRIES.Core[entry] && ENTRIES.SiB[entry] ? 'SiB' : undefined)
 /** Entries where challenge cards say which line to read: how many the game draws as the entry comes up. */
@@ -1479,6 +1579,12 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return test({ on: { id: d.id, side: 'A' } }) ? [`turns ${missionTitle(d.id)} over to ${missionTitle(d.id, 'B')} and puts the one it’s about into play within reach of a Ranger you choose`] : []
 			case 'stock':
 				return [`adds ${d.n} ${(card(d.id).tokens?.name ?? 'tokens').toLowerCase()} to ${card(d.id).name}`]
+			case 'restock':
+				return [`moves ${d.n} supplies from features you choose to ${card(RAEMON).name}`]
+			case 'resolve':
+				return [`lets each Ranger resolve ${card(d.id).name}’s ${d.sym} effect`]
+			case 'wares':
+				return [`lets each Ranger equip a gear from their hand for free, or soothe ${d.or} fatigue`]
 			case 'afterwards':
 				return guideSays(d.then, test, day)
 			case 'calm':
@@ -1575,7 +1681,7 @@ export const optionsOf = (d: Extract<Do, { do: 'choose' }>, test: (w: When) => b
 export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: string): boolean =>
 	list.every((d) => {
 		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
-		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'ride', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
+		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'restock', 'resolve', 'wares', 'ride', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
 		const next = entryDoes(d.entry, d.pack ?? 'Core', story)
 		return !!next && asksNothing(next, test, story)
 	})

@@ -2120,10 +2120,11 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		}
 		case 'gratitude': {
 			const R = g.rangers[r]
-			const { gear, hand } = thanks(g, r)
+			const { gear: mine, hand } = thanks(g, r)
+			const gear = s.or ? [] : mine
 			const p = job.picks[`${key}h`]
 			if (hand.length && !p) {
-				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `${R.name}: equip a gear from your hand for free?${gear.length ? ' Or skip, to add 2 tokens to one of your equipped gear.' : ''}`, ranger: r, key: `${key}h`, from: 'hand', options: hand, optional: true })
+				g.queue.unshift({ kind: 'pickHand', title: job.title, text: `${R.name}: equip a gear from your hand for free?${gear.length ? ' Or skip, to add 2 tokens to one of your equipped gear.' : s.or ? ` Or skip, to soothe ${s.or} fatigue.` : ''}`, ranger: r, key: `${key}h`, from: 'hand', options: hand, optional: true })
 				return 'wait'
 			}
 			if (p && p[0] >= 0) {
@@ -2135,6 +2136,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				inline(g, () => gearPlayed(g, r, uid))
 				return 'ok'
 			}
+			if (s.or) soothe(g, r, s.or)
 			if (!gear.length) return 'ok'
 			const to = job.picks[`${key}t`]
 			if (!to) {
@@ -4847,6 +4849,7 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 	if ('helping' in w) return missionsUp(g).some((m) => HANDS.includes(m.id) && m.attachedTo != null && g.inst[m.attachedTo]?.id === w.helping)
 	if ('busy' in w) return !freeHand(g)
 	if ('holds' in w) return Object.values(g.inst).some((i) => i.id === w.holds.id && !i.faceDown && i.tokens >= w.holds.min)
+	if ('marked' in w) return inPlay(g).some((i) => !!i.marks?.[w.marked] && typeOf(g, i.uid) === 'Feature')
 	if ('basket' in w) return Object.values(g.inst).some((i) => i.id === '01417' && i.zone === 'player')
 	if ('event' in w) return written(g).some((e) => e.toUpperCase().replace(/’/g, "'").includes(w.event.replace(/’/g, "'")))
 	if ('day' in w) return w.day.includes(g.day)
@@ -5090,6 +5093,38 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			if (!it) break
 			it.tokens += d.n
 			log(g, `${d.n} ${(card(d.id).tokens?.name ?? 'tokens').toLowerCase()} added to ${nameOf(g, it.uid)}.`)
+			break
+		}
+		case 'restock': {
+			const to = thisOne(g, RAEMON)
+			for (let k = 0; to && k < d.n; k++) {
+				const taken = Array.from({ length: k }, (_, j) => job.picks[`${key}:${j}`]?.[0])
+				const from = inPlay(g).filter((i) => typeOf(g, i.uid) === 'Feature' && mark(g, i.uid, 'supply') > taken.filter((u) => u === i.uid).length).map((i) => i.uid)
+				if (!from.length) break
+				const p = from.length === 1 ? from : choose(g, job, `${key}:${k}`, from, 1, `${job.title}: pick up a box of supplies from which feature?`)
+				if (!p) return 'wait'
+				job.picks[`${key}:${k}`] = p
+			}
+			for (let k = 0; to && k < d.n; k++) {
+				const u = job.picks[`${key}:${k}`]?.[0]
+				if (u == null) break
+				addMark(g, u, 'supply', -1)
+				to.tokens++
+			}
+			break
+		}
+		case 'resolve': {
+			// one job per Ranger, right after this entry (he's still clearing: his own job is behind these)
+			const it = thisOne(g, d.id)
+			const eff = it && P(g, it.uid).challenge[d.sym]
+			if (!it || !eff) break
+			const order = g.rangers.map((_, k) => (g.lead + k) % nRangers(g))
+			g.jobs.splice(g.jobs.indexOf(job) + 1, 0, ...order.map((r): Job => ({ ...afterSetup(g, []), title: `${nameOf(g, it.uid)}: ${rangerName(g, r)}`, ranger: r, src: it.uid, eff })))
+			break
+		}
+		case 'wares': {
+			const order = g.rangers.map((_, k) => (g.lead + k) % nRangers(g))
+			g.jobs.splice(g.jobs.indexOf(job) + 1, 0, ...order.map((r): Job => ({ ...afterSetup(g, []), title: `${job.title}: ${rangerName(g, r)}`, ranger: r, eff: { text: '', pre: [], steps: [{ k: 'gratitude', or: d.or }], auto: true } })))
 			break
 		}
 		case 'afterwards':
@@ -7749,7 +7784,9 @@ export function setAll(g: Game, name: string): string[] {
 	const lost = goneForGood(g)
 	const all = (n: string) => packs.flatMap((p) => setCards(p, n)).filter((id) => (!calm || id !== GUARDIAN) && !lost.includes(id))
 	const found = all(name)
-	const out = found.length ? found : all(name.replace(/^The /, '')).length ? all(name.replace(/^The /, '')) : all(`The ${name}`)
+	let out = found.length ? found : all(name.replace(/^The /, '')).length ? all(name.replace(/^The /, '')) : all(`The ${name}`)
+	// "Permanently move Olyv to the Valley set" (entry 209.4)
+	if (packs.includes('SiB') && written(g).some((e) => /^olyv earned her cloak/i.test(e))) out = [...out.filter((id) => id !== OLYV), ...(/^(The )?Valley$/.test(name) ? [OLYV] : [])]
 	// "Permanently move Tala to the Tumbledown set" (entry 84.11)
 	if (!written(g).some((e) => /^found tala a home/i.test(e))) return out
 	return [...out.filter((id) => id !== '01322'), ...(name === 'Tumbledown' ? ['01322'] : [])]
