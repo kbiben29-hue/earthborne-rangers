@@ -240,6 +240,7 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	const r = get('refresh')
 	if (r !== undefined) p.refresh = effect(r)
 	p.refresh = make('refresh') ?? p.refresh
+	p.startOfDay = make('morning') ?? p.startOfDay
 	const e = get('enters')
 	if (e !== undefined) p.enters = effect(e)
 	p.enters = make('enters') ?? p.enters

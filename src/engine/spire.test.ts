@@ -56,7 +56,7 @@ const chal = (g: Game, u: number, sym: 'sun' | 'mountain' | 'crest') => run(g, u
 const role = (g: Game) => g.inst[g.rangers[0].roleUid]
 
 test('none of these cards is by hand any more', () => {
-	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029', '04033', '04034'])
+	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029', '04032', '04033', '04034'])
 		for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
 })
 
@@ -495,4 +495,74 @@ test('Return Trip: supplies fall off by the feature with the fewest, and come ba
 	const tie = structuredClone(g)
 	put(tie, 'Busy Marketplace')
 	assert.equal(sun(tie).queue[0]?.kind, 'choose')
+})
+
+test('Lost Letter: a letter on each feature away from pivotal places; Search reads one of seven entries', () => {
+	const { g, m } = onMission('04032', 'A', '01384')
+	assert.ok(!CARDS[g.inst[g.location].id].pivotal)
+	const a = put(g, 'Busy Marketplace')
+	assert.equal(g.inst[a].marks?.letter, 1)
+	assert.equal(g.inst[put(g, 'Local Townsfolk')].marks?.letter, undefined)
+	const far = onMission('04032', 'A', '01377').g
+	assert.ok(CARDS['01377'].pivotal)
+	assert.equal(far.inst[put(far, 'Busy Marketplace')].marks?.letter, undefined)
+	const tests = availableTests(g, 0).filter((t) => t.name === 'Search')
+	assert.deepEqual(tests.map((t) => t.src), [a])
+	let p = structuredClone(g)
+	p.phase = 'turns'
+	p.rangers[0].energy.AWA = 5
+	p = apply(p, { t: 'test', ranger: 0, src: a, test: tests[0].test })
+	p = apply(p, { t: 'commit', energy: 5, discards: [], extra: 0 })
+	for (let k = 0; k < 20 && !(p.queue[0]?.kind === 'ask' && p.queue[0].options?.length === 7); k++) p = settleOne(p)
+	const h = p.queue[0]
+	assert.ok(h.kind === 'ask' && h.cards?.length === 7 && h.options![2] === 'Entry 1.212')
+	assert.deepEqual([p.inst[a].marks?.letter, p.inst[a].progress], [0, 1])
+	p = apply(p, { t: 'answer', yes: false, pick: 2 })
+	assert.ok(p.queue[0].kind === 'guide' && p.queue[0].entry === '1.212' && p.queue[0].pack === 'SiB')
+	assert.deepEqual([p.inst[m].checked, p.inst[m].boxes], [['1.212'], 0])
+	assert.ok(!availableTests(p, 0).some((t) => t.name === 'Search'))
+})
+const settleOne = (g: Game): Game => {
+	const h = g.queue[0]
+	return h?.kind === 'choose' ? apply(g, { t: 'choose', uids: h.options.slice(0, h.min) }) : h?.kind === 'ask' ? apply(g, { t: 'answer', yes: false }) : g
+}
+
+test('Letter from Bo: found letters start the day equipped, with a seal unless it was broken', () => {
+	const day = (events: string[], side: 'A' | 'B' = 'A') => {
+		const g = settle(newDay({ seed: 5, day: 4, rangers: [ranger('UndauntedSeeker', 'Ash')], location: '01384', terrain: 'woods', weather: '01373', missions: [{ id: '04032', side, day: 2 }], packs: ['SiB'], events }))
+		return { g, m: g.inst[g.missions[0]] }
+	}
+	assert.equal(day([]).m.side, 'A')
+	const found = day(["FOUND BO’S LETTER (day 3)"])
+	assert.deepEqual([found.m.side, found.m.zone, found.m.owner, found.m.tokens, found.m.since], ['B', 'player', 0, 1, 2])
+	assert.ok(!Object.values(found.g.inst).some((i) => i.marks?.letter))
+	assert.equal(day(["FOUND BO'S LETTER (day 3)", 'BROKE THE SEAL (day 3)']).m.tokens, 0)
+	// a campaign saved with the letter's side up still starts
+	assert.deepEqual([day(["FOUND BO'S LETTER (day 3)"], 'B').m.side, day([], 'B').m.zone], ['B', 'player'])
+})
+
+test('Letter from Bo: Peek, the injury Response of its owner, and Olyv', () => {
+	const { g, m } = onMission('04032', 'B')
+	Object.assign(g.inst[m], { zone: 'player', owner: 0, tokens: 1 })
+	const peek = (x: Game, r: number) => availableTests(x, r).some((t) => t.name === 'Peek')
+	assert.deepEqual([peek(g, 0), peek(g, 1)], [true, false])
+	const hurt = (x: Game, r: number) => {
+		x = structuredClone(x)
+		addJob(x, { title: 'x', eff: { text: '', pre: [], steps: [{ k: 'injury', amt: { n: 1 }, who: 'you' }], auto: true }, src: null, ranger: r })
+		return nudge(x)
+	}
+	const other = hurt(g, 1)
+	assert.deepEqual([other.inst[m].tokens, other.queue.length], [1, 0])
+	const own = hurt(g, 0)
+	assert.equal(own.inst[m].tokens, 0)
+	assert.ok(own.queue[0].kind === 'guide' && own.queue[0].entry === '1.216A')
+	assert.ok(!peek(own, 0))
+	const again = hurt(settle(own), 0)
+	assert.equal(again.queue.length, 0)
+	const read = run(g, m, parsedOf('04032', 'B').tests[0].success)
+	assert.ok(read.inst[m].tokens === 0 && read.queue[0].kind === 'guide' && read.queue[0].entry === '1.216')
+	put(g, 'Olyv, Ranger Aspirant')
+	const met = nudge(g)
+	assert.deepEqual(met.queue.flatMap((q) => (q.kind === 'guide' ? [q.entry] : [])), ['1.214'])
+	assert.equal(nudge(settle(met)).queue.length, 0)
 })

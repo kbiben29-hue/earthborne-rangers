@@ -97,10 +97,10 @@ export const CLOUD_EFFECTS: Partial<Record<'sun' | 'mountain' | 'crest', Effect>
 }
 
 /** What the tokens on a mission (or on a card because of it) are called, where the card itself doesn't say. */
-export const MISSION_TOKENS: Record<string, string> = { '03361A': 'trail', '03362A': 'survey', '03364A': 'cube', '03364B': 'cube', '03365A': 'spore', '03365B': 'spore', '03366A': 'adapter', '03366B': 'error', '03354A': 'power', '01398A': 'power', '03370B': 'fracture', '03371B': 'fracture', '04033B': 'pollen' }
+export const MISSION_TOKENS: Record<string, string> = { '03361A': 'trail', '03362A': 'survey', '03364A': 'cube', '03364B': 'cube', '03365A': 'spore', '03365B': 'spore', '03366A': 'adapter', '03366B': 'error', '03354A': 'power', '01398A': 'power', '03370B': 'fracture', '03371B': 'fracture', '04033B': 'pollen', '04032B': 'seal' }
 
 /** Rattling the Cage: the entry to read at the start of the day, by days since it was received. */
 export const RATTLING: Record<number, string> = { 3: '196.1', 6: '196.2', 9: '196.3', 11: '196.4', 12: '196.5', 13: '196.6' }
 
-/** The other side of these isn't written on the campaign tracker: the next day starts on side A again, with the same bubbles. */
-export const SAME_LINE = ['01428', '03368', '03374', '03375', '03376']
+/** The other side of these isn't written on the campaign tracker: the next day starts on side A again, with the same bubbles (Lost Letter then flips by itself). */
+export const SAME_LINE = ['01428', '03368', '03374', '03375', '03376', '04032']

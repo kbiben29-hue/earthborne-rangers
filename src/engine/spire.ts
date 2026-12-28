@@ -20,6 +20,11 @@ export const RAEMON = '04015'
 /** Flower Collection: Sunberry Bramble, Tryptafolium, Hanging Cherry Moss. */
 export const FLOWERS = ['01266', '01297', '01286']
 
+/** Lost Letter: what is on the tracker once it's found / opened, and the entries a search can lead to. */
+export const LETTER_FOUND = "FOUND BO'S LETTER"
+export const SEAL_BROKEN = 'BROKE THE SEAL'
+export const LETTER_ENTRIES = ['1.202', '1.208', '1.212', '1.215', '1.217', '1.221', '1.223']
+
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
 const self = { r: 'self' } as const
 const that = { r: 'that' } as const
@@ -141,6 +146,14 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	...young('04028', 'Skittish Opilion'),
 	'04021A:sun': built('Ready the being with Parental Bond attached.', [{ k: 'ready', to: { r: 'each', f: { bonded: true, exhausted: true } } }]),
 	'04025A:sun': built('Move this being to the same area as the being with Parental Bond attached.', [{ k: 'move', to: self, area: 'sameAsThat', when: { c: 'not', x: { c: 'thatIs', f: { sameArea: true } } } }], { c: 'exists', f: { bonded: true }, bind: true }),
+	// Lost Letter / Letter from Bo (Search belongs to the features with a letter: givesTest(); the Response: injure())
+	'04032A:morning': built("If you have FOUND BO'S LETTER, flip this mission and choose a Ranger to equip it.", [{ k: 'mission', act: 'morning' }]),
+	'04032A:test0': built('Discard a letter from this feature, add 1[progress] to it, and read one of the seven entries.', [
+		{ k: 'mission', act: 'mail' },
+		{ k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'target' } },
+		{ k: 'mission', act: 'whereNext' },
+	]),
+	'04032B:ab0': built('Discard 1 seal from this card. [guide] 1.216A', [off('tokens', 1, self), { k: 'guide', entry: '1.216A' }]),
 	// Flower Collection / Pollen Collection (the test belongs to the cards with pollen: givesTest())
 	'04033A:ab0': byEngine,
 	'04033B:test0': built('Move 1 pollen from this card to the Pollen Collection mission. If your effort is 3 or more, move 2 pollen instead.', [{ k: 'mission', act: 'gather' }]),

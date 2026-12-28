@@ -18,3 +18,7 @@
   `arrivedWith()` = "Arrive at … with …" checked by the game. Pollen Collection's test belongs to the cards with pollen (`givesTest()`). Supplies on features = `marks.supply`.
 - Our readings: Wild Growth and Pollen Clouds are cards with pollen too, so they have the Collect test; if Raemon is already exhausted no box falls off; with no
   feature, or no supplies left, he is only exhausted; a tie for the fewest supplies is the players' choice. Pollen on the mission isn't kept overnight.
+- Mission 04032, Lost Letter / Letter from Bo: `marks.letter` on features (`missionsOnEnter()`), Search belongs to them (`givesTest()`), acts `morning` / `mail` / `whereNext`; the
+  entries already read stay in the mission's `checked`. The seal is the gear's token (`startTokens()`), its Response is in `injure()`, Olyv is a goal (`GOALS`).
+- Our readings: you choose which of the seven entries to read, and may read one again (it says "read before"); once the tracker says FOUND BO'S LETTER no more letters are
+  added; the Response is for injuries of the Ranger who has the letter, and must resolve; without a seal there is no Peek; entry 1.214 is given once a day.

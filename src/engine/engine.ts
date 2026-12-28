@@ -8,7 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
-import { BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
+import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -259,6 +259,7 @@ const startTokens = (g: Game, id: string, side: 'A' | 'B') => {
 	const c = card(id)
 	if (id === WILD_GROWTH && side === 'B') return 4 // Pollen Clouds (printed on the card, not in game.json)
 	const t = side === 'B' && c.B?.tokens ? c.B.tokens : c.tokens
+	if (id === '04032' && side === 'B') return happened(g, SEAL_BROKEN) ? 0 : 1 // Letter from Bo: its seal
 	return t ? t.n * (t.per ? nRangers(g) : 1) : 0
 }
 function addInst(g: Game, id: string, zone: Inst['zone'], owner: number | null, kind: Inst['kind'], side: 'A' | 'B' = 'A'): number {
@@ -400,6 +401,9 @@ export function injure(g: Game, r: number, n = 1, raw = false) {
 		if (!raw && offerPrevention(g, { e: 'wouldInjury', ranger: r }, { k: 'hurt', what: 'injury', n: 1, why: '' })) continue
 		R.injuries++
 		log(g, `${R.name} suffers an injury (${R.injuries}).`)
+		// Letter from Bo: "After you suffer an injury, discard 1 seal from this card."
+		const letter = mission(g, '04032B')
+		if (letter?.tokens && letter.zone === 'player' && letter.owner === r) addJob(g, { title: nameOf(g, letter.uid), eff: parsedOf('04032', 'B').abilities[0].effect, src: letter.uid, ranger: r })
 		// The Stouthearted Guardian: "When you would discard your fatigue stack due to an injury, discard this tale instead."
 		const tale = attachments(g, R.roleUid).find((i) => /When you would discard your fatigue stack due to an injury, discard this tale instead/i.test(flat(i.id)))
 		if (tale && R.fatigue.length) addJob(g, { title: nameOf(g, tale.uid), eff: { text: '', pre: [], steps: [{ k: 'either', a: [{ k: 'discard', to: { r: 'self' } }], b: [{ k: 'dropFatigue' }], la: `Discard ${nameOf(g, tale.uid)} instead of your fatigue stack`, lb: 'Discard my fatigue stack' }], auto: true }, src: tale.uid, ranger: r }, 'front')
@@ -3500,6 +3504,7 @@ function missionsOnEnter(g: Game, uid: number, r: number) {
 		if (key === '01421A' && traitsOf(g, uid).includes('flora')) markCard(g, uid, m, 1)
 		legacyOnEnter(g, m, uid, r)
 		if (typeOf(g, uid) !== 'Feature') continue
+		if (key === '04032A' && !card(at).pivotal && !happened(g, LETTER_FOUND)) addMark(g, uid, 'letter', 1)
 		if (key === '01429A' && !/Ranger Station/i.test(card(at).traits ?? '')) markCard(g, uid, m, 2)
 		if (ATTACH_AT[key]?.includes(at) && m.attachedTo == null && !m.checked?.includes(at))
 			addJob(g, {
@@ -3724,6 +3729,8 @@ function missionFlipped(g: Game, m: Inst) {
 	// Lure / Confront and Accommodation / Intervention stay the same line on the tracker
 	if (m.id !== '01418' && !SAME_LINE.includes(m.id)) Object.assign(m, { since: g.day, boxes: 0, checked: undefined })
 	if (m.id === '03368') return m.side === 'B' ? addJob(g, { title: nameOf(g, m.uid), eff: { text: '', pre: [], steps: [{ k: 'mission', act: 'dream' }], auto: true }, src: m.uid, ranger: g.lead }) : wakeUp(g)
+	// Lost Letter: nobody searches for it any more
+	if (m.id === '04032' && m.side === 'B') for (const i of Object.values(g.inst)) delete i.marks?.letter
 	if (m.id === '03369' && m.side === 'A') Object.assign(m, { zone: 'surroundings', owner: null })
 	if (m.side === 'B' && ['01428', '01429', '03361', '03362', '03367', '03369', '03374'].includes(m.id)) missionGained(g, m)
 	if (m.id === '03375') for (const i of Object.values(g.inst)) if (i.marks?.voice) delete i.marks.voice
@@ -3846,6 +3853,21 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 			sky.tokens++
 			log(g, `1 pollen moved from ${nameOf(g, p[0])} to ${nameOf(g, sky.uid)}.`)
 			return 'ok'
+		}
+		case 'morning':
+			if (m?.side === 'A' && happened(g, LETTER_FOUND)) flip(g, m.uid)
+			return 'ok'
+		case 'mail':
+			if (job.target != null) addMark(g, job.target, 'letter', -1)
+			return 'ok'
+		case 'whereNext': {
+			if (!m) return 'ok'
+			const seen = m.checked ?? []
+			const k = askCard(g, job, key, r, 'You searched for the letter. Which entry do you read?', LETTER_ENTRIES.map(() => m.id), false, LETTER_ENTRIES.map((e) => `Entry ${e}${seen.includes(e) ? ' (read before)' : ''}`))
+			if (k === null) return 'wait'
+			m.checked = [...new Set([...seen, LETTER_ENTRIES[k]])]
+			g.queue.unshift({ kind: 'guide', entry: LETTER_ENTRIES[k], why: `${nameOf(g, m.uid)}: your search`, pack: 'SiB' })
+			return 'pause'
 		}
 		case 'spill': {
 			const raemon = named(RAEMON)
@@ -4007,9 +4029,11 @@ function addMark(g: Game, uid: number, what: Mark, n: number) {
 	log(g, `${Math.abs(n)} ${what} ${n > 0 ? 'added to' : 'removed from'} ${nameOf(g, uid)}.`)
 }
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['04033B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
+const GIVERS = ['04032A', '04033B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
+		case '04032A':
+			return mark(g, uid, 'letter') > 0
 		case '04033B':
 			return pollenOn(g.inst[uid]) > 0
 		case '03365A':
@@ -4037,6 +4061,8 @@ function missionShut(g: Game, uid: number): string {
 	const m = g.inst[uid]
 	if (m.kind !== 'mission') return ''
 	switch (m.id + m.side) {
+		case '04032B':
+			return m.tokens ? '' : 'The seal is already broken.'
 		case '03363B':
 			return g.decks?.rescue?.length ? '' : 'You can only dig where the survey team is buried (the UNEXPLORED location).'
 		case '03365B':
@@ -4191,8 +4217,10 @@ function legacySubjectClears(g: Game, m: Inst, i: Inst, how: 'progress' | 'harm'
 	}
 	return null
 }
-function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes'): number {
+function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv'): number {
 	switch (what) {
+		case 'olyv':
+			return inPlay(g).some((i) => i.id === OLYV && !i.faceDown) ? 1 : 0
 		case 'notes':
 			return secretsWritten(written(g))
 		case 'progress':
@@ -4683,6 +4711,8 @@ function onTracker(g: Game, event: string, next: string[] = [], cross: string[] 
 	g.tracker = { ...t, events: [...t.events, event], next: [...t.next, ...next], cross: [...t.cross, ...cross] }
 	log(g, `Campaign tracker: ${event}.`)
 }
+/** Written on the campaign tracker, today's events too. */
+const happened = (g: Game, event: string) => written(g).some((e) => sameEvent(e, event))
 const written = (g: Game) => [...(g.events ?? []), ...(g.tracker?.events ?? []), ...(g.completed ?? []).map((c) => `Completed: ${missionTitle(c.id, c.side, c.subject)}`)]
 /** A mission the game adds by itself, as the entry just read says. */
 function gainMission(g: Game, id: string, side: 'A' | 'B' = 'A', subject?: string) {
