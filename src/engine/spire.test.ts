@@ -58,7 +58,7 @@ const chal = (g: Game, u: number, sym: 'sun' | 'mountain' | 'crest') => run(g, u
 const role = (g: Game) => g.inst[g.rangers[0].roleUid]
 
 test('none of these cards is by hand any more', () => {
-	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029', '04032', '04033', '04034', '04035'])
+	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029', '04031', '04032', '04033', '04034', '04035'])
 		for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
 })
 
@@ -658,6 +658,7 @@ const readOut = (g: Game, entry: string, pick = 0) => {
 	const read: string[] = []
 	for (let k = 0; k < 30 && x.queue.length; k++) {
 		const h = x.queue[0]
+		if (h.kind === 'dayOver') break
 		if (h.kind === 'guide') read.push(h.entry)
 		if (h.kind === 'guide' && !entryDoes(h.entry, h.pack)) assert.fail(`${h.pack} ${h.entry} is by hand`)
 		x = h.kind === 'ask' ? apply(x, { t: 'answer', yes: pick === 0, pick }) : h.kind === 'guide' ? apply(x, { t: 'guideRead' }) : h.kind === 'choose' ? apply(x, { t: 'choose', uids: h.options.slice(0, h.min) }) : assert.fail(h.kind)
@@ -833,7 +834,12 @@ test('203.1: the bees stay at Brookside', () => {
 
 test('203.2 and 205: everyone goes to the Festival Grounds, ready or not', () => {
 	const { g } = onMission('04031', 'A', BROOK)
-	const x = readOut(g, '203').g
+	// (everyone there: 1.209 comes next, step 17b2)
+	g.noDraw = true
+	const y = readOut(g, '203', 1)
+	assert.deepEqual(y.read.slice(1), ['203.2', '205', '1.209'])
+	const x = apply(apply({ ...g, queue: [{ kind: 'guide', entry: '203.2', why: 'test', pack: 'SiB' }] }, { t: 'guideRead' }), { t: 'guideRead' })
+	x.queue = []
 	const grounds = find(x, '04014')!
 	assert.deepEqual([x.rangers.map((R) => R.token), grounds.tokens], [[grounds.uid, grounds.uid], 2])
 	const done = readOut(tired(x), '205.2').g
@@ -841,7 +847,7 @@ test('203.2 and 205: everyone goes to the Festival Grounds, ready or not', () =>
 	assert.deepEqual(left(readOut(done, '205.2').g), [3, 3])
 	const later = structuredClone(g)
 	later.events = ['GROUNDS PREPARED (day 3)']
-	assert.equal(find(readOut(later, '203').g, '04014')!.tokens, 0)
+	assert.equal(find(readOut(later, '203', 1).g, '04014')!.tokens, 0)
 })
 
 test('Spire in Bloom ticked later starts on the next perfect day', () => {
@@ -854,4 +860,171 @@ test('Spire in Bloom ticked later starts on the next perfect day', () => {
 	assert.deepEqual(joins({ missions: [{ id: '04030', side: 'A', day: 8, note: '', boxes: 0 }] }), [])
 	assert.deepEqual(joins({ dayEntries: { 21: ['216.1', '12'] } }, false), [])
 	assert.deepEqual(withBox(c, 'SoS', true), { expansions: ['SoS'] })
+})
+
+// ---- step 17b2: the festival itself
+const FUN = '04031'
+const festival = () => {
+	const t = onMission(FUN, 'B', BROOK)
+	const u = put(t.g, 'Festival Grounds')
+	t.g.inst[u].tokens = 0
+	return { ...t, u }
+}
+
+test('every entry of the festival is in the table', () => {
+	for (const e of ['1.209', '1.210', '1.211', '213', ...Array.from({ length: 14 }, (_, k) => `213.${k + 1}`), '213.5a', '213.12a']) assert.ok(entryDoes(e, 'SiB'), e)
+})
+
+test('The Festivities Begin: the Thoroughfare set at Brookside; Attend only once no tasks are left', () => {
+	const t = newDay({ seed: 5, day: 14, rangers: [ranger('UndauntedSeeker', 'Ash')], location: BROOK, terrain: 'woods', weather: '01373', missions: [{ id: FUN, side: 'A' }], packs: ['SiB'] })
+	assert.ok([...t.pathDeck, ...Object.values(t.inst).map((i) => i.id)].includes('04012'))
+	const { g } = onMission(FUN, 'A', BROOK)
+	const u = put(g, 'Festival Grounds')
+	const attend = (x: Game) => availableTests(x, 0).filter((y) => y.name === 'Attend' && y.src === u)
+	g.inst[u].tokens = 1
+	assert.equal(attend(g).length, 0)
+	g.inst[u].tokens = 0
+	assert.equal(attend(g).length, 1)
+	g.rangers[1].token = u
+	g.rangers[0].energy.SPI = 5
+	let x = apply(g, { t: 'test', ranger: 0, src: u, test: attend(g)[0].test })
+	const q = x.queue[0]
+	assert.ok(q.kind === 'test')
+	x = apply(x, { t: 'commit', energy: 5, discards: [], extra: 0 })
+	assert.ok(x.queue[0].kind === 'guide' && x.queue[0].entry === '1.209')
+})
+
+test('1.209: camp and start in the morning, unless the festival ends tomorrow', () => {
+	const { g } = onMission(FUN, 'A', BROOK)
+	const u = put(g, 'Festival Grounds')
+	for (const R of g.rangers) R.token = u
+	const late = readOut(g, '1.209').g
+	assert.deepEqual([late.phase, late.ended?.camp, late.tracker?.above, up(late)], ['over', true, [{ day: 2, entry: '1.210' }], ['04031A']])
+	const last = structuredClone(g)
+	last.noDraw = true
+	last.tracker = { events: [], next: [], cross: [], above: [{ day: 2, entry: '216.3' }] }
+	assert.deepEqual(up(readOut(last, '1.209').g), ['04031B'])
+})
+
+test('1.209 now: straight to the refresh phase, with 1 time, the discard and the friends in the path deck', () => {
+	const { g } = onMission(FUN, 'A', BROOK)
+	const u = put(g, 'Festival Grounds')
+	for (const R of g.rangers) R.token = u
+	g.pathDeck = []
+	g.pathDiscard = ['04012']
+	g.noDraw = true
+	// something of the test still to come
+	addJob(g, { title: 'later', eff: { text: '', pre: [], steps: [{ k: 'injury', amt: { n: 1 }, who: 'you' }], auto: true }, src: null, ranger: 0 })
+	const x = readOut(g, '1.209', 1).g
+	assert.deepEqual([up(x), x.inst[x.missions[0]].tokens, x.round, x.phase], [['04031B'], 1, g.round + 1, 'turns'])
+	assert.deepEqual([x.rangers.map((R) => R.token), x.rangers[0].injuries, x.pathDiscard], [[null, null], 0, []])
+	assert.deepEqual(x.pathDeck.slice().sort(), ['01361', '01362', '01363', '04012', '04015', '04017'])
+})
+
+test('1.209 as you arrive: that refresh phase is only done once', () => {
+	const { g } = onMission(FUN, 'A', CROSSING)
+	g.inst[g.location].progress = 50
+	g.events = ['GROUNDS PREPARED (day 3)']
+	g.phase = 'travel'
+	g.queue = [{ kind: 'travel' } as Game['queue'][number]]
+	let x = apply(g, { t: 'travel', to: BROOK, camp: false })
+	const read: string[] = []
+	for (let k = 0; k < 40 && x.queue.length && x.round === g.round; k++) {
+		const h = x.queue[0]
+		if (h.kind === 'guide') read.push(h.entry)
+		x = h.kind === 'ask' ? apply(x, { t: 'answer', yes: false, pick: 1 }) : h.kind === 'guide' ? apply(x, { t: 'guideRead' }) : h.kind === 'choose' ? apply(x, { t: 'choose', uids: h.options.slice(0, h.min) }) : assert.fail(h.kind)
+	}
+	assert.ok(read.includes('203.2') && read.includes('1.209'), read.join())
+	assert.deepEqual([up(x), x.inst[x.missions[0]].tokens, x.round], [['04031B'], 1, g.round + 1])
+	assert.deepEqual(x.rangers.map((R, k) => R.hand.length - g.rangers[k].hand.length), [1, 1])
+})
+
+test('1.210: the festival in the morning', () => {
+	const { g } = onMission(FUN, 'A', BROOK)
+	g.pathDeck = []
+	g.events = ['GROUNDS PREPARED (day 3)']
+	const x = readOut(g, '1.210').g
+	assert.deepEqual([up(x), find(x, '04014')?.tokens, x.pathDeck.length], [['04031B'], 0, 5])
+})
+
+test('Fun and Games: a cleared human stays with 1 mirth, takes no more progress, and the mission readies', () => {
+	const { g, m } = festival()
+	tired(g)
+	const [a, b] = [put(g, 'Local Townsfolk'), put(g, 'Local Townsfolk')]
+	g.inst[m].exhausted = true
+	g.inst[a].progress = g.inst[b].progress = 20
+	let x = nudge(g)
+	const read: string[] = []
+	while (x.queue[0]?.kind === 'guide') {
+		read.push(x.queue[0].entry)
+		x = apply(x, { t: 'guideRead' })
+	}
+	assert.deepEqual(read, ['213.14', '213.14'])
+	for (const u of [a, b]) assert.deepEqual([x.inst[u]?.progress, x.inst[u]?.marks?.mirth], [0, 1])
+	assert.deepEqual([left(x), x.inst[m].exhausted], [[3, 3], false])
+	const add = (y: Game) => run(y, a, { text: '', pre: [], steps: [{ k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'self' } }], auto: true }).inst[a].progress
+	assert.equal(add(x), 0)
+	// by harm: nothing to read, and they go
+	x.inst[b].harm = 20
+	const hurt = nudge(x)
+	assert.deepEqual([hurt.queue.length, hurt.inst[b]], [0, undefined])
+})
+
+test('213: each friend has their own part; Bo and Olyv enjoy it together', () => {
+	const meets = (c: string, events: string[] = []) => {
+		const { g } = festival()
+		g.events = events
+		putPathInPlay(g, c, 0, 'draws', 'reach')
+		g.jobs = []
+		let x = nudge(g)
+		const h = x.queue[0]
+		assert.ok(h.kind === 'guide')
+		x = apply(x, { t: 'guideRead' })
+		x.queue = []
+		return { x, entry: h.entry, u: find(x, c)!.uid }
+	}
+	const clears = (x: Game, u: number) => {
+		x.inst[u].progress = 20
+		x = nudge(x)
+		const h = x.queue[0]
+		assert.ok(h.kind === 'guide')
+		return { entry: h.entry, x: apply(x, { t: 'guideRead' }) }
+	}
+	for (const [c, enters, cleared] of [['01362', '213.1', '213.8'], ['01361', '213.2', '213.9'], ['01363', '213.3', '213.10'], ['04013', '213.4', '213.11'], ['04017', '213.5', '213.12'], ['04015', '213.6', '213.13'], ['04009', '213.7', '213.14']]) {
+		const { x, entry, u } = meets(c)
+		const y = clears(x, u)
+		assert.deepEqual([entry, y.entry, y.x.inst[u]?.marks?.mirth, y.x.inst[u]?.progress], [enters, cleared, 1, 0], c)
+	}
+	const { x, entry, u } = meets('04017', ['FRIENDS RECONCILED (day 6)', 'OLYV EARNED HER CLOAK (day 6)'])
+	const olyv = find(x, '04018')!
+	assert.deepEqual([entry, olyv.zone, olyv.tokens], ['213.5a', 'reach', 4])
+	const y = clears(x, olyv.uid)
+	assert.deepEqual([y.entry, y.x.inst[u].marks?.mirth, y.x.inst[olyv.uid].marks?.mirth], ['213.12a', 1, 1])
+	assert.equal(find(meets('04015', ['SHARED A DRINK (day 6)']).x, '04015')!.tokens, find(meets('04015').x, '04015')!.tokens + 4)
+})
+
+test('Fun and Games: 3 time brings the bees; travelling turns it back, and it starts over tomorrow', () => {
+	const { g, m } = festival()
+	g.pathDeck = []
+	g.inst[m].tokens = 2
+	const x = run(g, m, parsedOf(FUN, 'B').refresh)
+	assert.ok(x.queue[0].kind === 'guide' && x.queue[0].entry === '1.211')
+	const swarms = (y: Game) => Object.values(y.inst).filter((i) => i.id === '01284').map((i) => i.owner)
+	const y = readOut({ ...x, queue: [] }, '1.211').g
+	assert.deepEqual([up(y), !!find(y, '01283'), swarms(y).length, y.completed?.at(-1)?.side], [['04030B'], true, 2, 'A'])
+	const one = structuredClone(x)
+	one.queue = []
+	one.rangers.splice(1)
+	const z = readOut(one, '1.211').g
+	assert.deepEqual([swarms(z).length, z.pathDeck], [1, ['01284']])
+	const away = structuredClone(g)
+	away.inst[away.location].progress = 50
+	away.phase = 'travel'
+	away.queue = [{ kind: 'travel' } as Game['queue'][number]]
+	const gone = apply(away, { t: 'travel', to: travelWays(away).find((w) => !w.why)!.to, camp: false })
+	assert.deepEqual([up(gone), gone.inst[gone.missions[0]].tokens], [['04031A'], 0])
+	const c: Campaign = { ...newCampaign('T', [prebuiltRanger('UndauntedSeeker', 'Ash')], ['SiB']), missions: [{ id: FUN, side: 'A', day: 11, note: '', boxes: 0 }] }
+	const night = structuredClone(g)
+	night.ended = { reason: 'x', camp: true }
+	assert.deepEqual(finishDay(c, night).missions.map((q) => q.id + q.side), ['04031A'])
 })

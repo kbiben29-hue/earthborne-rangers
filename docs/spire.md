@@ -34,3 +34,8 @@
   `withBox()` in campaign.ts = the box ticked on the campaign page; `guideOf()` = whose guide an entry above a day is in; `SPIRE_SIGNPOSTS` = 201–203 and 205.
 - Our readings: Wild Growth replaces a fixed weather (difficulty setting) too; joining after day 8, 216.1 goes above the next perfect day, today included if it hasn't begun;
   216.2 completes the festival missions still open, on whichever side; Festival Grounds put into play by 1.222 keeps its 2 tasks.
+- The festival (step 17b2), mission 04031: goals `grounds` (every Ranger token on Festival Grounds) and 3 time; Attend belongs to Festival Grounds (`givesTest()`); `marks.mirth`,
+  `merry()` = no progress on them; `festive()` = humans that read 213, villagers without a title-bar entry included; back to side A in `missionsOnRoad()`; in `SAME_LINE`.
+  In `guide.ts`: `refresh` (straight to the refresh phase, dropping the rest of the test), `mirth`, `comeOff`, `reshuffle`, `enter` with `next`; conditions `clearing` and `rangers`.
+- Our readings: the refresh phase 1.209 sends you to already adds the first time; if everyone gets there on arrival, the refresh phase under way is that one (not done twice);
+  a human cleared by harm (or Ranger tokens) during Fun and Games reads nothing and leaves; Bo and Olyv share 213.12a only if both are in play.

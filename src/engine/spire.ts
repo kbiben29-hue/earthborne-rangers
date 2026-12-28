@@ -14,6 +14,7 @@ export const CROWD = '04006'
 export const CORVIDS = '04011'
 export const SCULPTURE = '04016'
 export const OLYV = '04018'
+export const GROUNDS = '04014'
 export const DEADFALL = '04019'
 export const BOND = '04020'
 export const BACKALLEY = '04029'
@@ -147,6 +148,9 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	...young('04028', 'Skittish Opilion'),
 	'04021A:sun': built('Ready the being with Parental Bond attached.', [{ k: 'ready', to: { r: 'each', f: { bonded: true, exhausted: true } } }]),
 	'04025A:sun': built('Move this being to the same area as the being with Parental Bond attached.', [{ k: 'move', to: self, area: 'sameAsThat', when: { c: 'not', x: { c: 'thatIs', f: { sameArea: true } } } }], { c: 'exists', f: { bonded: true }, bind: true }),
+	// The Festivities Begin / Fun and Games (Attend belongs to Festival Grounds: givesTest(); mirth: addTokens(); flipping back: missionsOnRoad())
+	'04031A:test0': built('Move your [ranger] to this feature.', [{ k: 'rangerToken', to: { r: 'target' } }]),
+	'04031B:ab0': byEngine,
 	// Lost Letter / Letter from Bo (Search belongs to the features with a letter: givesTest(); the Response: injure())
 	'04032A:morning': built("If you have FOUND BO'S LETTER, flip this mission and choose a Ranger to equip it.", [{ k: 'mission', act: 'morning' }]),
 	'04032A:test0': built('Discard a letter from this feature, add 1[progress] to it, and read one of the seven entries.', [

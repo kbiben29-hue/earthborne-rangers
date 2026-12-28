@@ -5,7 +5,7 @@ import { card } from '../data/data'
 import type { Step } from './dsl'
 import type { Prompt } from './types'
 import { missionTitle, type MissionPick } from './missions'
-import { CROSSING, DEADFALL, LETTER_FOUND, RAEMON, SEAL_BROKEN, WILD_GROWTH } from './spire'
+import { CROSSING, DEADFALL, GROUNDS, LETTER_FOUND, OLYV, RAEMON, SEAL_BROKEN, WILD_GROWTH } from './spire'
 
 export type When =
 	/** Written on the tracker ("If you've …"). */
@@ -43,6 +43,10 @@ export type When =
 	| { all: When[] }
 	/** The card that sent you to the entry (older saves: it's in play). */
 	| { of: string }
+	/** Who sent you to the entry is being cleared (anyone at all, if that isn't known). */
+	| { clearing: true }
+	/** At least this many Rangers. */
+	| { rangers: number }
 	/** The path terrain set in use. */
 	| { terrain: string }
 	/** The Rangers' location has this trait. */
@@ -79,8 +83,16 @@ export type Do =
 	/** Straight to another location, past any obstacle (as the day ends: tomorrow starts there). */
 	| { do: 'travel'; to: string; terrain: string }
 	| { do: 'fatigue'; n: number }
-	/** A card enters play and does what it says it does then. */
-	| { do: 'enter'; id: string }
+	/** A card enters play and does what it says it does then. `next`: the Ranger after the lead puts it there. */
+	| { do: 'enter'; id: string; next?: boolean }
+	/** The path discard goes back into the path deck. */
+	| { do: 'reshuffle' }
+	/** Every Ranger token on this card returns to its role. */
+	| { do: 'comeOff'; id: string }
+	/** On to the refresh phase, in the middle of a test too. */
+	| { do: 'refresh' }
+	/** Fun and Games: no more progress on this person (or the one being cleared), but 1 mirth, and the mission readies. */
+	| { do: 'mirth'; id?: string }
 	/** Back to its set, not the path discard. */
 	| { do: 'putBack'; id: string }
 	/** `camp`: as if you had camped there, with that path terrain; 'here' = where you are, and nothing you were just given counts as failed. */
@@ -453,7 +465,6 @@ const ETRA = '04013'
 const SUPPLIED = 'FESTIVAL SUPPLIES GATHERED'
 const TIELLA: Do = { do: 'go', entry: '1.206', pack: 'SiB' }
 const [CAUSE, FESTIVITIES] = ['04030', '04031'] // B = Buzzkill; B = Fun and Games
-const GROUNDS = '04014'
 const PREPARED = 'GROUNDS PREPARED'
 const INFESTED = 'BROOKSIDE INFESTED'
 const [HIVE, SWARM] = ['01283', '01284']
@@ -471,6 +482,19 @@ const supplied = (enough: boolean, n: number): Do[] => [
 	TIELLA,
 ]
 const RAMPAGE_OVER: Do[] = [{ do: 'complete', id: TRACKING, side: 'B' }, { do: 'home', id: DEADFALL }, { do: 'forGood', id: DEADFALL }, { do: 'soothe', n: 2 }, { do: 'reward', id: '04201' }]
+
+// Fun and Games: who you meet at the festival (213)
+const BO = '04017'
+const RECONCILED: When = { event: 'FRIENDS RECONCILED' }
+const guest = (id: string, enters: string, cleared: string): Way[] => [
+	[{ all: [{ of: id }, { clearing: true }] }, cleared],
+	[{ of: id }, enters],
+]
+const fun = (n: number, ...who: string[]): Do[] => [...(who.length ? who.map((id): Do => ({ do: 'mirth', id })) : [{ do: 'mirth' } as const]), { do: 'soothe', n }]
+/** The friends from Spire join in. */
+const friends: Do[] = [DACE, ORLIN, TOLLIN, BO, RAEMON].map((id) => ({ do: 'shuffleIn', id, n: 1 }))
+/** No tasks on Festival Grounds. */
+const ready: Do = { do: 'steps', steps: [{ k: 'remTok', what: 'tokens', amt: { n: 9 }, to: { r: 'named', name: 'Festival Grounds' } }], says: 'takes the tasks off Festival Grounds' }
 
 export const ENTRIES: Record<string, Record<string, Do[]>> = {
 	Core: {
@@ -1282,6 +1306,42 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 				],
 			},
 		],
+		// The festival: today or in the morning, then the bees
+		'1.209': [
+			{
+				do: 'choose',
+				options: [
+					{ label: 'It’s late: camp here and start in the morning', card: 'here', not: { tomorrow: '216.3' }, then: [{ do: 'above', entry: '1.210', days: 1 }, { do: 'endDay', camp: 'here' }] },
+					{ label: 'Enjoy the festival now', card: GROUNDS, then: [{ do: 'comeOff', id: GROUNDS }, { do: 'turn', id: FESTIVITIES }, { do: 'reshuffle' }, ...friends, { do: 'refresh' }] },
+				],
+			},
+		],
+		'1.210': [{ do: 'find', id: GROUNDS, quiet: true }, { do: 'if', when: { event: PREPARED }, then: [ready] }, { do: 'turn', id: FESTIVITIES }, ...friends],
+		'1.211': [
+			{ do: 'complete', id: FESTIVITIES, side: 'B' },
+			{ do: 'gain', id: CAUSE, side: 'B' },
+			{ do: 'find', id: HIVE },
+			{ do: 'enter', id: SWARM },
+			{ do: 'if', when: { rangers: 2 }, then: [{ do: 'enter', id: SWARM, next: true }], else: [{ do: 'shuffleIn', id: SWARM, n: 1 }] },
+		],
+		'213': ways([
+			...guest(ORLIN, '213.1', '213.8'),
+			...guest(DACE, '213.2', '213.9'),
+			...guest(TOLLIN, '213.3', '213.10'),
+			...guest(ETRA, '213.4', '213.11'),
+			[{ all: [{ of: BO }, { not: { clearing: true } }, RECONCILED] }, '213.5a'],
+			[{ all: [{ of: BO }, { clearing: true }, RECONCILED] }, '213.12a'],
+			...guest(BO, '213.5', '213.12'),
+			...guest(RAEMON, '213.6', '213.13'),
+			[{ all: [{ of: OLYV }, { clearing: true }, { inPlay: BO }, RECONCILED] }, '213.12a'],
+			[{ clearing: true }, '213.14'],
+			[null, '213.7'],
+		]),
+		...Object.fromEntries(['213.1', '213.2', '213.3', '213.4', '213.5', '213.7'].map((e) => [e, []])),
+		'213.5a': [{ do: 'if', when: { inPlay: OLYV }, then: [], else: [{ do: 'beside', id: OLYV, who: BO, any: true }, { do: 'if', when: { event: 'OLYV EARNED HER CLOAK' }, then: [{ do: 'stock', id: OLYV, n: 4 }] }] }],
+		'213.6': [{ do: 'if', when: { event: 'SHARED A DRINK' }, then: [{ do: 'stock', id: RAEMON, n: 4 }] }],
+		...Object.fromEntries(['213.8', '213.9', '213.10', '213.11', '213.12', '213.13', '213.14'].map((e) => [e, fun(1)])),
+		'213.12a': fun(2, BO, OLYV),
 		// Around Spire while it's under attack
 		'1.224': [{ do: 'shuffleIn', id: POLYP, n: 1 }, { do: 'shuffleIn', id: SEEKER, n: 3 }, { do: 'if', when: { at: CROSSING }, then: [noRaemon] }],
 		'201': village([]),
@@ -1298,7 +1358,7 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		'203.2': [{ do: 'find', id: GROUNDS }, { do: 'steps', steps: [{ k: 'rangerToken', to: { r: 'named', name: 'Festival Grounds' }, each: true }], says: 'moves each Ranger token to Festival Grounds' }],
 		// Festival Grounds: ready already, or made ready
 		'205': [{ do: 'if', when: { event: PREPARED }, then: [{ do: 'go', entry: '205.1', pack: 'SiB' }] }],
-		'205.1': [{ do: 'steps', steps: [{ k: 'remTok', what: 'tokens', amt: { n: 9 }, to: { r: 'named', name: 'Festival Grounds' } }], says: 'takes the tasks off Festival Grounds' }],
+		'205.1': [ready],
 		'205.2': [{ do: 'if', when: { not: { event: PREPARED } }, then: [{ do: 'event', text: PREPARED }, { do: 'soothe', n: 2 }] }],
 	},
 	LoA: {
@@ -1317,7 +1377,7 @@ export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | 
 }
 /** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
 const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69', '1.48', '70', '71', '72', '74', '76', '77', '78', '80', '81', '82', '83', '84', '85', '86', '87', '90', '91', '92', '93']
-const SPIRE_SIGNPOSTS = ['201', '202', '203', '205']
+const SPIRE_SIGNPOSTS = ['201', '202', '203', '205', '213']
 /** Whose guide an entry written on the tracker is in, when its number is only in a box's own. */
 export const guideOf = (entry: string): string | undefined => (!ENTRIES.Core[entry] && ENTRIES.SiB[entry] ? 'SiB' : undefined)
 /** Entries where challenge cards say which line to read: how many the game draws as the entry comes up. */
@@ -1363,6 +1423,14 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return [`has each Ranger suffer ${d.n} fatigue`]
 			case 'enter':
 				return [d.id === FLOOD ? `puts a ${card(d.id).name} on the card with the highest presence` : `puts a ${card(d.id).name} into play`]
+			case 'reshuffle':
+				return ['shuffles the path discard into the path deck']
+			case 'comeOff':
+				return [`takes the Ranger tokens off ${card(d.id).name}`]
+			case 'refresh':
+				return ['goes on to the refresh phase']
+			case 'mirth':
+				return [`swaps the progress on ${d.id ? card(d.id).name : 'this human'} for 1 mirth, and readies ${missionTitle(FESTIVITIES, 'B')}`]
 			case 'putBack':
 				return test({ inPlay: d.id }) ? [`returns ${card(d.id).name} to the ${card(d.id).set} set`] : []
 			case 'endDay':

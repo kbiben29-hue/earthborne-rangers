@@ -735,7 +735,7 @@ test('entries 3–28 and 1.42–1.47 are all in the table; the Legacy guide keep
 	for (const e of all) assert.ok(guideSays(entryDoes(e)!, guideTest(g), 5).every((s) => s && !/undefined/.test(s)), e)
 })
 test('the table names real cards', () => {
-	const look = (d: Do): string[] => [...('id' in d ? [d.id] : []), ...(d.do === 'travel' ? [d.to] : []), ...(d.do === 'if' ? [...d.then, ...(d.else ?? [])].flatMap(look) : []), ...(d.do === 'afterDraw' || d.do === 'afterArrival' || d.do === 'afterwards' ? d.then.flatMap(look) : []), ...(d.do === 'choose' ? d.options.flatMap((o) => [o.card, ...o.then.flatMap(look)]) : [])]
+	const look = (d: Do): string[] => [...('id' in d && d.id ? [d.id] : []), ...(d.do === 'travel' ? [d.to] : []), ...(d.do === 'if' ? [...d.then, ...(d.else ?? [])].flatMap(look) : []), ...(d.do === 'afterDraw' || d.do === 'afterArrival' || d.do === 'afterwards' ? d.then.flatMap(look) : []), ...(d.do === 'choose' ? d.options.flatMap((o) => [o.card, ...o.then.flatMap(look)]) : [])]
 	for (const book of Object.values(ENTRIES)) for (const list of Object.values(book)) for (const id of list.flatMap(look)) assert.ok(id === 'here' || CARDS[id], id)
 	assert.ok(PREBUILT.UndauntedSeeker)
 	assert.equal(entryDoes('74', 'Core', 'LoA')?.length, 2)

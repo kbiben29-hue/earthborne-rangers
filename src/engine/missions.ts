@@ -80,7 +80,7 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 
 export interface Goal {
 	/** boxes: bubbles checked off; power: on the location; fungi: in play; sabotage: on the Heart; bare: 1 when the Prototype has no vines left; prey: cards set aside with it; notes: SECRETS written on the tracker; olyv: 1 while Olyv is in play. */
-	what: 'progress' | 'tokens' | 'rangers' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare' | 'notes' | 'olyv'
+	what: 'progress' | 'tokens' | 'rangers' | 'grounds' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare' | 'notes' | 'olyv'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
@@ -117,6 +117,8 @@ export const GOALS: Record<string, Goal> = {
 	'03369A': { what: 'bare', n: 1, entry: '1.122', pack: 'LoA', flips: true }, // Overgrown → Jury Rigged
 	'03368A': { what: 'rangers', n: 0, entry: '1.118', pack: 'LoA' }, // Contact Nal
 	'03375A': { what: 'fungi', n: 1, per: true, plus: 2, entry: '1.136', pack: 'LoA', flips: true }, // Mycelial Networking
+	'04031A': { what: 'grounds', n: 1, entry: '1.209', pack: 'SiB' }, // The Festivities Begin: every Ranger token on Festival Grounds
+	'04031B': { what: 'tokens', n: 3, entry: '1.211', pack: 'SiB' }, // Fun and Games: time
 	'04032B': { what: 'olyv', n: 1, entry: '1.214', pack: 'SiB' }, // Letter from Bo
 	'04035A': { what: 'prey', n: 2, entry: '1.218', pack: 'SiB' }, // Tracking Destruction: features set aside
 }

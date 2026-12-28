@@ -371,8 +371,8 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		else delete m.checked
 		if (i.place) m.place = i.place
 		// Lure's confrontation (the Spirit Council, the scuttlebus, the voice…) has to be finished today: tomorrow it starts over
-		// (these two were saved on their second side until Dec 2026)
-		if (['04034', '04035'].includes(i.id)) m.side = 'A'
+		// (these were saved on their second side until Dec 2026)
+		if (['04031', '04034', '04035'].includes(i.id)) m.side = 'A'
 		if (SAME_LINE.includes(i.id) || m.side === i.side) continue
 		m.side = i.side
 		m.day = i.since ?? m.day

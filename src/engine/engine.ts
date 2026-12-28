@@ -8,7 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
-import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
+import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -647,7 +647,8 @@ export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', are
 	log(g, `${rangerName(g, r)} ${why} ${c.name} (${zone === 'reach' ? 'within reach' : 'along the way'}).`)
 	if (/This \w+ enters play exhausted/i.test(c.text ?? '')) g.inst[uid].exhausted = true
 	const p = parsedOf(id)
-	if (p.guide && !quiet) readEntry(g, id, p.guide, `${c.name} entered play`)
+	const own = p.guide ?? (festive(g, id) ? '213' : undefined)
+	if (own && !quiet) readEntry(g, id, own, `${c.name} entered play`)
 	missionsOnEnter(g, uid, r)
 	if (zone === 'reach' && p.keywords.includes('Ambush') && has(g, uid, 'Ambush') && ambush !== 'none' && !(c.name === 'Pouncing Atrox' && spiritPays(g, '03046', 2, 'the Atrox enters play without ambush'))) {
 		if (ambush === 'injury') injure(g, r, 1)
@@ -1735,7 +1736,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			if (from === null) return 'wait'
 			const to = refs(g, s.to, job, key + 't', `${title}: move it to which card?`)
 			if (to === null) return 'wait'
-			if (!from.length || !to.length) return 'ok'
+			if (!from.length || !to.length || (s.what === 'progress' && merry(g, to[0]))) return 'ok'
 			const n = Math.min(g.inst[from[0]][s.what], s.amt ? amount(g, s.amt, job) : (s.n ?? 999))
 			g.inst[from[0]][s.what] -= n
 			g.inst[to[0]][s.what] += n
@@ -4064,10 +4065,15 @@ function addMark(g: Game, uid: number, what: Mark, n: number) {
 	i.marks = { ...i.marks, [what]: Math.max(0, had + n) }
 	log(g, `${Math.abs(n)} ${what} ${n > 0 ? 'added to' : 'removed from'} ${nameOf(g, uid)}.`)
 }
+/** Fun and Games: "[progress] cannot be added or moved to humans with mirth on them." */
+const merry = (g: Game, uid: number) => mark(g, uid, 'mirth') > 0 && !!mission(g, '04031B') && traitsOf(g, uid).includes('human')
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
+const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
+		// The Festivities Begin: "While Festival Grounds has no tasks remaining on it, it gains the following test"
+		case '04031A':
+			return g.inst[uid].id === GROUNDS && !g.inst[uid].faceDown && !g.inst[uid].tokens
 		case '04032A':
 			return mark(g, uid, 'letter') > 0
 		case '04033B':
@@ -4255,8 +4261,10 @@ function legacySubjectClears(g: Game, m: Inst, i: Inst, how: 'progress' | 'harm'
 	}
 	return null
 }
-function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv'): number {
+function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv' | 'grounds'): number {
 	switch (what) {
+		case 'grounds':
+			return g.rangers.every((R) => R.token != null && g.inst[R.token]?.id === GROUNDS) ? 1 : 0
 		case 'olyv':
 			return inPlay(g).some((i) => i.id === OLYV && !i.faceDown) ? 1 : 0
 		case 'notes':
@@ -4343,6 +4351,8 @@ function missionSites(g: Game, loc: string, travelled: boolean) {
 /** On the way to the next location. */
 function missionsOnRoad(g: Game, path: string) {
 	for (const m of missionsUp(g)) {
+		// Fun and Games: "Response: When you travel, flip this mission."
+		if (m.id === '04031' && m.side === 'B') flip(g, m.uid)
 		if (m.id === '03362' && m.side === 'A' && m.tokens) {
 			log(g, `${nameOf(g, m.uid)}: its surveys are discarded.`)
 			m.tokens = 0
@@ -4795,6 +4805,8 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 	if ('not' in w) return !guideTest(g, of)(w.not)
 	if ('all' in w) return w.all.every(guideTest(g, of))
 	if ('of' in w) return of ? of === w.of : g.inst[g.location]?.id === w.of || inPlay(g).some((i) => i.id === w.of)
+	if ('clearing' in w) return Object.values(g.inst).some((i) => !!i.clearing && (!of || i.id === of))
+	if ('rangers' in w) return nRangers(g) >= w.rangers
 	if ('terrain' in w) return g.terrain === w.terrain
 	if ('place' in w) return traitsOf(g, g.location).includes(w.place)
 	if ('discarded' in w) return g.pathDiscard.some((id) => card(id).name === w.discarded)
@@ -4855,7 +4867,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			const m = missionsUp(g).find((x) => x.id === d.id && (x.side === d.side || d.id === '01414') && (!d.subject || !x.subject || x.subject === d.subject))
 			if (!m) break
 			// the basket is written down as the delivery it was; the same for Spire in Bloom's second sides that aren't on the tracker
-			if (['01417', '04032', '04034', '04035'].includes(m.id)) m.side = 'A'
+			if (['01417', '04031', '04032', '04034', '04035'].includes(m.id)) m.side = 'A'
 			completeMission(g, m)
 			break
 		}
@@ -4939,8 +4951,44 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 		case 'enter':
 			if (!(spare(g, d.id) > 0 || g.pathDeck.includes(d.id) || g.pathDiscard.includes(d.id))) break
 			takeCopy(g, d.id)
-			putPathInPlay(g, d.id, g.lead, 'finds')
+			putPathInPlay(g, d.id, d.next ? (g.lead + 1) % nRangers(g) : g.lead, 'finds')
 			break
+		case 'reshuffle':
+			g.pathDeck = shuffle([...g.pathDeck, ...g.pathDiscard.splice(0)], g.rng)
+			log(g, 'The path discard is shuffled into the path deck.')
+			break
+		case 'comeOff':
+			for (const R of g.rangers) if (R.token != null && g.inst[R.token]?.id === d.id) R.token = null
+			log(g, `The Ranger tokens on ${card(d.id).name} return to their roles.`)
+			break
+		case 'refresh': {
+			// as you arrive, that phase is already under way: only what the card just turned over adds is missing
+			const k = g.phase === 'refresh' ? g.jobs.findIndex((j) => j.sys === 'readyAll') : -1
+			if (k >= 0) {
+				const m = mission(g, '04031B')
+				const rf = m && P(g, m.uid).refresh
+				if (m && rf) g.jobs.splice(k, 0, { ...afterSetup(g, []), title: `${nameOf(g, m.uid)} (refresh)`, eff: rf, src: m.uid })
+				break
+			}
+			// the rest of the test isn't resolved, but what is being cleared still goes, and entries still waiting are read
+			g.queue = job.eff.steps.slice(job.i + 1).flatMap((s) => (s.k === 'queueBack' ? s.queue.filter((q) => q.kind === 'guide') : []))
+			g.jobs = g.jobs.filter((j) => j !== job && (j.sys === 'clearDone' || (j.src != null && !!g.inst[j.src]?.clearing)))
+			endOfTest(g)
+			g.acting = null
+			refresh(g)
+			break
+		}
+		case 'mirth': {
+			// whoever is being cleared by this entry, or the friend it names
+			const being = d.id ? thisOne(g, d.id)?.uid : g.jobs.find((j) => j.sys === 'clearDone')?.target
+			if (being != null && g.inst[being]) {
+				g.inst[being].progress = 0
+				addMark(g, being, 'mirth', 1)
+			}
+			const m = mission(g, '04031B')
+			if (m) m.exhausted = false
+			break
+		}
 		case 'putBack':
 			// (someone being carried is facedown on a role)
 			for (const i of Object.values(g.inst).filter((x) => x.id === d.id && x.kind === 'path')) {
@@ -5366,6 +5414,8 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 	return 'ok'
 }
 const afterSetup = (g: Game, then: Do[]): Job => ({ title: 'Campaign guide', eff: { text: '', pre: [], steps: then.map((d) => ({ k: 'guideDo' as const, d })), auto: true }, src: null, ranger: g.lead, effort: 0, target: null, that: null, stage: 'cond', i: 0, picks: {} })
+/** Fun and Games: "Use [guide] 213 instead of the normal entries for each human (if they have a [guide])." */
+const festive = (g: Game, id: string) => !!mission(g, '04031B') && isHuman(id) && /\[guide\]/.test(card(id).text ?? '')
 const isHuman = (id: string) => card(id).type === 'Being' && /\bhuman\b/i.test(card(id).traits ?? '')
 /** Asks for one of these cards, shown as cards: its place in the list (the list's length = done), or null while waiting. */
 function askCard(g: Game, job: Job, key: string, ranger: number, text: string, ids: string[], stop = false, labels = ids.map((id) => card(id).name)): number | null {
@@ -7016,6 +7066,10 @@ function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n
 		log(g, `${rangerName(g, g.acting!)} isn't on ${nameOf(g, uid)}: no ${what} can be added (Jump first).`)
 		return
 	}
+	if (what === 'progress' && merry(g, uid)) {
+		log(g, `${nameOf(g, uid)} is having fun already: no progress can be added.`)
+		return
+	}
 	i[what] += n
 	if (what === 'progress') g.progressTo = uid
 	if (what === 'harm' && i.kind === 'path') harmed(g, uid)
@@ -7180,6 +7234,8 @@ function clearsBy(g: Game, i: Inst): 'progress' | 'harm' | 'ranger' | null {
 /** A clear effect that reads the card's own entry: a mission may replace it; and it says how the card was cleared (entries differ). */
 function clearEntry(g: Game, i: Inst, own: string | undefined, how: string, eff: Effect): Effect {
 	if (!eff.steps.some((s) => s.k === 'guide')) return eff
+	// Fun and Games: 213 only has something for humans cleared by progress
+	if (how !== 'progress' && festive(g, i.id)) return { ...eff, steps: eff.steps.filter((s) => s.k !== 'guide') }
 	const why = `${nameOf(g, i.uid)} was cleared by ${how === 'ranger' ? 'Ranger tokens' : how}`
 	const steps = eff.steps.map((s) => {
 		if (s.k !== 'guide') return s
@@ -7225,7 +7281,9 @@ function checkClears(g: Game) {
 		const p = P(g, i.uid)
 		const down = i.id === THE_HEART ? heartCleared : wayOut(g, i, how)
 		const own = subjectClears(g, i, how) ?? down
-		const eff = own ? { on: how, effect: own } : p.clear.find((c) => c.on.includes(how))
+		const printed = own ? { on: how, effect: own } : p.clear.find((c) => c.on.includes(how))
+		// Fun and Games: the villagers, whose own entry is only for harm
+		const eff = !printed && how === 'progress' && festive(g, i.id) ? { effect: { text: '', pre: [], steps: [{ k: 'guide' as const, entry: '213', pack: 'SiB', why: `${nameOf(g, i.uid)} was cleared by progress` }], auto: true } } : printed
 		const name = nameOf(g, i.uid)
 		log(g, `${name} clears (${how}).`)
 		const r = g.acting ?? g.lead
