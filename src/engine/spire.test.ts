@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, PREBUILT } from '../data/data'
-import { addJob, apply, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, travelWays, tryApply } from './engine'
+import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, travelWays, tryApply } from './engine'
 import type { Game } from './types'
 import type { Effect } from './dsl'
 
@@ -56,7 +56,7 @@ const chal = (g: Game, u: number, sym: 'sun' | 'mountain' | 'crest') => run(g, u
 const role = (g: Game) => g.inst[g.rangers[0].roleUid]
 
 test('none of these cards is by hand any more', () => {
-	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029'])
+	for (const c of ['04001', '04002', '04003', '04004', '04005', '04006', '04007', '04008', '04009', '04010', '04011', '04012', '04013', '04014', '04015', '04016', '04017', '04018', '04019', '04020', '04021', '04022', '04023', '04024', '04025', '04026', '04027', '04028', '04029', '04033', '04034'])
 		for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
 })
 
@@ -378,4 +378,121 @@ test('Hydraworm Spawn: with harm on it, it finds a Hydraworm, never another Spaw
 	g.inst[y].zone = g.inst[adult].zone
 	g.inst[y].owner = g.inst[adult].owner
 	assert.equal(chal(g, adult, 'mountain').inst[adult].zone, g.inst[adult].zone)
+})
+
+// ---- Missions
+const onMission = (mid: string, side: 'A' | 'B', loc = CROSSING, weather = '01373') => {
+	const g = table(loc)
+	const d = newDay({ seed: 5, day: 1, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'thoroughfare', weather, missions: [{ id: mid, side }], packs: ['SiB'] })
+	const m = d.missions[0]
+	// that day's mission and weather, on the cleared table
+	const w = d.weather[0]
+	for (const u of [m, w]) g.inst[u + 1000] = { ...d.inst[u], uid: u + 1000 }
+	Object.assign(g, { missions: [m + 1000], weather: [w + 1000], next: g.next + 2000 })
+	return { g, m: m + 1000, sky: w + 1000, deck: d.pathDeck.map((x) => CARDS[x].name) }
+}
+/** Travels to a location; the entries read on arrival. */
+const goTo = (g: Game, to: string) => {
+	const t = structuredClone(g)
+	t.phase = 'travel'
+	t.queue = [{ kind: 'travel' } as never]
+	t.inst[t.location].progress = 50
+	const x = apply(t, { t: 'travel', to, camp: false } as never)
+	return { x, read: x.queue.flatMap((q) => (q.kind === 'guide' ? [q.entry] : [])) }
+}
+const roadTo = (to: string) => CARDS[to].links!.find((l) => l.path !== 'river')!.to
+
+test('Flower Collection and Supply Run add the Cloudhive and its two swarms to the path deck', () => {
+	for (const [c, side] of [['04033', 'A'], ['04034', 'A'], ['04034', 'B']] as const) assert.deepEqual(onMission(c, side).deck.filter((n) => /Cloudhive/.test(n)).sort(), ['Cloudhive', 'Cloudhive Swarm', 'Cloudhive Swarm'], c + side)
+})
+
+test('Flower Collection: each of the three flora, cleared by harm, checks its own bubble once', () => {
+	const { g, m } = onMission('04033', 'A')
+	const one = (x: Game, name: string, how: 'harm' | 'progress') => {
+		x = structuredClone(x)
+		const u = put(x, name, 'Core')
+		return settle(tok(x, u, how, 20))
+	}
+	let x = one(g, 'Sunberry Bramble', 'progress')
+	assert.equal(x.inst[m].boxes, 0)
+	x = one(one(x, 'Sunberry Bramble', 'harm'), 'Sunberry Bramble', 'harm')
+	assert.deepEqual([x.inst[m].boxes, x.inst[m].checked], [1, ['01266']])
+	x = one(one(x, 'Tryptafolium', 'harm'), 'Hanging Cherry Moss', 'harm')
+	assert.equal(x.inst[m].boxes, 3)
+	assert.ok(x.log.some((l) => /Return to Etra/.test(l)))
+})
+
+test('Pollen Collection: a test on every card with pollen, the weather too', () => {
+	const { g, m, sky } = onMission('04033', 'B', CROSSING, '04005')
+	const u = put(g, 'Cultivated Gardens')
+	delete g.inst[u].pollen
+	const offered = (x: Game) => availableTests(x, 0).filter((t) => t.name === 'Collect').map((t) => t.src)
+	assert.deepEqual(offered(g), [])
+	g.inst[u].pollen = 2
+	g.inst[sky].tokens = 1
+	assert.deepEqual(offered(g).sort(), [u, sky].sort())
+	const collect = (from: number, effort: number) => {
+		const x = structuredClone(g)
+		addJob(x, { title: 'x', eff: parsedOf('04033', 'B').tests[0].success, src: m, ranger: 0, target: from, effort })
+		const y = nudge(x)
+		return [y.inst[m].tokens, y.inst[u].pollen, y.inst[sky].tokens]
+	}
+	assert.deepEqual(collect(u, 2), [1, 1, 1])
+	assert.deepEqual(collect(u, 3), [2, 0, 1])
+	assert.deepEqual(collect(sky, 3), [1, 2, 0])
+	// the whole test, as a player performs it on the flora
+	const t = availableTests(g, 0).find((y) => y.name === 'Collect' && y.src === u)!
+	let p = structuredClone(g)
+	p.phase = 'turns'
+	p.rangers[0].energy.FOC = 5
+	p = apply(p, { t: 'test', ranger: 0, src: u, test: t.test })
+	assert.equal(p.queue[0].kind, 'test')
+	p = settle(apply(p, { t: 'commit', energy: 5, discards: [], extra: 0 }))
+	assert.equal(p.inst[m].tokens, 2)
+	// mountain: from a flora to Wild Growth; nothing without it
+	const wind = run(g, m, parsedOf('04033', 'B').challenge.mountain)
+	assert.deepEqual([wind.inst[u].pollen, wind.inst[sky].tokens], [1, 2])
+	g.inst[sky].side = 'B'
+	assert.equal(run(g, m, parsedOf('04033', 'B').challenge.mountain).inst[u].pollen, 2)
+})
+
+test('Pollen Collection: entry 1.207 only with 2 and 2 per Ranger pollen on arriving at Brookside', () => {
+	for (const n of [5, 6]) {
+		const { g, m } = onMission('04033', 'B', roadTo(BROOK))
+		g.inst[m].tokens = n
+		assert.equal(goTo(g, BROOK).read.includes('1.207'), n === 6)
+	}
+})
+
+test('Supply Run: White Sky; Return Trip: Raemon comes along to Brookside, or no entry', () => {
+	assert.ok(goTo(onMission('04034', 'A', roadTo('01377')).g, '01377').read.includes('1.203'))
+	const { g } = onMission('04034', 'B', roadTo(BROOK))
+	assert.ok(!goTo(g, BROOK).read.includes('1.205'))
+	const r = put(g, 'Raemon, Caravaneer')
+	assert.ok(has(g, r, 'Persistent'))
+	const { x, read } = goTo(g, BROOK)
+	assert.ok(x.inst[r] && read.includes('1.205'))
+	g.missions = []
+	assert.ok(!has(g, r, 'Persistent'))
+})
+
+test('Return Trip: supplies fall off by the feature with the fewest, and come back when it clears', () => {
+	const { g, m } = onMission('04034', 'B')
+	const [r, a] = [put(g, 'Raemon, Caravaneer'), put(g, 'Cultivated Gardens')]
+	const sun = (x: Game) => run(x, m, parsedOf('04034', 'B').challenge.sun)
+	let x = sun(g)
+	assert.deepEqual([x.inst[r].tokens, x.inst[r].exhausted, x.inst[a].marks?.supply], [1, true, 1])
+	// exhausted already: nothing falls off
+	assert.equal(sun(x).inst[r].tokens, 1)
+	x = structuredClone(x)
+	const b = put(x, 'Busy Marketplace')
+	x.inst[r].exhausted = false
+	x = sun(x)
+	assert.deepEqual([x.inst[r].tokens, x.inst[a].marks?.supply, x.inst[b].marks?.supply], [0, 1, 1])
+	x = settle(tok(x, a, 'progress', 20))
+	assert.deepEqual([x.inst[a], x.inst[r].tokens], [undefined, 1])
+	// not offered as a choice between unequal features, but with a tie the players choose
+	const tie = structuredClone(g)
+	put(tie, 'Busy Marketplace')
+	assert.equal(sun(tie).queue[0]?.kind, 'choose')
 })

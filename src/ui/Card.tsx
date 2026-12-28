@@ -1,4 +1,4 @@
-import { card, CHALLENGE, IMG_BASE, type CardDef } from '../data/data'
+import { card, CARDS, CHALLENGE, IMG_BASE, type CardDef } from '../data/data'
 import { MISSION_TOKENS } from '../engine/loamissions'
 import type { Game, Inst } from '../engine/types'
 import { illuminated, nameOf, shines, SYM_LABEL, threshold } from '../engine/engine'
@@ -116,7 +116,7 @@ export function CardTile({
 					</span>
 				)}
 				{inst.kind === 'mission' && !!inst.boxes && (
-					<span className="badge tok" title="Bubbles checked off on the campaign tracker">
+					<span className="badge tok" title={`Bubbles checked off on the campaign tracker${inst.checked?.length ? `: ${inst.checked.map((x) => CARDS[x]?.name ?? x).join(', ')}` : ''}`}>
 						{'◆'.repeat(inst.boxes)}
 					</span>
 				)}

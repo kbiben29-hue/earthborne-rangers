@@ -16,6 +16,9 @@ export const OLYV = '04018'
 export const DEADFALL = '04019'
 export const BOND = '04020'
 export const BACKALLEY = '04029'
+export const RAEMON = '04015'
+/** Flower Collection: Sunberry Bramble, Tryptafolium, Hanging Cherry Moss. */
+export const FLOWERS = ['01266', '01297', '01286']
 
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
 const self = { r: 'self' } as const
@@ -138,6 +141,14 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	...young('04028', 'Skittish Opilion'),
 	'04021A:sun': built('Ready the being with Parental Bond attached.', [{ k: 'ready', to: { r: 'each', f: { bonded: true, exhausted: true } } }]),
 	'04025A:sun': built('Move this being to the same area as the being with Parental Bond attached.', [{ k: 'move', to: self, area: 'sameAsThat', when: { c: 'not', x: { c: 'thatIs', f: { sameArea: true } } } }], { c: 'exists', f: { bonded: true }, bind: true }),
+	// Flower Collection / Pollen Collection (the test belongs to the cards with pollen: givesTest())
+	'04033A:ab0': byEngine,
+	'04033B:test0': built('Move 1 pollen from this card to the Pollen Collection mission. If your effort is 3 or more, move 2 pollen instead.', [{ k: 'mission', act: 'gather' }]),
+	'04033B:mountain': built('If Wild Growth is in play, move 1 pollen from a flora to Wild Growth.', [{ k: 'mission', act: 'gust' }]),
+	// Return Trip
+	'04034B:ab0': byEngine,
+	'04034B:ab1': byEngine,
+	'04034B:sun': built('Exhaust Raemon. ⏩ Move 1 supply from Raemon to the feature with the fewest supplies.', [{ k: 'mission', act: 'spill' }], { c: 'exists', f: { ...w('raemon, caravaneer'), ready: true }, bind: true }, [{ k: 'exhaust', to: that }]),
 	// Backalley Shortcut
 	'04029A:test0': built('Move your [ranger] to, or remove it from, this feature.', [
 		{ k: 'either', a: [{ k: 'rangerToken', to: self }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Move your Ranger token to this feature', lb: 'Return it to your role', when: { c: 'tokenOn', f: w('backalley shortcut') } },

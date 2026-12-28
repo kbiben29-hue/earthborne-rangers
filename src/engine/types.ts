@@ -6,7 +6,7 @@ import type { Do } from './guide'
 /** Where a card in play sits. */
 export type Zone = 'surroundings' | 'along' | 'reach' | 'player' | 'attached'
 
-export type Mark = 'spore' | 'adapter' | 'guidance' | 'voice' | 'sabotage' | 'inquiry' | 'interrogation'
+export type Mark = 'spore' | 'adapter' | 'guidance' | 'voice' | 'sabotage' | 'inquiry' | 'interrogation' | 'supply'
 
 /** A card in play. */
 export interface Inst {

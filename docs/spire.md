@@ -14,3 +14,7 @@
   Responses: harm redirected in `addTokens()`, a cleared young in `spireResponds()`. "Hydraworm" as a filter word never matches Hydraworm Spawn.
 - Our readings: the Bond's Responses must resolve and cover every young in play, whoever adds the harm; harm moved from another card, or set by hand, isn't
   redirected; the predator's mountain harm goes to a ready parent; a Bond that isn't attached does nothing. Entry 211 (how it gets attached) is by hand.
+- Missions 04033 and 04034: effects in `SPIRE_BUILT`, acts `gather` / `gust` / `spill` in `missionStep()`, bubbles and returning supplies in `missionsOnClear()`,
+  `arrivedWith()` = "Arrive at … with …" checked by the game. Pollen Collection's test belongs to the cards with pollen (`givesTest()`). Supplies on features = `marks.supply`.
+- Our readings: Wild Growth and Pollen Clouds are cards with pollen too, so they have the Collect test; if Raemon is already exhausted no box falls off; with no
+  feature, or no supplies left, he is only exhausted; a tie for the fewest supplies is the players' choice. Pollen on the mission isn't kept overnight.

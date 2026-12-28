@@ -8,7 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
-import { BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, OLYV, SCULPTURE, WILD_GROWTH } from './spire'
+import { BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -199,6 +199,8 @@ export function keywords(g: Game, uid: number): string[] {
 	}
 	// Rescue: "The subject of this mission gains Persistent."
 	if (!i0.faceDown && rescued(g, uid)) out.push('Persistent')
+	// Return Trip: "Raemon, Caravaneer gains persistent."
+	if (i0.id === RAEMON && !i0.faceDown && mission(g, '04034B')) out.push('Persistent')
 	// Scrounging Corvids: 4 or more birds; Crowded Thoroughfare: no obstacle while a Ranger is injured
 	if (i0.id === CORVIDS && !i0.faceDown && i0.tokens >= 4) out.push('Obstacle', 'Disconnected')
 	if (i0.id === CROWD && !i0.faceDown && g.rangers.some((R) => R.injuries > 0)) out.splice(0, out.length, ...out.filter((k) => k !== 'Obstacle'))
@@ -3564,6 +3566,19 @@ function missionsOnClear(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'):
 				kept = true
 				log(g, `${nm} is set aside (${preyPresence(m)} presence of prey so far).`)
 				break
+			case '04033A':
+				if (how !== 'harm' || !FLOWERS.includes(i.id) || !bubble(g, m, i.id)) break
+				log(g, `${title}: ${nm} collected (${m.boxes} of 3).${m.boxes === 3 ? ' Return to Etra.' : ''}`)
+				break
+			case '04034B': {
+				const n = type === 'Feature' ? mark(g, i.uid, 'supply') : 0
+				const raemon = n ? inPlay(g).find((x) => x.id === RAEMON) : undefined
+				if (!raemon) break
+				addMark(g, i.uid, 'supply', -n)
+				addTokens(g, raemon.uid, 'tokens', n)
+				log(g, `${n} suppl${n > 1 ? 'ies go' : 'y goes'} back to ${nameOf(g, raemon.uid)}.`)
+				break
+			}
 			case '01430A':
 			case '01430B':
 				if (!traits.includes('ruin') || (m.boxes ?? 0) >= 3) break
@@ -3673,6 +3688,12 @@ function missionsOnArrive(g: Game, m: Inst, loc: CardDef) {
 			if (/Ranger Station/i.test(loc.traits ?? '')) missionEntry(g, '1.46', `${title}: you arrived at ${loc.name}, a Ranger Station`)
 			break
 	}
+}
+/** "Arrive at Brookside with …": did you? undefined = the players judge. */
+function arrivedWith(g: Game, m: Inst): boolean | undefined {
+	if (m.id + m.side === '04033B') return m.tokens >= 2 + 2 * nRangers(g)
+	if (m.id + m.side === '04034B') return inPlay(g).some((i) => i.id === RAEMON)
+	return undefined
 }
 /** A mission card was just added by the guide. */
 function missionGained(g: Game, m: Inst) {
@@ -3803,6 +3824,38 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 			const p = pickOne(c, `${act === 'addMark' ? 'add a' : 'remove a'} ${k.name} token ${act === 'addMark' ? 'to' : 'from'} which card?`)
 			if (!p) return 'wait'
 			markCard(g, p[0], m, act === 'addMark' ? 1 : -1)
+			return 'ok'
+		}
+		case 'gather': {
+			const from = job.target != null ? g.inst[job.target] : undefined
+			const n = from ? Math.min(job.effort >= 3 ? 2 : 1, pollenOn(from)) : 0
+			if (!m || !from || !n) return 'ok'
+			if (from.id === WILD_GROWTH) from.tokens -= n
+			else from.pollen = from.pollen! - n
+			m.tokens += n
+			log(g, `${n} pollen moved from ${nameOf(g, from.uid)} to ${nameOf(g, m.uid)}.`)
+			return 'ok'
+		}
+		case 'gust': {
+			const sky = g.weather.map((u) => g.inst[u]).find((i) => i?.id === WILD_GROWTH && i.side === 'A')
+			const c = sky ? candidates(g, { trait: 'flora' }, job).filter((u) => g.inst[u].pollen) : []
+			if (!sky || !c.length) return 'ok'
+			const p = pickOne(c, 'the wind takes 1 pollen from which flora?')
+			if (!p) return 'wait'
+			g.inst[p[0]].pollen!--
+			sky.tokens++
+			log(g, `1 pollen moved from ${nameOf(g, p[0])} to ${nameOf(g, sky.uid)}.`)
+			return 'ok'
+		}
+		case 'spill': {
+			const raemon = named(RAEMON)
+			const all = candidates(g, { words: ['feature'] }, job)
+			if (!raemon?.tokens || !all.length) return 'ok'
+			const least = Math.min(...all.map((u) => mark(g, u, 'supply')))
+			const p = pickOne(all.filter((u) => mark(g, u, 'supply') === least), 'a box of supplies falls off. By which feature?')
+			if (!p) return 'wait'
+			raemon.tokens--
+			addMark(g, p[0], 'supply', 1)
 			return 'ok'
 		}
 		case 'nip':
@@ -3954,9 +4007,11 @@ function addMark(g: Game, uid: number, what: Mark, n: number) {
 	log(g, `${Math.abs(n)} ${what} ${n > 0 ? 'added to' : 'removed from'} ${nameOf(g, uid)}.`)
 }
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
+const GIVERS = ['04033B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
+		case '04033B':
+			return pollenOn(g.inst[uid]) > 0
 		case '03365A':
 			return mark(g, uid, 'spore') > 0
 		case '03366A':
@@ -5796,6 +5851,8 @@ export function fire(g: Game, ev: Ev) {
 	for (const o of offers(g, ev)) addJob(g, offerJob(g, o, ev))
 	spireResponds(g, ev)
 }
+/** Pollen on a flora or on the weather. */
+const pollenOn = (i: Inst) => (i.id === WILD_GROWTH ? i.tokens : (i.pollen ?? 0))
 /** Wild Growth's pollen, on a flora. */
 function addPollen(g: Game, uid: number) {
 	const i = g.inst[uid]
@@ -7487,7 +7544,7 @@ export function setAll(g: Game, name: string): string[] {
 	if (!written(g).some((e) => /^found tala a home/i.test(e))) return out
 	return [...out.filter((id) => id !== '01322'), ...(name === 'Tumbledown' ? ['01322'] : [])]
 }
-const PDA_SETS: Record<string, string> = { Othrwoods: 'The Othrwoods', Otherwoods: 'The Othrwoods' }
+const PDA_SETS: Record<string, string> = { 'Old Growth': 'Old-Growth', Othrwoods: 'The Othrwoods', Otherwoods: 'The Othrwoods' }
 const NUM_WORD: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }
 /** "2 Cloudhive Swarms and 1 Cloudhive", "an Icy Path", "two Strong Currents" → [name, count]. */
 function itemList(t: string): [string, number][] {
@@ -7503,7 +7560,7 @@ function itemList(t: string): [string, number][] {
 /** Path cards by name (plural or not) from a set, or from every path card of the packs in use. */
 function pathCardsNamed(g: Game, set: string | null, name: string, n: number): string[] {
 	const k = name.toLowerCase().replace(/^the /, '').replace(/s$/, '')
-	const pool = set ? setAll(g, set) : (g.packs ?? ['Core']).flatMap((p) => Object.values(CARDS).filter((c) => c.pack === p && c.back === 'path').flatMap((c) => Array<string>(c.qty ?? 1).fill(c.id)))
+	const pool = set ? setAll(g, PDA_SETS[set] ?? set) : (g.packs ?? ['Core']).flatMap((p) => Object.values(CARDS).filter((c) => c.pack === p && c.back === 'path').flatMap((c) => Array<string>(c.qty ?? 1).fill(c.id)))
 	return pool.filter((id) => card(id).name.toLowerCase().replace(/^the /, '').replace(/s$/, '') === k).slice(0, n)
 }
 /**
@@ -7649,7 +7706,9 @@ function arrive(g: Game, locId: string, travelled = false) {
 		for (const i of missionsUp(g)) {
 			const a = arrivalEntry(i.side === 'B' ? card(i.id).B?.text : card(i.id).text, locId)
 			missionsOnArrive(g, i, c)
-			if (a) g.queue.push({ kind: 'guide', entry: a.entry, why: `${nameOf(g, i.uid)}: you arrived at ${c.name}${a.when ? ` (only if you did so ${a.when})` : ''}`, pack: card(i.id).pack })
+			const met = arrivedWith(g, i)
+			if (met === false) continue
+			if (a) g.queue.push({ kind: 'guide', entry: a.entry, why: `${nameOf(g, i.uid)}: you arrived at ${c.name}${a.when ? (met ? ` ${a.when}` : ` (only if you did so ${a.when})`) : ''}`, pack: card(i.id).pack })
 		}
 	const pB = parsedOf(locId, 'B')
 	const pb = pB.arrival.length || pB.guide ? pB : parsedOf(locId, 'A')
