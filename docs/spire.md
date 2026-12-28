@@ -39,3 +39,7 @@
   In `guide.ts`: `refresh` (straight to the refresh phase, dropping the rest of the test), `mirth`, `comeOff`, `reshuffle`, `enter` with `next`; conditions `clearing` and `rangers`.
 - Our readings: the refresh phase 1.209 sends you to already adds the first time; if everyone gets there on arrival, the refresh phase under way is that one (not done twice);
   a human cleared by harm (or Ranger tokens) during Fun and Games reads nothing and leaves; Bo and Olyv share 213.12a only if both are in play.
+- Buzzkill (step 17b3), mission 04030B: lost (1.211A) by `missionsOnRoad()`, `END_OF_DAY` or `missionGoals()` (no `marks.mirth` anywhere); `told` = already lost, or the hive cleared
+  (`subjectClears()`). The bees: `traitsOf()`, `threshold()`, `startTokens()`. `festive()` says 213 or 215. In `guide.ts`: `sting`, `mirthOn`, `packUp`, and `evening` on `endDay`.
+- Our readings: with no mirth at all when 1.211 is read, the bees arrive and the festival is lost at once; mirth on Buzzkill itself counts, and can be the one discarded at refresh;
+  the mission's end and the Floral Cloak are for any amount of mirth (1.213); 215 also takes the place of the villagers' entry; a human cleared by Ranger tokens reads nothing.

@@ -144,7 +144,7 @@ export const secretsWritten = (events: string[]) => {
 	return SECRETS.filter((s) => plain.some((e) => e.includes(s))).length
 }
 /** "End of the Day: If you haven't completed this mission: [guide] …" */
-export const END_OF_DAY: Record<string, string> = { '01424B': '1.22', '01425B': '1.28', '01427B': '1.31', '03368B': '1.120a', '03372A': '1.130', '03372B': '1.130' }
+export const END_OF_DAY: Record<string, string> = { '01424B': '1.22', '01425B': '1.28', '01427B': '1.31', '03368B': '1.120a', '03372A': '1.130', '03372B': '1.130', '04030B': '1.211A' }
 /** Missions that can be attached to a feature entering play at these locations. */
 export const ATTACH_AT: Record<string, string[]> = {
 	'01420A': ['01394', '01390', '01402'], // Sensor Network: The Plummet, The High Basin, Mound of the Navigator

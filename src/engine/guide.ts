@@ -4,7 +4,7 @@
 import { card } from '../data/data'
 import type { Step } from './dsl'
 import type { Prompt } from './types'
-import { missionTitle, type MissionPick } from './missions'
+import { missionTitle, shortName, type MissionPick } from './missions'
 import { CROSSING, DEADFALL, GROUNDS, LETTER_FOUND, OLYV, RAEMON, SEAL_BROKEN, WILD_GROWTH } from './spire'
 
 export type When =
@@ -44,7 +44,7 @@ export type When =
 	/** The card that sent you to the entry (older saves: it's in play). */
 	| { of: string }
 	/** Who sent you to the entry is being cleared (anyone at all, if that isn't known). */
-	| { clearing: true }
+	| { clearing: true; by?: 'progress' | 'harm' }
 	/** At least this many Rangers. */
 	| { rangers: number }
 	/** The path terrain set in use. */
@@ -93,10 +93,16 @@ export type Do =
 	| { do: 'refresh' }
 	/** Fun and Games: no more progress on this person (or the one being cleared), but 1 mirth, and the mission readies. */
 	| { do: 'mirth'; id?: string }
+	/** Buzzkill: 1 harm on the human who has just entered play (`of`, filled in as the entry is read). */
+	| { do: 'sting'; of?: string }
+	/** Buzzkill: the mirth of the one being cleared goes on the mission. */
+	| { do: 'mirthOn' }
+	/** Every copy in play, in the path deck and in the path discard goes back to the collection. */
+	| { do: 'packUp'; ids: string[] }
 	/** Back to its set, not the path discard. */
 	| { do: 'putBack'; id: string }
 	/** `camp`: as if you had camped there, with that path terrain; 'here' = where you are, and nothing you were just given counts as failed. */
-	| { do: 'endDay'; camp?: 'here' | { at: string; terrain: string } }
+	| { do: 'endDay'; camp?: 'here' | { at: string; terrain: string }; /** With 'here': the evening counts as any other, missions with an end of the day included. */ evening?: boolean }
 	| { do: 'reward'; id: string }
 	/** Turn this mission to its other side (Lure → Confront, Search → Rescue): its subject joins a Ranger the players choose. */
 	| { do: 'turn'; id: string; /** To its first side again. */ back?: boolean }
@@ -467,7 +473,7 @@ const TIELLA: Do = { do: 'go', entry: '1.206', pack: 'SiB' }
 const [CAUSE, FESTIVITIES] = ['04030', '04031'] // B = Buzzkill; B = Fun and Games
 const PREPARED = 'GROUNDS PREPARED'
 const INFESTED = 'BROOKSIDE INFESTED'
-const [HIVE, SWARM] = ['01283', '01284']
+export const [HIVE, SWARM] = ['01283', '01284']
 /** "Complete each Festival mission." */
 const festivalOver: Do[] = [CAUSE, FESTIVITIES, FLOWERS, SUPPLY].flatMap((id) => (['A', 'B'] as const).map((side): Do => ({ do: 'complete', id, side })))
 /** The places around Spire: under attack, 1.224 is read instead. */
@@ -493,6 +499,8 @@ const guest = (id: string, enters: string, cleared: string): Way[] => [
 const fun = (n: number, ...who: string[]): Do[] => [...(who.length ? who.map((id): Do => ({ do: 'mirth', id })) : [{ do: 'mirth' } as const]), { do: 'soothe', n }]
 /** The friends from Spire join in. */
 const friends: Do[] = [DACE, ORLIN, TOLLIN, BO, RAEMON].map((id) => ({ do: 'shuffleIn', id, n: 1 }))
+/** The bees are gone, whichever way. */
+const beesGone: Do[] = [{ do: 'packUp', ids: [HIVE, SWARM] }, { do: 'event', text: 'SAVED THE FESTIVAL' }, { do: 'go', entry: '1.213', pack: 'SiB' }]
 /** No tasks on Festival Grounds. */
 const ready: Do = { do: 'steps', steps: [{ k: 'remTok', what: 'tokens', amt: { n: 9 }, to: { r: 'named', name: 'Festival Grounds' } }], says: 'takes the tasks off Festival Grounds' }
 
@@ -1324,6 +1332,25 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 			{ do: 'enter', id: SWARM },
 			{ do: 'if', when: { rangers: 2 }, then: [{ do: 'enter', id: SWARM, next: true }], else: [{ do: 'shuffleIn', id: SWARM, n: 1 }] },
 		],
+		'1.211A': [{ do: 'complete', id: CAUSE, side: 'B' }, { do: 'event', text: INFESTED }],
+		'1.211B': beesGone,
+		'1.211C': beesGone,
+		'1.213': [
+			{ do: 'complete', id: CAUSE, side: 'B' },
+			{ do: 'reward', id: '04203' },
+			{
+				do: 'choose',
+				options: [
+					{ label: 'End the day: camp here', card: 'here', then: [{ do: 'endDay', camp: 'here', evening: true }] },
+					{ label: 'Carry on: your friends from the festival go home', card: GROUNDS, then: [{ do: 'packUp', ids: [DACE, ORLIN, TOLLIN, BO, RAEMON, OLYV] }] },
+				],
+			},
+		],
+		// Buzzkill: humans among the bees
+		'215': ways([[{ clearing: true, by: 'harm' }, '215.3'], [{ clearing: true }, '215.2'], [null, '215.1']]),
+		'215.1': [{ do: 'sting' }],
+		'215.2': [{ do: 'mirthOn' }],
+		'215.3': [{ do: 'fatigue', n: 5 }],
 		'213': ways([
 			...guest(ORLIN, '213.1', '213.8'),
 			...guest(DACE, '213.2', '213.9'),
@@ -1377,7 +1404,7 @@ export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | 
 }
 /** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
 const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69', '1.48', '70', '71', '72', '74', '76', '77', '78', '80', '81', '82', '83', '84', '85', '86', '87', '90', '91', '92', '93']
-const SPIRE_SIGNPOSTS = ['201', '202', '203', '205', '213']
+const SPIRE_SIGNPOSTS = ['201', '202', '203', '205', '213', '215']
 /** Whose guide an entry written on the tracker is in, when its number is only in a box's own. */
 export const guideOf = (entry: string): string | undefined => (!ENTRIES.Core[entry] && ENTRIES.SiB[entry] ? 'SiB' : undefined)
 /** Entries where challenge cards say which line to read: how many the game draws as the entry comes up. */
@@ -1431,6 +1458,12 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return ['goes on to the refresh phase']
 			case 'mirth':
 				return [`swaps the progress on ${d.id ? card(d.id).name : 'this human'} for 1 mirth, and readies ${missionTitle(FESTIVITIES, 'B')}`]
+			case 'sting':
+				return ['adds 1 harm to this human']
+			case 'mirthOn':
+				return [`moves any mirth on this human to ${missionTitle(CAUSE, 'B')}`]
+			case 'packUp':
+				return [`returns ${d.ids.map((id) => shortName(id)).join(', ')} to the collection`]
 			case 'putBack':
 				return test({ inPlay: d.id }) ? [`returns ${card(d.id).name} to the ${card(d.id).set} set`] : []
 			case 'endDay':

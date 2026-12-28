@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, PREBUILT } from '../data/data'
-import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, travelWays, tryApply } from './engine'
+import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, threshold, traitsOf, travelWays, tryApply } from './engine'
 import { entryDoes } from './guide'
 import { dailyWeather, daySetup, finishDay, newCampaign, prebuiltRanger, withBox, type Campaign } from '../campaign/campaign'
 import type { Game } from './types'
@@ -1007,6 +1007,7 @@ test('Fun and Games: 3 time brings the bees; travelling turns it back, and it st
 	const { g, m } = festival()
 	g.pathDeck = []
 	g.inst[m].tokens = 2
+	g.inst[g.location].marks = { mirth: 1 } // (with no mirth at all, Buzzkill is lost at once)
 	const x = run(g, m, parsedOf(FUN, 'B').refresh)
 	assert.ok(x.queue[0].kind === 'guide' && x.queue[0].entry === '1.211')
 	const swarms = (y: Game) => Object.values(y.inst).filter((i) => i.id === '01284').map((i) => i.owner)
@@ -1027,4 +1028,128 @@ test('Fun and Games: 3 time brings the bees; travelling turns it back, and it st
 	const night = structuredClone(g)
 	night.ended = { reason: 'x', camp: true }
 	assert.deepEqual(finishDay(c, night).missions.map((q) => q.id + q.side), ['04031A'])
+})
+
+// ---- step 17b3: Buzzkill, and how the festival ends
+const bees = (mirth = 2) => {
+	const t = onMission('04030', 'B', BROOK)
+	t.g.pathDeck = []
+	t.g.inst[t.m].marks = { mirth }
+	return t
+}
+const BEES = ['01283', '01284']
+const opens = (g: Game) => g.queue.flatMap((q) => (q.kind === 'guide' ? [q.entry] : []))
+/** This card gets that many tokens, and the clears are checked. */
+const fill = (g: Game, u: number, what: 'progress' | 'harm', n: number) => {
+	g = structuredClone(g)
+	g.inst[u][what] = n
+	return nudge(g)
+}
+
+test('every entry of the festival’s end is in the table', () => {
+	for (const e of ['1.211A', '1.211B', '1.211C', '1.213', '215', '215.1', '215.2', '215.3']) assert.ok(entryDoes(e, 'SiB'), e)
+	const p = parsedOf('04030', 'B')
+	assert.ok(![p.refresh, p.challenge.mountain, ...p.abilities.map((a) => a.effect)].some((e) => e!.steps.some((s) => s.k === 'manual')))
+})
+
+test('Buzzkill: predators with a bee more, and a hive harder to clear', () => {
+	const { g } = bees()
+	const s = put(g, 'Cloudhive Swarm', 'Core')
+	const h = put(g, 'Cloudhive', 'Core')
+	assert.deepEqual([g.inst[s].tokens, traitsOf(g, s).includes('predator'), threshold(g, h, 'harm'), threshold(g, h, 'prog')], [2, true, 8, 14])
+	g.missions = []
+	assert.deepEqual([traitsOf(g, s).includes('predator'), threshold(g, h, 'harm'), threshold(g, h, 'prog')], [false, 4, 6])
+	assert.equal(g.inst[put(g, 'Cloudhive Swarm', 'Core')].tokens, 1)
+})
+
+test('Buzzkill: each refresh 1 mirth goes, from the card you choose; without any the festival is lost', () => {
+	const { g, m } = bees(1)
+	const b = put(g, 'Bo Talos, River Trader')
+	g.inst[b].marks = { mirth: 1 }
+	const x = run(g, m, parsedOf('04030', 'B').refresh)
+	const h = x.queue[0]
+	assert.ok(h.kind === 'choose')
+	assert.deepEqual([...h.options].sort(), [b, m].sort())
+	const y = apply(x, { t: 'choose', uids: [b] })
+	assert.deepEqual([y.inst[b].marks!.mirth, y.inst[m].marks!.mirth, opens(y)], [0, 1, []])
+	const z = run(y, m, parsedOf('04030', 'B').refresh)
+	assert.deepEqual(opens(z), ['1.211A'])
+	const end = apply(z, { t: 'guideRead' })
+	assert.deepEqual([up(end), wrote(end), end.queue.length], [[], ['BROOKSIDE INFESTED'], 0])
+	assert.equal(end.completed?.at(-1)?.side, 'B')
+})
+
+test('Buzzkill: travelling away or the day’s end loses it, once', () => {
+	const { g } = bees()
+	g.inst[g.location].progress = 50
+	g.phase = 'travel'
+	g.queue = [{ kind: 'travel' } as Game['queue'][number]]
+	const to = travelWays(g).find((w) => !w.why)!.to
+	const gone = apply(g, { t: 'travel', to, camp: false })
+	assert.equal(opens(gone).filter((e) => e === '1.211A').length, 1)
+	const camp = apply(g, { t: 'travel', to, camp: true })
+	assert.deepEqual([wrote(camp), camp.ended!.entries?.map((e) => e.entry), up(camp)], [['BROOKSIDE INFESTED'], ['1.211A'], []])
+	const t = bees()
+	const late = run(t.g, t.m, { text: '', pre: [], steps: [{ k: 'endDay', reason: 'x' }], auto: true })
+	assert.deepEqual([wrote(late), late.ended!.entries?.map((e) => e.entry)], [['BROOKSIDE INFESTED'], ['1.211A']])
+})
+
+test('Buzzkill: humans read 215, whatever their own entry; their mirth is kept if they get away', () => {
+	for (const n of ['Bo Talos, River Trader', 'Local Townsfolk']) {
+		const { g, m } = bees()
+		const u = putPathInPlay(g, id(n), 0, 'draws', 'reach')
+		assert.deepEqual(opens(g), ['215'], n)
+		const stung = apply(nudge(g), { t: 'guideRead' })
+		assert.equal(stung.inst[u].harm, 1, n)
+		stung.inst[u].marks = { mirth: 1 }
+		const away = fill(stung, u, 'progress', 20)
+		assert.deepEqual(opens(away), ['215.2'], n)
+		const safe = apply(away, { t: 'guideRead' })
+		assert.deepEqual([safe.inst[u], safe.inst[m].marks!.mirth, safe.pathDiscard.includes(id(n))], [undefined, 3, true], n)
+		const hurt = fill(stung, u, 'harm', 20)
+		assert.deepEqual(opens(hurt), ['215.3'], n)
+		const sore = apply(hurt, { t: 'guideRead' })
+		assert.deepEqual([sore.inst[u], sore.inst[m].marks!.mirth, left(sore)], [undefined, 2, [5, 5]], n)
+	}
+})
+
+test('Clearing the Cloudhive saves the festival: the bees leave, the cloak, and the night or the road', () => {
+	for (const [what, entry] of [['harm', '1.211B'], ['progress', '1.211C']] as const) {
+		const { g } = bees()
+		const h = put(g, 'Cloudhive', 'Core')
+		const b = put(g, 'Bo Talos, River Trader')
+		put(g, 'Cloudhive Swarm', 'Core')
+		g.pathDeck = ['01284', '04015', '04009']
+		g.pathDiscard = ['01284', '04017']
+		const x = fill(g, h, what, 14)
+		assert.deepEqual(opens(x), [entry])
+		const on = (pick: boolean) => {
+			let y = apply(x, { t: 'guideRead' })
+			assert.deepEqual(opens(y), ['1.213'])
+			y = apply(y, { t: 'guideRead' })
+			assert.equal(y.queue[0].kind, 'ask')
+			return apply(y, { t: 'answer', yes: pick, pick: pick ? 0 : 1 })
+		}
+		const y = on(false)
+		assert.deepEqual([up(y), wrote(y), y.rewards.includes('04203'), Object.values(y.inst).some((i) => BEES.includes(i.id)), y.inst[b], y.pathDeck, y.pathDiscard, y.queue.length], [[], ['SAVED THE FESTIVAL'], true, false, undefined, ['04009'], [], 0])
+		const night = on(true)
+		assert.deepEqual([night.ended?.at?.id, wrote(night), night.ended?.entries], [BROOK, ['SAVED THE FESTIVAL'], undefined])
+	}
+})
+
+test('1.211 with no mirth at all: the bees come first, then the festival is lost', () => {
+	const { g } = festival()
+	g.pathDeck = []
+	const x = readOut(g, '1.211')
+	assert.deepEqual([x.read, up(x.g), wrote(x.g), !!find(x.g, '01283')], [['1.211', '1.211A'], [], ['BROOKSIDE INFESTED'], true])
+	assert.equal(find(x.g, '01284')!.tokens, 2)
+})
+
+test('Buzzkill’s mountain readies the hive or a swarm that is exhausted', () => {
+	const { g, m } = bees()
+	const h = put(g, 'Cloudhive', 'Core')
+	const s = put(g, 'Cloudhive Swarm', 'Core')
+	g.inst[s].exhausted = true
+	const x = run(g, m, parsedOf('04030', 'B').challenge.mountain)
+	assert.deepEqual([x.inst[h].exhausted, x.inst[s].exhausted, x.queue.length], [false, false, 0])
 })

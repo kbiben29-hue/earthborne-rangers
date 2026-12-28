@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-28):** 437 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-28):** 445 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -137,9 +137,8 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   Growth is written under its days on the tracker; the box ticked after day 8 starts on the next perfect day. Tests in `spire.test.ts`, readings in `docs/spire.md`.
 - [x] (2026-12-28) **17b2. Spire in Bloom: the festival itself.** The Festivities Begin / Fun and Games (04031: Attend, mirth, time), 1.209–1.211 and all
   of 213 (moved here from 17c: it hands out the mirth). Tests in `spire.test.ts`, readings in `docs/spire.md`.
-- [ ] **17b3. Spire in Bloom: Buzzkill** (04030B, brought by 1.211) and how the festival ends: 1.211A–C, 1.213 and 215. Still by hand: its Response, the 215
-  entries, the bees' extra token and predator trait, Cloudhive's thresholds, discarding mirth at refresh, the two clears, the mountain effect. Mirth is
-  `marks.mirth`. SAVED THE FESTIVAL is what 216.3 looks for. Done as in step 5.
+- [x] (2026-12-28) **17b3. Spire in Bloom: Buzzkill** (04030B) and how the festival ends: 1.211A–C, 1.213 and 215. Tests in `spire.test.ts`,
+  readings in `docs/spire.md`.
 - [ ] **17c. Spire in Bloom: the people and features.** 204, 206–209, 211 (attaching Parental Bond), 212, 214, with their parts, and the new Spire's entry 5.
   Entries that only send you on go in `SPIRE_SIGNPOSTS`. Done as in step 5: a test lists all 104.
 - [ ] **18. Shadow of the Storm: places, features and effigies.** Cards 04076–04101 that aren't beings: The Otherwoods, Sentinel Peak, The

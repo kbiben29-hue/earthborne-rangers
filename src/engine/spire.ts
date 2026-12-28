@@ -151,6 +151,10 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	// The Festivities Begin / Fun and Games (Attend belongs to Festival Grounds: givesTest(); mirth: addTokens(); flipping back: missionsOnRoad())
 	'04031A:test0': built('Move your [ranger] to this feature.', [{ k: 'rangerToken', to: { r: 'target' } }]),
 	'04031B:ab0': byEngine,
+	// Buzzkill (its Response: missionGoals(), missionsOnRoad() and END_OF_DAY; the bees: traitsOf(), threshold(), startTokens(); 215: festive())
+	'04030B:ab0': byEngine,
+	'04030B:refresh': built('Discard 1 mirth from a card.', [{ k: 'mission', act: 'sober' }]),
+	'04030B:mountain': built('Ready a Cloudhive or Cloudhive Swarm.', [{ k: 'ready', to: { r: 'choose', f: { ...w('cloudhive', 'cloudhive swarm'), exhausted: true } } }]),
 	// Lost Letter / Letter from Bo (Search belongs to the features with a letter: givesTest(); the Response: injure())
 	'04032A:morning': built("If you have FOUND BO'S LETTER, flip this mission and choose a Ranger to equip it.", [{ k: 'mission', act: 'morning' }]),
 	'04032A:test0': built('Discard a letter from this feature, add 1[progress] to it, and read one of the seven entries.', [

@@ -6,7 +6,7 @@ import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, lockOn, PASSAGES, setCards, S
 import type { Amount, Cond, Effect, Filter, MissionAct, Ref, Step, StepWhen } from './dsl'
 import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
-import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf } from './guide'
+import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
@@ -98,6 +98,8 @@ export function traitsOf(g: Game, uid: number): string[] {
 		const lose = t.match(/Attached card loses the (\w+) trait/i)
 		if (lose) tr = tr.filter((x) => x !== lose[1].toLowerCase())
 	}
+	// Buzzkill: "Each Cloudhive Swarm gains the predator trait"
+	if (i.id === SWARM && mission(g, '04030B') && !tr.includes('predator')) tr = [...tr, 'predator']
 	// Spirit Council: "All beings except Nal gain the spirit trait."
 	if (g.dream && card(i.id).type === 'Being' && i.id !== NAL && !tr.includes('spirit')) tr = [...tr, 'spirit']
 	// Mycelial: each card with the keyword has the traits of all the others
@@ -243,6 +245,8 @@ export function threshold(g: Game, uid: number, what: 'prog' | 'harm'): number |
 			const up = isPathMoment(a.id) && flat(a.id).match(/Increase its \[progress\] threshold by (\d+)(\[per_ranger\])?/i)
 			if (up) n += Number(up[1]) * (up[2] ? nRangers(g) : 1)
 		}
+	// Buzzkill: "Cloudhive gets +2[per_ranger] [harm] and +4[per_ranger] [progress] thresholds."
+	if (i.id === HIVE && mission(g, '04030B')) n += (what === 'harm' ? 2 : 4) * nRangers(g)
 	return n
 }
 
@@ -260,7 +264,9 @@ const startTokens = (g: Game, id: string, side: 'A' | 'B') => {
 	if (id === WILD_GROWTH && side === 'B') return 4 // Pollen Clouds (printed on the card, not in game.json)
 	const t = side === 'B' && c.B?.tokens ? c.B.tokens : c.tokens
 	if (id === '04032' && side === 'B') return happened(g, SEAL_BROKEN) ? 0 : 1 // Letter from Bo: its seal
-	return t ? t.n * (t.per ? nRangers(g) : 1) : 0
+	// Buzzkill: "Each Cloudhive Swarm … enters play with 1 additional bee on it."
+	const more = id === SWARM && mission(g, '04030B') ? 1 : 0
+	return (t ? t.n * (t.per ? nRangers(g) : 1) : 0) + more
 }
 function addInst(g: Game, id: string, zone: Inst['zone'], owner: number | null, kind: Inst['kind'], side: 'A' | 'B' = 'A'): number {
 	const uid = g.next++
@@ -471,7 +477,8 @@ function endDay(g: Game, reason: string, camp = false, at?: { id: string; terrai
 		heartGone(g, 'KILLED THE HEART')
 	}
 	for (const m of missionsUp(g)) {
-		const e = END_OF_DAY[m.id + m.side]
+		// (Buzzkill: not when the bees are gone already, their entry still unread)
+		const e = m.id === '04030' && m.told ? undefined : END_OF_DAY[m.id + m.side]
 		if (e && !rest) entries.push(carryOut({ entry: e, why: `${nameOf(g, m.uid)}: the day ends and you haven't completed it`, pack: card(m.id).pack }))
 		// Spire Under Attack!: "End of the Day: Check off one bubble next to this mission."
 		if (m.id === '01427' && m.side === 'A') bubble(g, m)
@@ -647,7 +654,7 @@ export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', are
 	log(g, `${rangerName(g, r)} ${why} ${c.name} (${zone === 'reach' ? 'within reach' : 'along the way'}).`)
 	if (/This \w+ enters play exhausted/i.test(c.text ?? '')) g.inst[uid].exhausted = true
 	const p = parsedOf(id)
-	const own = p.guide ?? (festive(g, id) ? '213' : undefined)
+	const own = p.guide ?? festive(g, id)
 	if (own && !quiet) readEntry(g, id, own, `${c.name} entered play`)
 	missionsOnEnter(g, uid, r)
 	if (zone === 'reach' && p.keywords.includes('Ambush') && has(g, uid, 'Ambush') && ambush !== 'none' && !(c.name === 'Pouncing Atrox' && spiritPays(g, '03046', 2, 'the Atrox enters play without ambush'))) {
@@ -3621,6 +3628,11 @@ function subjectClears(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'): E
 		if (m.id === '01429' && m.side === 'B' && m.subject === i.id && how === 'harm')
 			return { text: '', pre: [], steps: [{ k: 'guide', entry: '1.48', pack: 'Core', why: `${title}: cleared by ${by} (the game asks who carries them)` }, { k: 'mission', act: 'carry' }], auto: true }
 		if (m.id + m.side === '04035B' && i.id === DEADFALL && how === 'harm') return { text: '', pre: [], steps: [{ k: 'guide', entry: '1.219', pack: 'SiB', why: `${title}: ${nameOf(g, i.uid)} was cleared by harm` }], auto: true }
+		// Buzzkill: "Clear Cloudhive with [harm] / [progress]"
+		if (m.id + m.side === '04030B' && i.id === HIVE) {
+			m.told = true
+			return { text: '', pre: [], steps: [{ k: 'guide', entry: how === 'harm' ? '1.211B' : '1.211C', pack: 'SiB', why: `${title}: ${nameOf(g, i.uid)} was cleared by ${by}` }], auto: true }
+		}
 		const own = legacySubjectClears(g, m, i, how, title)
 		if (own) return own
 	}
@@ -3643,6 +3655,11 @@ function missionGoals(g: Game) {
 		if (m.id + m.side === '01425B' && m.attachedTo == null && inPlay(g).filter((i) => i.kind === 'path' && traitsOf(g, i.uid).includes('reclaimer')).length >= 2 + nRangers(g)) {
 			Object.assign(m, { attachedTo: g.location, zone: 'attached' })
 			log(g, `The lure works: ${nameOf(g, m.uid)} is attached to ${nameOf(g, g.location)}. Travel away to finish it.`)
+		}
+		// Buzzkill: "Response: When … there is no mirth in play" (once entry 1.211 has put the bees there)
+		if (m.id + m.side === '04030B' && !m.told && !mirthful(g).length && !g.jobs.some((j) => j.title === 'Guide entry 1.211')) {
+			m.told = true
+			missionEntry(g, '1.211A', `${nameOf(g, m.uid)}: there is no mirth left in play`, false, 'SiB')
 		}
 		const goal = GOALS[m.id + m.side]
 		if (!goal || m.told) continue
@@ -3871,6 +3888,14 @@ function missionStep(g: Game, act: MissionAct, job: Job, key: string): 'ok' | 'w
 			log(g, `1 pollen moved from ${nameOf(g, p[0])} to ${nameOf(g, sky.uid)}.`)
 			return 'ok'
 		}
+		case 'sober': {
+			const c = mirthful(g)
+			if (!c.length) return 'ok'
+			const p = c.length === 1 ? c : choose(g, job, key, c, 1, 'discard 1 mirth from which card?')
+			if (!p) return 'wait'
+			addMark(g, p[0], 'mirth', -1)
+			return 'ok'
+		}
 		case 'morning':
 			if (m?.side === 'A' && happened(g, LETTER_FOUND)) flip(g, m.uid)
 			return 'ok'
@@ -4065,6 +4090,8 @@ function addMark(g: Game, uid: number, what: Mark, n: number) {
 	i.marks = { ...i.marks, [what]: Math.max(0, had + n) }
 	log(g, `${Math.abs(n)} ${what} ${n > 0 ? 'added to' : 'removed from'} ${nameOf(g, uid)}.`)
 }
+/** The cards in play with mirth on them, missions included. */
+const mirthful = (g: Game) => Object.values(g.inst).filter((i) => (i.marks?.mirth ?? 0) > 0).map((i) => i.uid)
 /** Fun and Games: "[progress] cannot be added or moved to humans with mirth on them." */
 const merry = (g: Game, uid: number) => mark(g, uid, 'mirth') > 0 && !!mission(g, '04031B') && traitsOf(g, uid).includes('human')
 /** Missions whose test belongs to other cards. */
@@ -4353,6 +4380,11 @@ function missionsOnRoad(g: Game, path: string) {
 	for (const m of missionsUp(g)) {
 		// Fun and Games: "Response: When you travel, flip this mission."
 		if (m.id === '04031' && m.side === 'B') flip(g, m.uid)
+		// Buzzkill: "Response: When you travel …"
+		if (m.id === '04030' && m.side === 'B' && !m.told) {
+			m.told = true
+			missionEntry(g, '1.211A', `${nameOf(g, m.uid)}: you travel away`, false, 'SiB')
+		}
 		if (m.id === '03362' && m.side === 'A' && m.tokens) {
 			log(g, `${nameOf(g, m.uid)}: its surveys are discarded.`)
 			m.tokens = 0
@@ -4805,7 +4837,7 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 	if ('not' in w) return !guideTest(g, of)(w.not)
 	if ('all' in w) return w.all.every(guideTest(g, of))
 	if ('of' in w) return of ? of === w.of : g.inst[g.location]?.id === w.of || inPlay(g).some((i) => i.id === w.of)
-	if ('clearing' in w) return Object.values(g.inst).some((i) => !!i.clearing && (!of || i.id === of))
+	if ('clearing' in w) return Object.values(g.inst).some((i) => !!i.clearing && (!of || i.id === of) && (!w.by || i.clearing === w.by))
 	if ('rangers' in w) return nRangers(g) >= w.rangers
 	if ('terrain' in w) return g.terrain === w.terrain
 	if ('place' in w) return traitsOf(g, g.location).includes(w.place)
@@ -4845,7 +4877,7 @@ function readGuide(g: Game, head: Extract<Prompt, { kind: 'guide' }>) {
 	const does = promptDoes(head, g.story)
 	if (!does) return
 	const rest = g.queue.splice(0)
-	const steps: Step[] = [...does.map((d) => ({ k: 'guideDo' as const, d })), ...(rest.length ? [{ k: 'queueBack' as const, queue: rest }] : [])]
+	const steps: Step[] = [...does.map((d) => ({ k: 'guideDo' as const, d: d.do === 'sting' ? { ...d, of: head.of } : d })), ...(rest.length ? [{ k: 'queueBack' as const, queue: rest }] : [])]
 	addJob(g, { title: `Guide entry ${head.entry}`, eff: { text: '', pre: [], steps, auto: true }, src: null, ranger: g.lead }, 'front')
 }
 function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
@@ -4989,6 +5021,31 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			if (m) m.exhausted = false
 			break
 		}
+		case 'sting': {
+			const being = d.of ? thisOne(g, d.of) : undefined
+			if (being) addTokens(g, being.uid, 'harm', 1)
+			break
+		}
+		case 'mirthOn': {
+			// (the one being cleared by this entry)
+			const being = g.jobs.find((j) => j.sys === 'clearDone')?.target
+			const n = being != null ? mark(g, being, 'mirth') : 0
+			const m = mission(g, '04030B')
+			if (!n || !m) break
+			addMark(g, being!, 'mirth', -n)
+			addMark(g, m.uid, 'mirth', n)
+			break
+		}
+		case 'packUp':
+			for (const i of Object.values(g.inst).filter((x) => x.kind === 'path' && d.ids.includes(x.id))) {
+				log(g, `${nameOf(g, i.uid)} leaves.`)
+				// (what is being cleared goes once it has finished clearing)
+				if (i.clearing) i.aside = true
+				else removeInst(g, i.uid, 'collection')
+			}
+			g.pathDeck = g.pathDeck.filter((id) => !d.ids.includes(id))
+			g.pathDiscard = g.pathDiscard.filter((id) => !d.ids.includes(id))
+			break
 		case 'putBack':
 			// (someone being carried is facedown on a role)
 			for (const i of Object.values(g.inst).filter((x) => x.id === d.id && x.kind === 'path')) {
@@ -4999,7 +5056,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 		case 'endDay':
 			if (d.camp === 'here') {
 				const at = g.inst[g.location].id
-				step({ k: 'endDay', reason: `You make camp at ${card(at).name}.`, camp: { id: at, terrain: g.terrain }, rest: true })
+				step({ k: 'endDay', reason: `You make camp at ${card(at).name}.`, camp: { id: at, terrain: g.terrain }, rest: !d.evening })
 			} else step({ k: 'endDay', reason: d.camp ? `You make camp at ${card(d.camp.at).name}.` : `${job.title}: the day ends.`, ...(d.camp ? { camp: { id: d.camp.at, terrain: d.camp.terrain } } : {}) })
 			break
 		case 'reward':
@@ -5415,7 +5472,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 }
 const afterSetup = (g: Game, then: Do[]): Job => ({ title: 'Campaign guide', eff: { text: '', pre: [], steps: then.map((d) => ({ k: 'guideDo' as const, d })), auto: true }, src: null, ranger: g.lead, effort: 0, target: null, that: null, stage: 'cond', i: 0, picks: {} })
 /** Fun and Games: "Use [guide] 213 instead of the normal entries for each human (if they have a [guide])." */
-const festive = (g: Game, id: string) => !!mission(g, '04031B') && isHuman(id) && /\[guide\]/.test(card(id).text ?? '')
+const festive = (g: Game, id: string): '213' | '215' | undefined => (!isHuman(id) || !/\[guide\]/.test(card(id).text ?? '') ? undefined : mission(g, '04031B') ? '213' : mission(g, '04030B') ? '215' : undefined)
 const isHuman = (id: string) => card(id).type === 'Being' && /\bhuman\b/i.test(card(id).traits ?? '')
 /** Asks for one of these cards, shown as cards: its place in the list (the list's length = done), or null while waiting. */
 function askCard(g: Game, job: Job, key: string, ranger: number, text: string, ids: string[], stop = false, labels = ids.map((id) => card(id).name)): number | null {
@@ -7234,8 +7291,9 @@ function clearsBy(g: Game, i: Inst): 'progress' | 'harm' | 'ranger' | null {
 /** A clear effect that reads the card's own entry: a mission may replace it; and it says how the card was cleared (entries differ). */
 function clearEntry(g: Game, i: Inst, own: string | undefined, how: string, eff: Effect): Effect {
 	if (!eff.steps.some((s) => s.k === 'guide')) return eff
-	// Fun and Games: 213 only has something for humans cleared by progress
-	if (how !== 'progress' && festive(g, i.id)) return { ...eff, steps: eff.steps.filter((s) => s.k !== 'guide') }
+	// Fun and Games: 213 only has something for humans cleared by progress; Buzzkill: 215 for progress or harm
+	const party = festive(g, i.id)
+	if (party && (how === 'ranger' || (how === 'harm' && party === '213'))) return { ...eff, steps: eff.steps.filter((s) => s.k !== 'guide') }
 	const why = `${nameOf(g, i.uid)} was cleared by ${how === 'ranger' ? 'Ranger tokens' : how}`
 	const steps = eff.steps.map((s) => {
 		if (s.k !== 'guide') return s
@@ -7283,7 +7341,10 @@ function checkClears(g: Game) {
 		const own = subjectClears(g, i, how) ?? down
 		const printed = own ? { on: how, effect: own } : p.clear.find((c) => c.on.includes(how))
 		// Fun and Games: the villagers, whose own entry is only for harm
-		const eff = !printed && how === 'progress' && festive(g, i.id) ? { effect: { text: '', pre: [], steps: [{ k: 'guide' as const, entry: '213', pack: 'SiB', why: `${nameOf(g, i.uid)} was cleared by progress` }], auto: true } } : printed
+		// (Buzzkill's 215 also takes the place of whatever entry they would read)
+		const party = own || how === 'ranger' ? undefined : festive(g, i.id)
+		const instead = party && (party === '215' || (!printed && how === 'progress')) ? { k: 'guide' as const, entry: party, pack: 'SiB', why: `${nameOf(g, i.uid)} was cleared by ${how}` } : null
+		const eff = instead ? { effect: { text: '', pre: [], auto: true, ...printed?.effect, steps: [...(printed?.effect.steps.filter((s) => s.k !== 'guide') ?? []), instead] } } : printed
 		const name = nameOf(g, i.uid)
 		log(g, `${name} clears (${how}).`)
 		const r = g.acting ?? g.lead
