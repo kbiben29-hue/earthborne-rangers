@@ -5,7 +5,7 @@ import { card } from '../data/data'
 import type { Step } from './dsl'
 import type { Prompt } from './types'
 import { missionTitle, type MissionPick } from './missions'
-import { DEADFALL, LETTER_FOUND, RAEMON, SEAL_BROKEN, WILD_GROWTH } from './spire'
+import { CROSSING, DEADFALL, LETTER_FOUND, RAEMON, SEAL_BROKEN, WILD_GROWTH } from './spire'
 
 export type When =
 	/** Written on the tracker ("If you've …"). */
@@ -43,6 +43,8 @@ export type When =
 	| { all: When[] }
 	/** The card that sent you to the entry (older saves: it's in play). */
 	| { of: string }
+	/** The path terrain set in use. */
+	| { terrain: string }
 	/** The Rangers' location has this trait. */
 	| { place: string }
 	/** A card of this name is in the path discard. */
@@ -165,6 +167,8 @@ export type Do =
 	/** The lead Ranger scouts path cards. */
 	| { do: 'scout'; n: number }
 	| { do: 'weather'; id: string }
+	/** This weather is written on the tracker for today and the days after it (0 = today, when it also replaces the one in play). */
+	| { do: 'forecast'; id: string; days: number[] }
 	| { do: 'if'; when: When; then: Do[]; else?: Do[] }
 	/** `not`: can't be chosen then. With one option left, it's taken. */
 	| { do: 'choose'; options: GuideOption[] }
@@ -448,6 +452,17 @@ const [FLOWERS, SUPPLY, LETTER, TRACKING] = ['04033', '04034', '04032', '04035']
 const ETRA = '04013'
 const SUPPLIED = 'FESTIVAL SUPPLIES GATHERED'
 const TIELLA: Do = { do: 'go', entry: '1.206', pack: 'SiB' }
+const [CAUSE, FESTIVITIES] = ['04030', '04031'] // B = Buzzkill; B = Fun and Games
+const GROUNDS = '04014'
+const PREPARED = 'GROUNDS PREPARED'
+const INFESTED = 'BROOKSIDE INFESTED'
+const [HIVE, SWARM] = ['01283', '01284']
+/** "Complete each Festival mission." */
+const festivalOver: Do[] = [CAUSE, FESTIVITIES, FLOWERS, SUPPLY].flatMap((id) => (['A', 'B'] as const).map((side): Do => ({ do: 'complete', id, side })))
+/** The places around Spire: under attack, 1.224 is read instead. */
+const village = (list: Do[]): Do[] => [{ do: 'if', when: { on: { id: FALL, side: 'A' } }, then: [{ do: 'go', entry: '1.224', pack: 'SiB' }], else: list }]
+/** Raemon is on the road, not in the path deck. */
+const noRaemon: Do = { do: 'if', when: { on: { id: SUPPLY } }, then: [{ do: 'leaveOut', id: RAEMON }] }
 const supplied = (enough: boolean, n: number): Do[] => [
 	{ do: 'complete', id: SUPPLY, side: 'B' },
 	{ do: 'home', id: RAEMON },
@@ -1192,7 +1207,7 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		// Flood Damage repaired
 		'95': [{ do: 'discard', id: DAMAGE }, { do: 'dry' }, { do: 'soothe', n: 4 }],
 	},
-	// Spire in Bloom (step 17a: the missions but the festival itself; the rest is still by hand)
+	// Spire in Bloom (steps 17a and 17b; the festival itself, the people and the features are still by hand)
 	SiB: {
 		// Flower Collection done (from Etra's own entry), then Tiella
 		'1.201': [
@@ -1232,6 +1247,59 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		'1.218': [{ do: 'turn', id: TRACKING }, { do: 'find', id: DEADFALL, quiet: true }],
 		'1.219': RAMPAGE_OVER,
 		'1.220': RAMPAGE_OVER,
+		// The season of growth, the festival's day, and how it ended
+		'216.1': [
+			{ do: 'forecast', id: WILD_GROWTH, days: [0, 3, 6, 9] },
+			{ do: 'if', when: { done: { id: REMOVE, side: 'A' } }, then: [{ do: 'above', entry: '216.2', days: 6 }], else: [{ do: 'above', entry: '216.2', days: 10 }] },
+			{ do: 'gain', id: CAUSE, side: 'A' },
+		],
+		'216.2': [
+			{
+				do: 'if',
+				when: { not: { all: [{ not: { on: { id: INVASION, side: 'B' } } }, { not: { on: { id: FALL } } }] } },
+				then: [{ do: 'above', entry: '216.2', days: 1 }],
+				else: [...festivalOver, { do: 'gain', id: FESTIVITIES, side: 'A' }, { do: 'above', entry: '216.3', days: 4 }, { do: 'forecast', id: WILD_GROWTH, days: [0, 1, 2, 3] }],
+			},
+		],
+		'216.3': [
+			{
+				do: 'if',
+				when: { event: 'SAVED THE FESTIVAL' },
+				then: [{ do: 'energy' }],
+				else: [{ do: 'if', when: { event: INFESTED }, then: [], else: [...festivalOver, { do: 'event', text: INFESTED }] }],
+			},
+		],
+		// Brookside gets ready: Etra's two errands
+		'1.222': [
+			{ do: 'complete', id: CAUSE, side: 'A' },
+			{ do: 'soothe', n: 2 },
+			{ do: 'find', id: GROUNDS, quiet: true },
+			{
+				do: 'choose',
+				options: [
+					{ label: 'Check in on Raemon', card: RAEMON, then: [{ do: 'gain', id: SUPPLY, side: 'A' }] },
+					{ label: 'Gather flowers for the tables', card: FLOWERS, then: [{ do: 'gain', id: FLOWERS, side: 'A' }] },
+				],
+			},
+		],
+		// Around Spire while it's under attack
+		'1.224': [{ do: 'shuffleIn', id: POLYP, n: 1 }, { do: 'shuffleIn', id: SEEKER, n: 3 }, { do: 'if', when: { at: CROSSING }, then: [noRaemon] }],
+		'201': village([]),
+		'202': village([noRaemon]),
+		'203': village([
+			{
+				do: 'if',
+				when: { event: INFESTED },
+				then: [{ do: 'go', entry: '203.1', pack: 'SiB' }],
+				else: [{ do: 'if', when: { on: { id: FESTIVITIES, side: 'A' } }, then: [{ do: 'go', entry: '203.2', pack: 'SiB' }] }],
+			},
+		]),
+		'203.1': [{ do: 'find', id: HIVE }, { do: 'if', when: { terrain: 'old_growth' }, then: [{ do: 'enter', id: SWARM }, { do: 'enter', id: SWARM }], else: [{ do: 'shuffleIn', id: SWARM, n: 2 }] }],
+		'203.2': [{ do: 'find', id: GROUNDS }, { do: 'steps', steps: [{ k: 'rangerToken', to: { r: 'named', name: 'Festival Grounds' }, each: true }], says: 'moves each Ranger token to Festival Grounds' }],
+		// Festival Grounds: ready already, or made ready
+		'205': [{ do: 'if', when: { event: PREPARED }, then: [{ do: 'go', entry: '205.1', pack: 'SiB' }] }],
+		'205.1': [{ do: 'steps', steps: [{ k: 'remTok', what: 'tokens', amt: { n: 9 }, to: { r: 'named', name: 'Festival Grounds' } }], says: 'takes the tasks off Festival Grounds' }],
+		'205.2': [{ do: 'if', when: { not: { event: PREPARED } }, then: [{ do: 'event', text: PREPARED }, { do: 'soothe', n: 2 }] }],
 	},
 	LoA: {
 		'1': [{ do: 'weather', id: '01374' }, { do: 'gain', id: DESCENT, side: 'A' }],
@@ -1249,11 +1317,15 @@ export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | 
 }
 /** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
 const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69', '1.48', '70', '71', '72', '74', '76', '77', '78', '80', '81', '82', '83', '84', '85', '86', '87', '90', '91', '92', '93']
+const SPIRE_SIGNPOSTS = ['201', '202', '203', '205']
+/** Whose guide an entry written on the tracker is in, when its number is only in a box's own. */
+export const guideOf = (entry: string): string | undefined => (!ENTRIES.Core[entry] && ENTRIES.SiB[entry] ? 'SiB' : undefined)
 /** Entries where challenge cards say which line to read: how many the game draws as the entry comes up. */
 export const DRAWS: Record<string, number> = { '34.1': 2, '80.4': 1 }
 export function partOf(entry: string, pack: string | undefined, story: string | undefined, test: (w: When) => boolean): string {
 	const find = (list: Do[]): string | undefined => list.reduce<string | undefined>((got, d) => got ?? (d.do === 'go' ? d.entry : d.do === 'if' ? find(test(d.when) ? d.then : (d.else ?? [])) : undefined), undefined)
-	return (SIGNPOSTS.includes(entry) && (pack ?? 'Core') === 'Core' && find(entryDoes(entry, 'Core', story) ?? [])) || entry
+	const known = pack === 'SiB' ? SPIRE_SIGNPOSTS : (pack ?? 'Core') === 'Core' ? SIGNPOSTS : []
+	return (known.includes(entry) && find(entryDoes(entry, pack, story) ?? [])) || entry
 }
 export const promptDoes = (p: Extract<Prompt, { kind: 'guide' }>, story?: string) => entryDoes(p.entry, p.pack, story)
 
@@ -1290,7 +1362,7 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 			case 'fatigue':
 				return [`has each Ranger suffer ${d.n} fatigue`]
 			case 'enter':
-				return [`puts a ${card(d.id).name} on the card with the highest presence`]
+				return [d.id === FLOOD ? `puts a ${card(d.id).name} on the card with the highest presence` : `puts a ${card(d.id).name} into play`]
 			case 'putBack':
 				return test({ inPlay: d.id }) ? [`returns ${card(d.id).name} to the ${card(d.id).set} set`] : []
 			case 'endDay':
@@ -1384,6 +1456,8 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return [`lets the lead Ranger scout ${d.n} path cards`]
 			case 'weather':
 				return [`sets the weather to ${card(d.id).name}`]
+			case 'forecast':
+				return [`writes ${card(d.id).name} as the weather for ${new Intl.ListFormat('en').format(d.days.map((n) => (n ? `day ${day + n}` : 'today')))}`]
 			case 'if':
 				return guideSays(test(d.when) ? d.then : (d.else ?? []), test, day)
 			case 'choose': {

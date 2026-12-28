@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { CARDS, PREBUILT } from '../data/data'
 import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, travelWays, tryApply } from './engine'
 import { entryDoes } from './guide'
-import { finishDay, newCampaign } from '../campaign/campaign'
+import { dailyWeather, daySetup, finishDay, newCampaign, prebuiltRanger, withBox, type Campaign } from '../campaign/campaign'
 import type { Game } from './types'
 import type { Effect } from './dsl'
 
@@ -754,4 +754,104 @@ test('Return Trip and Stop the Rampage start over the next day, older saves too'
 			const c = finishDay({ ...newCampaign('T', [], []), missions: [{ id: mid, side: saved, day: 1, note: '', boxes: 0 }] }, apply(g, { t: 'endDay', reason: 'x' }))
 			assert.deepEqual(c.missions.map((x) => x.id + x.side), [mid + 'A'])
 		}
+})
+
+// ---- step 17b: getting the festival started, and the places around Spire
+test('every Spire in Bloom entry of step 17b is in the table', () => {
+	for (const e of ['216.1', '216.2', '216.3', '1.222', '1.224', '201', '202', '203', '203.1', '203.2', '205', '205.1', '205.2']) assert.ok(entryDoes(e, 'SiB'), e)
+})
+
+test('216.1 opens day 8, and Wild Growth goes on the tracker', () => {
+	const opens = (events: string[]) => {
+		const c: Campaign = { ...newCampaign('T', [prebuiltRanger('UndauntedSeeker', 'Ash')], ['SiB']), day: 8, events }
+		let g = newDay(daySetup(c, 5))
+		assert.ok(g.queue[0].kind === 'guide' && g.queue[0].entry === '216.1' && g.queue[0].pack === 'SiB')
+		g = apply(g, { t: 'guideRead' })
+		assert.deepEqual(g.weather.map((u) => g.inst[u].id), ['04005'])
+		return finishDay(c, apply(settle(g), { t: 'endDay', reason: 'x' }))
+	}
+	const c = opens([])
+	assert.deepEqual([8, 9, 11, 14, 17, 18].map((d) => dailyWeather(c, d)), ['04005', '01373', '04005', '04005', '04005', '01375'])
+	assert.ok(c.missions.some((m) => m.id === '04030' && m.side === 'A'))
+	assert.deepEqual(c.dayEntries?.[18], ['216.2'])
+	assert.deepEqual(opens(['Completed: Remove the Reclaimers (day 7)']).dayEntries?.[14], ['216.2'])
+	// a fixed weather (difficulty) gives way too, and an older save has none written
+	assert.equal(dailyWeather({ ...c, weatherMode: '01375' }, 11), '04005')
+	assert.equal(dailyWeather({ ...c, dayWeather: undefined }, 11), '01374')
+})
+
+test('216.2 and 216.3: the festival opens, waits for the invasion, or comes to a bad end', () => {
+	const x = readOut(onMission('04034', 'B').g, '216.2').g
+	assert.deepEqual([up(x), x.tracker?.above, Object.keys(x.tracker?.weather ?? {})], [['04031A'], [{ day: 5, entry: '216.3' }], ['1', '2', '3', '4']])
+	for (const [mid, side] of [['01426', 'B'], ['01427', 'A'], ['01427', 'B']] as const) {
+		const y = readOut(onMission(mid, side).g, '216.2').g
+		assert.deepEqual([up(y), y.tracker?.above, y.tracker?.weather], [[mid + side], [{ day: 2, entry: '216.2' }], undefined])
+	}
+	assert.deepEqual(up(readOut(onMission('01426', 'A').g, '216.2').g), ['01426A', '04031A'])
+	const ruined = readOut(x, '216.3').g
+	assert.deepEqual([up(ruined), wrote(ruined)], [[], ['BROOKSIDE INFESTED']])
+	const saved = structuredClone(x)
+	saved.events = ['SAVED THE FESTIVAL (day 3)']
+	saved.queue.unshift({ kind: 'guide', entry: '216.3', why: 'test', pack: 'SiB' })
+	assert.equal(apply(saved, { t: 'guideRead' }).queue[0].kind, 'aspect')
+})
+
+test('1.222: Brookside gets ready, and you take on one errand', () => {
+	const { g } = onMission('04030', 'A', BROOK)
+	for (const [pick, mission] of [[0, '04034A'], [1, '04033A']] as const) {
+		const x = readOut(tired(structuredClone(g)), '1.222', pick)
+		assert.deepEqual([x.read, up(x.g), left(x.g), find(x.g, '04014')?.tokens], [['1.222'], [mission], [3, 3], 2])
+	}
+})
+
+test('201 to 203: the places around Spire, under attack or not', () => {
+	for (const [e, loc] of [['201', '04001'], ['202', CROSSING], ['203', BROOK]]) {
+		const { g } = onMission('01427', 'A', loc)
+		g.pathDeck = []
+		const x = readOut(g, e)
+		assert.equal(x.read.at(-1), '1.224')
+		assert.deepEqual(x.g.pathDeck.slice().sort(), ['01332', '01332', '01332', '01333'])
+	}
+	const { g } = onMission('04034', 'A')
+	g.pathDeck = ['04015', '04012']
+	assert.deepEqual(readOut(g, '202').g.pathDeck, ['04012'])
+	const calm = table(CROSSING)
+	calm.pathDeck = ['04015', '04012']
+	assert.deepEqual(readOut(calm, '202').g.pathDeck, ['04015', '04012'])
+})
+
+test('203.1: the bees stay at Brookside', () => {
+	const g = table(BROOK)
+	g.events = ['BROOKSIDE INFESTED (day 3)']
+	g.pathDeck = []
+	const swarms = (x: Game) => Object.values(x.inst).filter((i) => i.id === '01284').length
+	const x = readOut(g, '203')
+	assert.deepEqual([x.read.at(-1), !!find(x.g, '01283'), swarms(x.g), x.g.pathDeck], ['203.1', true, 0, ['01284', '01284']])
+	const y = readOut({ ...g, terrain: 'old_growth', pathDeck: ['01284', '01283', '01284'] }, '203')
+	assert.deepEqual([!!find(y.g, '01283'), swarms(y.g), y.g.pathDeck], [true, 2, []])
+})
+
+test('203.2 and 205: everyone goes to the Festival Grounds, ready or not', () => {
+	const { g } = onMission('04031', 'A', BROOK)
+	const x = readOut(g, '203').g
+	const grounds = find(x, '04014')!
+	assert.deepEqual([x.rangers.map((R) => R.token), grounds.tokens], [[grounds.uid, grounds.uid], 2])
+	const done = readOut(tired(x), '205.2').g
+	assert.deepEqual([wrote(done), left(done)], [['GROUNDS PREPARED'], [3, 3]])
+	assert.deepEqual(left(readOut(done, '205.2').g), [3, 3])
+	const later = structuredClone(g)
+	later.events = ['GROUNDS PREPARED (day 3)']
+	assert.equal(find(readOut(later, '203').g, '04014')!.tokens, 0)
+})
+
+test('Spire in Bloom ticked later starts on the next perfect day', () => {
+	const c: Campaign = { ...newCampaign('T', []), day: 12 }
+	const joins = (p: Partial<Campaign>, on = true) => {
+		const n = { ...c, ...p }
+		return Object.entries(withBox(n, 'SiB', on).dayEntries ?? {}).filter(([, l]) => l.includes('216.1')).map(([d]) => Number(d))
+	}
+	assert.deepEqual([joins({ day: 5 }), joins({ day: 9 }), joins({}), joins({ day: 50 })], [[], [9], [21], [50]])
+	assert.deepEqual(joins({ missions: [{ id: '04030', side: 'A', day: 8, note: '', boxes: 0 }] }), [])
+	assert.deepEqual(joins({ dayEntries: { 21: ['216.1', '12'] } }, false), [])
+	assert.deepEqual(withBox(c, 'SoS', true), { expansions: ['SoS'] })
 })

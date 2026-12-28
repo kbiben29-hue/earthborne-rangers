@@ -31,6 +31,7 @@ import {
 	weatherOptions,
 	weatherForDay,
 	dailyWeather,
+	withBox,
 	entriesForDay,
 	endingNow,
 	endingsOf,
@@ -419,7 +420,7 @@ export function Builder({ done, cancel }: { done: (r: CampaignRanger) => void; c
 
 // ------------------------------------------------------------------ campaign tracker
 
-const WEATHER_GLYPH: Record<string, string> = { '01373': '☀', '01374': '☂', '01375': '≋' }
+const WEATHER_GLYPH: Record<string, string> = { '01373': '☀', '01374': '☂', '01375': '≋', '04005': '✿' }
 
 /** "Write entry X above day Y" (the campaign guide asks for this). */
 function DayEntries({ c, set }: { c: Campaign; set: (p: Partial<Campaign>) => void }) {
@@ -710,7 +711,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 					)}
 					<label className="field">
 						Weather each day (difficulty)
-						<select value={c.weatherMode ?? 'tracker'} onChange={(e) => set({ weatherMode: e.target.value, weather: dailyWeather({ weatherMode: e.target.value }, c.day), weatherManual: false })}>
+						<select value={c.weatherMode ?? 'tracker'} onChange={(e) => set({ weatherMode: e.target.value, weather: dailyWeather({ ...c, weatherMode: e.target.value }, c.day), weatherManual: false })}>
 							{WEATHER_MODES.map((w) => (
 								<option key={w.id} value={w.id}>
 									{w.label}
@@ -725,7 +726,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 								<input
 									type="checkbox"
 									checked={(c.expansions ?? []).includes(p.code)}
-									onChange={(e) => set({ expansions: e.target.checked ? [...(c.expansions ?? []), p.code] : (c.expansions ?? []).filter((x) => x !== p.code) })}
+									onChange={(e) => set(withBox(c, p.code, e.target.checked))}
 								/>{' '}
 								{p.name}
 							</label>

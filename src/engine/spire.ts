@@ -7,6 +7,7 @@ import type { Cond, Effect, Filter, StepWhen } from './dsl'
 export const DOCKS = '04001'
 /** Where the boats at Silverfin Docks go: Spire Crossing, White Sky, Stoneweaver Bridge. */
 export const BOATS_TO = ['04002', '01377', '01387']
+export const CROSSING = '04002'
 export const BROOKSIDE = '04003'
 export const WILD_GROWTH = '04005'
 export const CROWD = '04006'

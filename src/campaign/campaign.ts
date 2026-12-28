@@ -80,6 +80,8 @@ export interface Campaign {
 	under?: { id: string; side: 'A' | 'B' }
 	/** Campaign guide entries written above days on the tracker (by the guide's instructions). */
 	dayEntries?: Record<number, string[]>
+	/** Weather the guide had you write under days, used instead of the printed one. */
+	dayWeather?: Record<number, string>
 	/** Endings already shown, when the players went on. */
 	endings?: Ending[]
 }
@@ -146,7 +148,7 @@ export const WEATHER_MODES: { id: string; label: string }[] = [
 	{ id: '01375', label: 'Hard: always Howling Winds' },
 	{ id: '01376', label: 'Expert: always Electric Fog' },
 ]
-export const dailyWeather = (c: Pick<Campaign, 'weatherMode'>, day: number) => (c.weatherMode && c.weatherMode !== 'tracker' ? c.weatherMode : weatherForDay(day))
+export const dailyWeather = (c: Pick<Campaign, 'weatherMode' | 'dayWeather'>, day: number) => c.dayWeather?.[day] ?? (c.weatherMode && c.weatherMode !== 'tracker' ? c.weatherMode : weatherForDay(day))
 /** Campaign guide entries printed above days on the tracker (core box, and the expansions' starting entries). */
 const TRACKER_ENTRIES: Record<string, Record<number, string[]>> = { Core: { 3: ['94.1'], 4: ['1.04'] }, SiB: { 8: ['216.1'] }, SoS: { 24: ['246.1'] } }
 /** Entries to read above this day (step 6 of setup): printed ones plus any the guide had you write in. */
@@ -154,6 +156,22 @@ export function entriesForDay(c: Pick<Campaign, 'expansions' | 'dayEntries' | 's
 	// Legacy of the Ancestors has its own tracker: only what its guide had you write in
 	const printed = c.story === 'LoA' ? [] : ['Core', ...(c.expansions ?? [])].flatMap((p) => TRACKER_ENTRIES[p]?.[day] ?? [])
 	return [...new Set([...printed, ...(c.dayEntries?.[day] ?? [])])]
+}
+
+/** An expansion ticked or unticked on the campaign page. Spire in Bloom joining after day 8 starts on the next perfect day. */
+export function withBox(c: Campaign, code: string, on: boolean): Partial<Campaign> {
+	const expansions = [...(c.expansions ?? []).filter((x) => x !== code), ...(on ? [code] : [])]
+	if (code !== 'SiB' || c.story === 'LoA') return { expansions }
+	const [START, CAUSE] = ['216.1', '04030']
+	const from = c.day + (c.game ? 1 : 0)
+	const dayEntries = Object.fromEntries(Object.entries(c.dayEntries ?? {}).map(([d, l]) => [d, Number(d) >= from ? l.filter((e) => e !== START) : l]))
+	const begun = c.missions.some((m) => m.id === CAUSE) || c.events.some((e) => e.startsWith(`Completed: ${missionTitle(CAUSE)}`))
+	if (on && from > 8 && !begun) {
+		let day = from
+		while (weatherForDay(day) !== '01373') day++
+		dayEntries[day] = [...(dayEntries[day] ?? []), START]
+	}
+	return { expansions, dayEntries }
 }
 
 /** Weather cards to choose from: the core four plus any expansion weather. */
@@ -314,6 +332,7 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 	}
 	n.history.push({ day: n.day, summary: `${g.ended?.reason ?? 'Day ended.'} (${card(n.location).name})` })
 	n.day += 1
+	if (g.tracker?.weather) n.dayWeather = { ...n.dayWeather, ...g.tracker.weather }
 	// the next day's weather comes from the campaign tracker
 	n.weather = dailyWeather(n, n.day)
 	n.weatherSide = 'A'

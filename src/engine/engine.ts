@@ -6,7 +6,7 @@ import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, lockOn, PASSAGES, setCards, S
 import type { Amount, Cond, Effect, Filter, MissionAct, Ref, Step, StepWhen } from './dsl'
 import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
-import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When } from './guide'
+import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
@@ -4795,6 +4795,7 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 	if ('not' in w) return !guideTest(g, of)(w.not)
 	if ('all' in w) return w.all.every(guideTest(g, of))
 	if ('of' in w) return of ? of === w.of : g.inst[g.location]?.id === w.of || inPlay(g).some((i) => i.id === w.of)
+	if ('terrain' in w) return g.terrain === w.terrain
 	if ('place' in w) return traitsOf(g, g.location).includes(w.place)
 	if ('discarded' in w) return g.pathDiscard.some((id) => card(id).name === w.discarded)
 	if ('tired' in w) return g.rangers.reduce((n, R) => n + R.fatigue.length, 0) > w.tired * nRangers(g)
@@ -5337,6 +5338,11 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			g.weather = [addInst(g, d.id, 'surroundings', null, 'weather')]
 			if (g.skies) g.skies.valley = { id: d.id, side: 'A' }
 			log(g, `Weather: ${card(d.id).name}.`)
+			break
+		case 'forecast':
+			t().weather = { ...t().weather, ...Object.fromEntries(d.days.map((n) => [g.day + n, d.id])) }
+			log(g, `Campaign tracker: ${card(d.id).name} is the weather for day${d.days.length > 1 ? 's' : ''} ${d.days.map((n) => g.day + n).join(', ')}.`)
+			if (d.days.includes(0)) next([{ do: 'weather', id: d.id }])
 			break
 		case 'if':
 			next(test(d.when) ? d.then : (d.else ?? []))
@@ -8104,7 +8110,7 @@ export function newDay(s: DaySetup): Game {
 	// Entry 1.129: the Heart is still, and the Cage comes down
 	const flee = !!s.entries?.includes('1.129') && !s.missions.some((m) => m.id === '03372')
 	// Rulebook, Setup step 6: read the entries listed above the current day
-	for (const e of s.entries ?? []) g.queue.push({ kind: 'guide', entry: e, why: e === '1' && s.day === 1 ? 'The start of the campaign' : `Listed above day ${s.day} on the campaign tracker${flee && e === '1.129' ? ' (the game adds the mission and leaves the Heart out)' : ''}` })
+	for (const e of s.entries ?? []) g.queue.push({ kind: 'guide', entry: e, ...(guideOf(e) && s.packs?.includes(guideOf(e)!) ? { pack: guideOf(e) } : {}), why: e === '1' && s.day === 1 ? 'The start of the campaign' : `Listed above day ${s.day} on the campaign tracker${flee && e === '1.129' ? ' (the game adds the mission and leaves the Heart out)' : ''}` })
 	if (flee) gainMission(g, '03372')
 	buildPathDeck(g, s.location, s.terrain)
 	g.rangers.forEach((_, r) => g.queue.push({ kind: 'mulligan', ranger: r }))

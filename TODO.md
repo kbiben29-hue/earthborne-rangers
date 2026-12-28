@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-27):** 420 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-27):** 428 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -133,10 +133,13 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   Its entries (1.218–1.220) are still the players' to carry out, so the mission is flipped and Deadfall put into play by hand: step 17.
 - [x] (2026-12-27) **17a. Spire in Bloom: the entries of its missions.** 1.201–1.208, 1.212, 1.214–1.221, 1.223 and 210 (flowers, pollen, supplies, Bo's
   letter, Deadfall), in `ENTRIES.SiB`. Tests in `spire.test.ts`, readings in `docs/spire.md`. Etra's own entry, which sends you to 1.201, is 17c.
-- [ ] **17b. Spire in Bloom: the festival and the places.** 216.1–216.3 (and writing 216.1 on the tracker when the box joins a campaign), 1.209–1.211, 1.213,
-  1.222, 1.224, 201–203 and 205. Fun and Games isn't kept overnight either (`SAME_LINE`). Done as in step 5.
+- [x] (2026-12-27) **17b. Spire in Bloom: the festival gets going, and the places.** 216.1–216.3, 1.222, 1.224, 201–203 and 205 with their parts; Wild
+  Growth is written under its days on the tracker; the box ticked after day 8 starts on the next perfect day. Tests in `spire.test.ts`, readings in `docs/spire.md`.
+- [ ] **17b2. Spire in Bloom: the festival itself.** 1.209–1.211 (with A, B, C) and 1.213. The missions' own effects are by hand too: The Festivities Begin / Fun
+  and Games (04031: Thoroughfare at Brookside, Attend, all tokens there = 1.209, no progress on humans with mirth, 3 time = 1.211) and Buzzkill (04030B).
+  Fun and Games isn't kept overnight (`SAME_LINE`). SAVED THE FESTIVAL is what 216.3 looks for. Done as in step 5.
 - [ ] **17c. Spire in Bloom: the people and features.** 204, 206–209, 211 (attaching Parental Bond), 212–215, with their parts, and the new Spire's entry 5.
-  `partOf()` / `SIGNPOSTS` only know the core guide so far. Done as in step 5: a test lists all 104.
+  Entries that only send you on go in `SPIRE_SIGNPOSTS`. Done as in step 5: a test lists all 104.
 - [ ] **18. Shadow of the Storm: places, features and effigies.** Cards 04076–04101 that aren't beings: The Otherwoods, Sentinel Peak, The
   Undergrove, Nimbus Facility, Glade of Effigies, Transdimensional Rift and the rest. Done when none is by hand.
 - [ ] **19. Shadow of the Storm: beings, and its Ranger cards.** Snowtrodding Hare, Viv Terra, Oz Terra, Nimbus Spirit (both), Prismatic Elk, Remi

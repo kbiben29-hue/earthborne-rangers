@@ -30,3 +30,7 @@
   Return Trip and Stop the Rampage are in `SAME_LINE`: the next day starts on side A. The letter, supplies and Deadfall are written down as completed by side A's name.
   Once her mission is completed Deadfall is out of the Valley set (`goneForGood()`).
 - Our readings: Pollen Collection is offered only if you don't have it and haven't completed it; the Adaptive Glass Shard is one unlocked reward (a deck may take 2 copies, the 4 aren't counted).
+- The festival's calendar and the places (step 17b): `do: 'forecast'` writes a weather under days (`g.tracker.weather` → `Campaign.dayWeather`, read by `dailyWeather()`);
+  `withBox()` in campaign.ts = the box ticked on the campaign page; `guideOf()` = whose guide an entry above a day is in; `SPIRE_SIGNPOSTS` = 201–203 and 205.
+- Our readings: Wild Growth replaces a fixed weather (difficulty setting) too; joining after day 8, 216.1 goes above the next perfect day, today included if it hasn't begun;
+  216.2 completes the festival missions still open, on whichever side; Festival Grounds put into play by 1.222 keeps its 2 tasks.
