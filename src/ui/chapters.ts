@@ -3,6 +3,7 @@
 import type { Game } from '../engine/types'
 import { AVOID_REMEMBER, avoidRememberSetup } from './lesson2'
 import { rangerCardsSetup, RANGER_CARDS } from './lesson3'
+import { HURT, hurtSetup } from './lesson4'
 import { LESSON, tutorialSetup, type LessonStep, type LessonUI } from './lesson'
 
 export interface Chapter {
@@ -42,6 +43,14 @@ export const CHAPTERS: Chapter[] = [
 		seed: 20261230,
 		setup: rangerCardsSetup,
 		steps: RANGER_CARDS,
+	},
+	{
+		key: 'hurt',
+		title: 'Getting hurt and recovering',
+		about: 'Soothing, failing a test, injuries, running out of cards, and healing',
+		seed: 20261231,
+		setup: hurtSetup,
+		steps: HURT,
 	},
 ]
 

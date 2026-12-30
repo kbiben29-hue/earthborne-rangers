@@ -41,6 +41,9 @@ Moved from CLAUDE.md (index there).
 - `src/ui/lesson3.ts` — chapter 3, "Your Ranger's cards": the role's dodge, Boundary Sensor (gear, equip squares), Trail Markers (attachment), then one Traverse with the role,
   an attribute, the gear and Walk With Me (a Response moment), Eagle Eye (a moment on your turn), companions in words, and everything ready again. The test panel's
   `data-tut` names are `in-way`, `dodge`, `energy`, `commit-hand`, `boosts`, `responses`. `keepResult: false` hides the test result where it would cover what is explained.
+- `src/ui/lesson4.ts` — chapter 4, "Getting hurt and recovering": starts with 3 fatigue; Pluck at a Sunberry Bramble (soothe), a Traverse meant to fail (injury, fatigue pile lost), the third
+  injury and an empty deck in words, the injury's fatigue in round 2, then Eat at Hanging Gardens (heal). A player who spends more and succeeds gets `lucky` instead. Every step of one test
+  shares one skip rule (`noPluck` …), or `back` can loop. `withButtons()` also rings the bubble of a tapped card: use it when a step asks for a card's own test.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
 - `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a
