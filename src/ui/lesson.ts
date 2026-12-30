@@ -42,6 +42,9 @@ export function tutorialSetup(g: Game): Game {
 export interface LessonUI {
 	/** The test waiting for its target to be tapped ("traverse"), or null. */
 	picking: string | null
+	/** The windows open over the table, the top one last, and those that are minimized (names: popup.tsx). */
+	windows?: string[]
+	minimized?: string[]
 }
 export interface LessonStep<G = Game, U = LessonUI> {
 	key: string
@@ -52,6 +55,8 @@ export interface LessonStep<G = Game, U = LessonUI> {
 	/** Show a "Next" button (otherwise the step waits for `done`). */
 	next?: boolean
 	done?: (g: G, ui: U) => boolean
+	/** A small note on top of an open window (other steps wait, hidden, until windows are closed). It has no buttons and touches go through it. */
+	over?: boolean
 	/** What to do, in a few words, shown as the call to action. */
 	todo?: string
 	/** The result of the test stays on screen (it covers part of the table, so only where it's talked about); false: it is not shown at all. */

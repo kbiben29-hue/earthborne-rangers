@@ -1,6 +1,6 @@
 // Every pop-up goes through here, so every pop-up can be minimized: it hides (it stays mounted, so nothing typed or
 // chosen is lost and nothing is answered) and leaves a pill in the dock that brings it back.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSwipeBack } from './swipe'
 
@@ -39,6 +39,23 @@ export function useMinimize(on: unknown) {
 	return [min, setMin] as const
 }
 
+export interface Windows {
+	/** Open, the top one last. */
+	windows: string[]
+	minimized: string[]
+}
+/** The windows there are, for the tutorial. */
+let shown: { name: string; min: boolean }[] = []
+let now: Windows = { windows: [], minimized: [] }
+const watchers = new Set<() => void>()
+function setShown(x: typeof shown) {
+	shown = x
+	now = { windows: x.filter((w) => !w.min).map((w) => w.name), minimized: x.filter((w) => w.min).map((w) => w.name) }
+	for (const f of watchers) f()
+}
+const watch = (f: () => void) => (watchers.add(f), () => void watchers.delete(f))
+export const useWindows = () => useSyncExternalStore(watch, () => now)
+
 const Minimize = createContext<() => void>(() => {})
 
 export function MinButton({ onClick }: { onClick?: () => void }) {
@@ -62,9 +79,14 @@ export function MinButton({ onClick }: { onClick?: () => void }) {
  * (without `close`, the swipe minimizes it). `body` is the class of the side sheet.
  * Without `body` the children are the window: `corner` puts the minimize button in the corner, else they hold a MinButton.
  */
-export function Drawer({ title, close, show, body, corner, className = '', children }: { title: string; close?: () => void; /** Changes when it's opened again. */ show?: unknown; body?: string; corner?: boolean; className?: string; children: ReactNode }) {
+export function Drawer({ title, name = title, close, show, body, corner, className = '', children }: { title: string; /** What the tutorial knows it by, if the title varies. */ name?: string; close?: () => void; /** Changes when it's opened again. */ show?: unknown; body?: string; corner?: boolean; className?: string; children: ReactNode }) {
 	const [min, setMin] = useMinimize(show)
 	const root = useRef<HTMLDivElement>(null)
+	useLayoutEffect(() => {
+		const me = { name, min }
+		setShown([...shown, me])
+		return () => setShown(shown.filter((w) => w !== me))
+	}, [name, min])
 	useSwipeBack(root, !min, close ?? (() => setMin(true)))
 	return (
 		<Minimize.Provider value={() => setMin(true)}>

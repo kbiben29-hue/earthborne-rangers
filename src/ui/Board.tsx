@@ -5,7 +5,7 @@ import { GuideWindow, guidePack } from './guide'
 import { chapterNo, lessonAt, loadPlace, markDone, savePlace, stepCount, type Chapter } from './chapters'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
-import { Drawer, MinButton, Pill, useMinimize, useQuestion } from './popup'
+import { Drawer, MinButton, Pill, useMinimize, useQuestion, useWindows } from './popup'
 import { isSideways, safeBox } from './safe'
 import { ASPECTS, card, CARDS, CHALLENGE, SETS, stratumOf, TERRAINS, type Aspect } from '../data/data'
 import {
@@ -887,7 +887,7 @@ export function Board({
 			)}
 
 			{pileView && (
-				<Drawer title={pileView.title} show={pileView} close={() => setPileView(null)} body="wide">
+				<Drawer title={pileView.title} name="Pile" show={pileView} close={() => setPileView(null)} body="wide">
 					<h3>
 						{pileView.title} <small>({pileView.ids.length}, newest first · hold a card to read it)</small>
 					</h3>
@@ -956,7 +956,7 @@ export function Board({
 
 /** The guided lesson: dims the table except the part being explained, and says what to do. */
 function Lesson({ chapter, next, home, g, k, setK, picking }: { chapter: Chapter; next?: { title: string; start: () => void }; home: () => void; g: Game; k: number; setK: (n: number) => void; picking: string | null }) {
-	const ui = { picking }
+	const ui = { picking, ...useWindows() }
 	const { steps } = chapter
 	const at = lessonAt(steps, g, k, ui)
 	const last = at >= steps.length - 1
@@ -979,7 +979,7 @@ function Lesson({ chapter, next, home, g, k, setK, picking }: { chapter: Chapter
 	}
 	return (
 		<Spotlight
-			step={{ title: s.title, body: typeof s.body === 'string' ? s.body : s.body(g), todo: s.todo, next: s.next, target: s.target?.(g) ?? null }}
+			step={{ title: s.title, body: typeof s.body === 'string' ? s.body : s.body(g), todo: s.todo, next: s.next, target: s.target?.(g) ?? null, over: s.over }}
 			index={stepCount(chapter) - steps.length + Math.min(at, steps.length - 1)}
 			total={stepCount(chapter)}
 			label={`Chapter ${chapterNo(chapter)}`}
@@ -1827,7 +1827,7 @@ function Menu({
 		<Drawer title="Menu" show={show} close={close} body="">
 			<h3>Menu</h3>
 			<div className="btns">
-				<button onClick={openMap}>Map</button>
+				<button data-tut="map" onClick={openMap}>Map</button>
 				<button onClick={openSearch}>Search for a card…</button>
 				{net && !net.guest && (
 					<button

@@ -14,13 +14,13 @@
 4. Kris plays left-handed on an iPhone: keep Next and the thing to tap easy to reach with the left thumb, and never cover what is being explained.
 5. In the same commit: tick the step with the date, update `docs/ui.md`, push to main. Then give Kris the play link and the name of the next step.
 
-**Where it stands (2026-12-30):** chapters chosen from Home (seven so far): chapter 1 is a 37-step lesson on a fixed first day (table, energy, hand, Traverse, fatigue, gear, Connect, clearing, resting, a new
+**Where it stands (2026-12-30):** chapters chosen from Home (eight so far): chapter 1 is a 37-step lesson on a fixed first day (table, energy, hand, Traverse, fatigue, gear, Connect, clearing, resting, a new
 round, obstacles), then a coach that suggests moves, and setup guides for a new campaign. `lesson.test.ts` plays it start to end. Chapter 2 (`lesson2.ts`, 29 steps) teaches Avoid and Remember. Chapter 3 (`lesson3.ts`, 25 steps) teaches
 the role card and each kind of card in hand. Chapter 4 (`lesson4.ts`, 29 steps) teaches soothing, failing a Traverse, injury and healing. Chapter 5 (`lesson5.ts`, 30 steps) teaches the three symbols, near and far, animals
 that affect each other, and clearing by harm. Chapter 6 (`lesson6.ts`, 36 steps) teaches obstacles, travelling, the new path deck, camping and how a day ends. Chapter 7
 (`lesson7.ts`, 25 steps) starts on the campaign page (missions, notable events, rewards, a deck change, reading an entry) and ends on the table, where the new card is played.
 Making a Ranger is guided too: ready-made ones to tap, or the builder, one choice per page (`Builder.tsx`, `makeranger.ts`).
-Not taught by doing: the rest of the app.
+Chapter 8 (`lesson8.ts`, 21 steps) teaches the app itself: holding, dragging, undo, minimizing, swiping back, the map, the log, piles, reference cards and Ask. Playing with a friend is only told.
 
 ## Part 1: make it solid
 
@@ -46,7 +46,7 @@ Not taught by doing: the rest of the app.
 - [x] (2026-12-30) **8. Chapter: between days.** Missions, notable events, rewards and deck changes, what carries over to tomorrow, reading guide entries.
 - [x] (2026-12-30) **9. Making a Ranger.** Go through the New campaign guide as a beginner: aspects, background, specialty, role, outside interest. Explain each choice in
   plain words, with the cards themselves to tap, and offer a ready-made Ranger first.
-- [ ] **10. Chapter: getting around the app.** Hold a card to read it, drag to play, minimize a window, swipe back to close it, the map, the log, piles,
+- [x] (2026-12-30) **10. Chapter: getting around the app.** Hold a card to read it, drag to play, minimize a window, swipe back to close it, the map, the log, piles,
   reference cards, the Ask window, playing with a friend.
 
 ## Part 4: help after the lessons

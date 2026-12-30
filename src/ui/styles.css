@@ -2109,6 +2109,28 @@ body:has(.ref-zoom:not(.mini)) :is(.lesson-card, .lesson-spot, .lesson-dim),
 body:has(.drawer:not(.mini) .drawer-body) :is(.lesson-card, .lesson-spot, .lesson-dim) {
 	display: none;
 }
+/* a note about the open window itself: over it, small, and touches go through it (Spotlight `over`) */
+body .lesson-card.over:is(*, #x),
+body .lesson-spot.over:is(*, #x) {
+	display: block;
+	z-index: 130;
+	pointer-events: none;
+}
+.lesson-card.over {
+	padding: 8px 14px 10px;
+}
+.lesson-card.over.low {
+	left: max(8px, var(--sal));
+	bottom: max(8px, var(--sab));
+	width: min(380px, calc(100vw - 16px));
+}
+/* on its side: beside the card being read, not on it */
+@media (orientation: landscape) and (max-height: 500px) {
+	.lesson-card.over.low {
+		width: min(236px, 50vw - var(--sal) - 36dvh);
+	}
+}
+
 
 @media (max-width: 760px) {
 	.aimbar {

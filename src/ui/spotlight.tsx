@@ -14,6 +14,8 @@ export interface SpotStep {
 	target: string | null
 	/** Show a Next button. */
 	next?: boolean
+	/** On top of an open window: small, without buttons, and at the bottom if it points at nothing. */
+	over?: boolean
 }
 
 /** Between the target and its ring. */
@@ -66,7 +68,8 @@ export function Spotlight({ step, index, total, label, skip = 'Stop the guide', 
 	const vh = window.innerHeight
 	const box = safeBox()
 	let style: React.CSSProperties = { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
-	if (rect) {
+	if (step.over && !rect) style = {} // (.lesson-card.over in styles.css)
+	else if (rect) {
 		// below, above, left or right of the target: the first place where the card fits
 		const w = Math.min(380, box.right - box.left)
 		const h = cardH
@@ -85,16 +88,16 @@ export function Spotlight({ step, index, total, label, skip = 'Stop the guide', 
 	// on the page itself, so minimized pop-ups (the dock is there too) wait under the card, never on its buttons
 	return createPortal(
 		<>
-			{rect ? <div className="lesson-spot" style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} /> : <div className="lesson-dim" />}
-			<div className="lesson-card" ref={card} style={style}>
-				<MinButton onClick={() => setMin(true)} />
+			{rect ? <div className={`lesson-spot ${step.over ? 'over' : ''}`} style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} /> : step.over ? null : <div className="lesson-dim" />}
+			<div className={`lesson-card ${step.over ? 'over' : ''} ${step.over && !rect ? 'low' : ''}`} ref={card} style={style}>
+				{!step.over && <MinButton onClick={() => setMin(true)} />}
 				<small>
 					{label} · {index + 1} / {total}
 				</small>
 				<h3>{step.title}</h3>
 				<p>{step.body}</p>
 				{step.todo && !step.next && <p className="lesson-todo">👉 {step.todo}</p>}
-				<div className="btns">
+				{!step.over && <div className="btns">
 					{onBack && step.next && <button onClick={onBack}>Back</button>}
 					{ends?.map((e, k) => (
 						<button key={e.label} className={k ? '' : 'primary'} onClick={e.run}>
@@ -111,7 +114,7 @@ export function Spotlight({ step, index, total, label, skip = 'Stop the guide', 
 							{skip}
 						</button>
 					)}
-				</div>
+				</div>}
 			</div>
 		</>,
 		document.body,

@@ -8,6 +8,7 @@ import { HURT, hurtSetup } from './lesson4'
 import { WILD, wildSetup } from './lesson5'
 import { TRAVEL, travelSetup } from './lesson6'
 import { BETWEEN, BETWEEN_CAMP, betweenCampaign, betweenSetup, type CampStep } from './lesson7'
+import { AROUND, aroundSetup } from './lesson8'
 import { LESSON, tutorialSetup, type LessonStep, type LessonUI } from './lesson'
 
 export interface Chapter {
@@ -82,6 +83,14 @@ export const CHAPTERS: Chapter[] = [
 		setup: betweenSetup,
 		steps: BETWEEN,
 		camp: { campaign: betweenCampaign, steps: BETWEEN_CAMP },
+	},
+	{
+		key: 'around',
+		title: 'Getting around the app',
+		about: 'Read any card, put windows away, undo, the map, the log, and where to find help',
+		seed: 20270127,
+		setup: aroundSetup,
+		steps: AROUND,
 	},
 ]
 

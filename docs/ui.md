@@ -54,6 +54,9 @@ Moved from CLAUDE.md (index there).
   `Campaign` and at `CampUI`, what is open on the page), drawn by `CampLesson` in `Screens.tsx`; `steps` take over on the table. Both parts share one saved place, so their keys must differ.
   The page's folding parts are `fold(key)` = `data-guide` + open state. In a practice campaign the page hides friends, expansions and difficulty and locks place, terrain and weather. Use
   `practiceCampaign()` / `canGoOn()` / `stepCount()`, not `tutorialCampaign()` alone. `lesson7.test.ts` plays both parts.
+- `src/ui/lesson8.ts` — chapter 8, "Getting around the app": hold, drag, undo, piles, Minimize, reference cards, log, menu, map, Ask. Its steps look at `LessonUI.windows` / `minimized`, the names of
+  the open `Drawer`s (`useWindows()` in `popup.tsx`; the name is the `title`, or `name` where the title varies). `over: true` = a small note on top of the open window: no buttons, touches go
+  through it (so a swipe still closes the window), at the bottom if it points at nothing; it must end by what the player does. Other steps stay hidden under a window, as before.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
 - `src/ui/Builder.tsx` — making a Ranger: `ReadyMade` (the four starters as cards, also in Online.tsx) and `Builder`, one choice per page with the explanation on the page (never a
