@@ -40,13 +40,13 @@ export function tutorialSetup(g: Game): Game {
 }
 
 export interface LessonUI {
-	/** A test is waiting for its target to be tapped. */
-	picking: boolean
+	/** The test waiting for its target to be tapped ("traverse"), or null. */
+	picking: string | null
 }
 export interface LessonStep {
 	key: string
 	title: string
-	body: string
+	body: string | ((g: Game) => string)
 	/** CSS selector of what to point at. */
 	target?: (g: Game) => string | null
 	/** Show a "Next" button (otherwise the step waits for `done`). */
@@ -54,6 +54,10 @@ export interface LessonStep {
 	done?: (g: Game, ui: LessonUI) => boolean
 	/** What to do, in a few words, shown as the call to action. */
 	todo?: string
+	/** The result of the test stays on screen (it covers part of the table, so only where it's talked about). */
+	keepResult?: boolean
+	/** The player backed out (cancelled the test, undid it): the key of the step to go back to. */
+	back?: (g: Game, ui: LessonUI) => string | null
 	/** This step's moment has passed (or never came): go on without it. */
 	skip?: (g: Game) => boolean
 }
@@ -64,6 +68,13 @@ const tileOf = (g: Game, name: string) => {
 	return u != null ? `[data-uid="${u}"]` : null
 }
 const head = (g: Game) => g.queue[0]?.kind
+const SENSOR = '01042'
+const hasSensor = (g: Game) => Object.values(g.inst).some((i) => i.id === SENSOR)
+/** That test's own prompt is open (or its result is in). */
+const testing = (g: Game, name: string) => g.queue[0]?.kind === 'test' && g.queue[0].name === name
+const during = (name: string) => (g: Game) => (testing(g, name) || g.lastTest?.name === name ? null : name.toLowerCase())
+const aiming = (name: string) => (g: Game, ui: LessonUI) => (testing(g, name) || ui.picking === name.toLowerCase() ? null : name.toLowerCase())
+const asks = (g: Game, title: RegExp) => g.queue[0]?.kind === 'ask' && title.test(g.queue[0].title)
 
 export const LESSON: LessonStep[] = [
 	{
@@ -104,7 +115,7 @@ export const LESSON: LessonStep[] = [
 		key: 'refs',
 		title: 'Reference cards',
 		body: 'These two cards are cheat sheets: the four basic tests and the order of a round. Tap them any time you want a reminder.',
-		target: () => '.refs',
+		target: () => '.siderail .ref-card',
 		next: true,
 	},
 	{
@@ -172,7 +183,7 @@ export const LESSON: LessonStep[] = [
 		title: 'Traverse',
 		body: 'Traverse uses Fitness (FIT) to add progress to the location or a feature. Tap the Traverse button.',
 		target: () => '[data-act="traverse"]',
-		done: (g, ui) => ui.picking || head(g) === 'test',
+		done: (g, ui) => ui.picking === 'traverse' || testing(g, 'Traverse'),
 		todo: 'Tap Traverse',
 	},
 	{
@@ -180,7 +191,8 @@ export const LESSON: LessonStep[] = [
 		title: 'Choose where',
 		body: 'Now tap Lone Tree Station: that is the card you are traversing.',
 		target: (g) => `[data-uid="${g.location}"]`,
-		done: (g) => head(g) === 'test',
+		done: (g) => testing(g, 'Traverse'),
+		back: aiming('Traverse'),
 		todo: 'Tap Lone Tree Station',
 	},
 	{
@@ -189,13 +201,15 @@ export const LESSON: LessonStep[] = [
 		body: 'To reach the station you have to get past the Sitka Doe. Cards between you and your target tire you out by their presence: you will suffer 1 fatigue. (Friendly Hy doesn’t count.) Your role card could dodge the doe — leave that box empty this time so you see how fatigue works.',
 		target: () => '[data-tut="in-way"]',
 		next: true,
+		back: during('Traverse'),
 	},
 	{
 		key: 'commit',
 		title: 'Put in effort',
-		body: 'Each energy you commit is 1 effort. The difficulty is the station’s presence: 1. Tap + once to commit 2 FIT, so even a bad challenge card can’t stop you.',
+		body: 'Each energy you commit is 1 effort. The difficulty is the station’s presence: 1. Tap + once to commit 2 FIT: then a challenge card of −1 can’t stop you. Keep the third FIT, you will want it in a moment.',
 		target: () => '[data-tut="energy"]',
 		next: true,
+		back: during('Traverse'),
 	},
 	{
 		key: 'icons',
@@ -203,17 +217,31 @@ export const LESSON: LessonStep[] = [
 		body: 'Cards with the matching symbol (here the Traverse symbol, shown as +1 on the card) can be discarded from your hand for extra effort. Tap Meticulous to add it — or keep your cards, 2 energy is plenty.',
 		target: () => '[data-tut="commit-hand"]',
 		next: true,
+		back: during('Traverse'),
 	},
 	{
 		key: 'draw',
+		keepResult: true,
 		title: 'Flip the challenge card',
 		body: 'Tap “Draw a challenge card”. Its number for FIT is added to your effort. If your effort is at least the difficulty, you succeed.',
 		target: () => '.commit-btn',
-		done: (g) => !!g.lastTest,
+		done: (g) => g.lastTest?.name === 'Traverse' && !testing(g, 'Traverse'),
+		back: during('Traverse'),
 		todo: 'Tap “Draw a challenge card”',
 	},
 	{
+		key: 'meticulous',
+		keepResult: true,
+		title: 'A choice',
+		body: 'You discarded Meticulous, and the test worked. Its own text now offers it back: take 1 more fatigue and it returns to your hand, or leave it in the discard pile. Either is fine.',
+		target: () => '.tray .prompt',
+		done: (g) => !asks(g, /^Meticulous$/),
+		skip: (g) => !asks(g, /^Meticulous$/),
+		todo: 'Choose one',
+	},
+	{
 		key: 'result',
+		keepResult: true,
 		title: 'Success!',
 		body: 'The challenge card gave +1, so your effort beat the difficulty and the station got progress equal to your effort. The card also showed a mountain symbol: every card in play with a mountain effect did it — the weather added 1 more progress!',
 		target: () => '.last-test',
@@ -222,7 +250,8 @@ export const LESSON: LessonStep[] = [
 	{
 		key: 'fatigue',
 		title: 'Fatigue',
-		body: 'See the card that moved to your fatigue pile? That is the 1 fatigue from reaching past the Sitka Doe. Fatigue cards come back to your hand if you “soothe” them.',
+		body: (g) =>
+			`${g.rangers[0].fatigue.length > 1 ? 'See the cards in your fatigue pile? One is from reaching past the Sitka Doe, the other paid for Meticulous.' : g.log.some((x) => /^Meticulous returns/.test(x)) ? 'See the card in your fatigue pile? It paid for Meticulous.' : 'See the card that moved to your fatigue pile? That is the 1 fatigue from reaching past the Sitka Doe.'} Fatigue cards come back to your hand if you “soothe” them.`,
 		target: (g) => (g.rangers[0].fatigue.length ? '[data-anchor="fatigue-0"]' : null),
 		next: true,
 	},
@@ -230,9 +259,18 @@ export const LESSON: LessonStep[] = [
 		key: 'gear',
 		title: 'Play a card',
 		body: 'Boundary Sensor is equipment that helps every Traverse. Tap it in your hand to read it, then drag it up onto the table to play it. It costs 1 FIT energy (the number in its top-left corner).',
-		target: (g) => (g.rangers[0].hand.includes('01042') ? '.hand.fan [data-card="01042"]' : '.hand.fan'),
-		done: (g) => Object.values(g.inst).some((i) => i.id === '01042'),
+		target: () => `.hand.fan [data-card="${SENSOR}"]`,
+		done: hasSensor,
+		skip: (g) => !hasSensor(g) && (!g.rangers[0].hand.includes(SENSOR) || g.rangers[0].energy.FIT < 1),
 		todo: 'Drag Boundary Sensor onto the table',
+	},
+	{
+		key: 'gear-later',
+		title: 'Cards cost energy',
+		body: 'Boundary Sensor is equipment that helps every Traverse. Playing it costs 1 FIT (the number in its top-left corner), and yours is all spent. Your energy comes back at the end of the round: drag the card onto the table then.',
+		target: () => `.hand.fan [data-card="${SENSOR}"]`,
+		next: true,
+		skip: (g) => hasSensor(g) || !g.rangers[0].hand.includes(SENSOR),
 	},
 	{
 		key: 'gear2',
@@ -240,13 +278,14 @@ export const LESSON: LessonStep[] = [
 		body: 'Gear stays on your mat all day. Boundary Sensor can add 1 effort to a Traverse test: when you commit, tick it in the list.',
 		target: () => '.mat.me .gear',
 		next: true,
+		skip: (g) => !hasSensor(g),
 	},
 	{
 		key: 'connect',
 		title: 'Help a friend',
 		body: 'Connect uses Spirit (SPI) to add progress to a being. Hy Pimpot needs 2 progress to be helped. Tap the Connect button.',
 		target: () => '[data-act="connect"]',
-		done: (g, ui) => ui.picking || head(g) === 'test',
+		done: (g, ui) => ui.picking === 'connect' || testing(g, 'Connect'),
 		todo: 'Tap Connect',
 	},
 	{
@@ -254,32 +293,45 @@ export const LESSON: LessonStep[] = [
 		title: 'Choose Hy Pimpot',
 		body: 'Now tap Hy Pimpot: he is the being you are connecting with.',
 		target: (g) => tileOf(g, 'Hy Pimpot, Chef'),
-		done: (g) => head(g) === 'test',
+		done: (g) => testing(g, 'Connect'),
+		back: aiming('Connect'),
 		todo: 'Tap Hy Pimpot',
 	},
 	{
 		key: 'connect3',
 		title: 'Two Spirit',
-		body: 'Hy is Friendly, so nothing gets in your way here. He needs 2 progress, so commit 2 SPI: tap + until it shows 2.',
+		body: 'Hy is Friendly, so nothing gets in your way here. His presence is 2, so that is the difficulty, and he needs 2 progress. Commit 2 SPI: it is already set for you.',
 		target: () => '[data-tut="energy"]',
 		next: true,
-		skip: (g) => head(g) !== 'test',
+		back: during('Connect'),
+		skip: (g) => !testing(g, 'Connect'),
 	},
 	{
 		key: 'connect4',
 		title: 'Flip the challenge card',
 		body: 'Now tap “Draw a challenge card”.',
 		target: () => '.commit-btn',
-		done: (g) => g.lastTest?.name === 'Connect' && head(g) !== 'test',
+		done: (g) => g.lastTest?.name === 'Connect' && !testing(g, 'Connect'),
+		back: during('Connect'),
 		todo: 'Tap “Draw a challenge card”',
 	},
 	{
 		key: 'clear',
 		title: 'Cleared!',
-		body: 'When a card gets as much progress as its threshold, it “clears” and leaves play. Hy sends you to the campaign guide: open the entry, read, and tap “Done reading”.',
+		body: 'When a card gets as much progress as its threshold, it “clears”. Most cards then leave play. Hy has something to say first and sends you to the campaign guide: open the entry, read, and tap “Done reading”.',
 		target: () => '.tray .prompt',
 		done: (g) => head(g) !== 'guide',
+		skip: (g) => head(g) !== 'guide',
 		todo: 'Read the entry, then “Done reading”',
+	},
+	{
+		key: 'offer',
+		title: 'What do you do?',
+		body: 'Now and then the guide lets you choose. Here you can take on a small mission for Hy, or leave it for another time. There is no wrong answer: tap the card you like.',
+		target: () => '.tray .prompt',
+		done: (g) => !asks(g, /^Guide entry/),
+		skip: (g) => !asks(g, /^Guide entry/),
+		todo: 'Tap one of the cards',
 	},
 	{
 		key: 'rest',
@@ -292,7 +344,7 @@ export const LESSON: LessonStep[] = [
 	{
 		key: 'travel',
 		title: 'You could travel now',
-		body: 'The station has 3 progress, so at the end of the round you may travel to a nearby place. Each path has its own terrain, which decides the cards you’ll meet there. Not yet: tap “Stay here” to see how a new round works — you’ll travel at the end.',
+		body: 'The station has all the progress it needs, so at the end of the round you may travel to a nearby place. Each path has its own terrain, which decides the cards you’ll meet there. Not yet: tap “Stay here” to see how a new round works — you’ll travel at the end.',
 		target: () => '.stay-btn',
 		done: (g) => head(g) !== 'travel',
 		skip: (g) => head(g) !== 'travel',
@@ -315,18 +367,37 @@ export const LESSON: LessonStep[] = [
 	{
 		key: 'free',
 		title: 'Your turn now',
-		body: 'From here you play on your own: get Lone Tree Station to 3 progress and clear the obstacle, then rest and you can travel. The coach keeps suggesting a good move (it glows gold). Tap a card to see what you can do with it; hold it to read it.',
+		body: (g) =>
+			`From here you play on your own. ${g.inst[g.location].progress >= 3 ? 'Lone Tree Station has the progress it needs: clear the obstacle' : 'Get Lone Tree Station to 3 progress and clear the obstacle'}, then rest and you can travel. The coach keeps suggesting a good move (it glows gold). Tap a card to see what you can do with it; hold it to read it.`,
 		next: true,
 	},
 ]
 
-/** The step the lesson should be on: skip steps whose moment has passed (their target is gone). */
-export function lessonAt(g: Game, k: number): number {
+const at = (key: string) => LESSON.findIndex((s) => s.key === key)
+
+/** Where the lesson is now, from where it was: on past what the player did and what no longer applies, back to the start of a test they called off. */
+export function lessonAt(g: Game, k: number, ui: LessonUI = { picking: null }): number {
 	let i = k
-	while (i < LESSON.length) {
+	for (let n = 0; n < 2 * LESSON.length && i < LESSON.length; n++) {
 		const s = LESSON[i]
-		if ((s.target && s.target(g) === null && s.next) || s.skip?.(g)) i++
-		else break
+		if (s.done?.(g, ui) || s.skip?.(g) || (s.next && s.target?.(g) === null)) {
+			i++
+			continue
+		}
+		const to = s.back?.(g, ui)
+		if (!to) break
+		i = at(to)
 	}
 	return i
+}
+
+/** The steps as they were when the place was saved as a number (before 2026-12-29). Never change this list. */
+const NUMBERED =
+	'hello location weather path challenge refs energy deck hand guide doe pimpot pimpot-guide turn traverse pick inway commit icons draw result fatigue gear gear2 connect connect2 connect3 connect4 clear rest travel refresh obstacle free'.split(' ')
+const OVER = 'over'
+/** The place in the lesson is saved as the step's key, so adding or moving steps never moves a player. */
+export const placeKey = (k: number) => LESSON[k]?.key ?? OVER
+export function placeFrom(saved: string | null): number {
+	const k = at(saved && /^\d+$/.test(saved) ? (NUMBERED[Number(saved)] ?? OVER) : (saved ?? OVER))
+	return k < 0 ? LESSON.length : k
 }

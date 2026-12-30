@@ -1,6 +1,7 @@
 // A guided walkthrough on any screen: dims everything except one thing (a CSS selector), puts a
 // gold ring around it and an explanation card beside it (never on top of it), and scrolls it into view.
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { MinButton, Pill, useMinimize } from './popup'
 import { safeArea, safeBox } from './safe'
 
@@ -35,9 +36,11 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 	useEffect(() => {
 		let raf = 0
 		const tick = () => {
-			const el = step.target ? document.querySelector<HTMLElement>(step.target) : null
-			const at = el?.getBoundingClientRect()
-			const r = at && at.width > 0 ? at : null // (inside something minimized: nothing to point at)
+			// around everything it matches (inside something minimized: nothing to point at)
+			const on = (step.target ? [...document.querySelectorAll(step.target)] : []).map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0)
+			const x = Math.min(...on.map((b) => b.left))
+			const y = Math.min(...on.map((b) => b.top))
+			const r = on.length ? new DOMRect(x, y, Math.max(...on.map((b) => b.right)) - x, Math.max(...on.map((b) => b.bottom)) - y) : null
 			setRect((old) => (r && old && Math.abs(old.left - r.left) < 1 && Math.abs(old.top - r.top) < 1 && Math.abs(old.width - r.width) < 1 && Math.abs(old.height - r.height) < 1 ? old : r))
 			if (card.current) setCardH(card.current.offsetHeight)
 			raf = requestAnimationFrame(tick)
@@ -66,7 +69,8 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 		const best = spots.find(fits) ?? { left: cx, top: rect.top + rect.height / 2 < vh / 2 ? box.bottom - h : box.top }
 		style = { left: best.left, top: best.top, width: w }
 	}
-	return (
+	// on the page itself, so minimized pop-ups (the dock is there too) wait under the card, never on its buttons
+	return createPortal(
 		<>
 			{rect ? <div className="lesson-spot" style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} /> : <div className="lesson-dim" />}
 			<div className="lesson-card" ref={card} style={style}>
@@ -89,6 +93,7 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 					</button>
 				</div>
 			</div>
-		</>
+		</>,
+		document.body,
 	)
 }

@@ -2046,12 +2046,21 @@ img,
 	flex-wrap: wrap;
 	margin-top: 6px;
 }
+/* big enough for a thumb */
+.lesson-card .btns button {
+	min-height: 44px;
+	min-width: 64px;
+}
+/* scrolled into view clear of the prompt's own top and bottom bars */
+.tray [data-tut] {
+	scroll-margin: 44px 0 100px;
+}
 /* the guide window and zoomed reference cards cover the lesson */
 body:has(.guide-window:not(.mini)) .lesson-card,
 body:has(.guide-window:not(.mini)) .lesson-spot,
 body:has(.guide-window:not(.mini)) .lesson-dim,
-body:has(.ref-zoom:not(.mini)) .lesson-card,
-body:has(.drawer:not(.mini) .drawer-body) .lesson-card {
+body:has(.ref-zoom:not(.mini)) :is(.lesson-card, .lesson-spot, .lesson-dim),
+body:has(.drawer:not(.mini) .drawer-body) :is(.lesson-card, .lesson-spot, .lesson-dim) {
 	display: none;
 }
 

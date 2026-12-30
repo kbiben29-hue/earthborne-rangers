@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMotion } from './motion'
 import { coachFor, eventNote, INTRO, type CoachStep } from './coach'
 import { GuideWindow, guidePack } from './guide'
-import { LESSON, lessonAt } from './lesson'
+import { LESSON, lessonAt, placeFrom, placeKey } from './lesson'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
 import { Drawer, MinButton, Pill, useMinimize, useQuestion } from './popup'
@@ -47,7 +47,7 @@ import { CardTile, cardImg, HandCard, Icon, IconText, imgUrl, known, RulesText, 
 
 type Dispatch = (it: Intent) => string | null
 type Sel = { kind: 'inst'; uid: number } | { kind: 'hand'; ranger: number; index: number } | { kind: 'card'; id: string } | null
-type Pick = { why: string; ok: (uid: number) => boolean; done: (uid: number) => void } | null
+type Pick = { why: string; /** The common test being aimed. */ test?: string; ok: (uid: number) => boolean; done: (uid: number) => void } | null
 
 export interface CampaignHooks {
 	addEvent: (text: string) => void
@@ -107,7 +107,7 @@ export function Board({
 	const [lk, setLkRaw] = useState(() => {
 		if (!lesson) return LESSON.length
 		try {
-			return Number(localStorage.getItem('earthborne.lesson') ?? LESSON.length)
+			return placeFrom(localStorage.getItem('earthborne.lesson'))
 		} catch {
 			return 0
 		}
@@ -115,7 +115,7 @@ export function Board({
 	const setLk = (n: number) => {
 		setLkRaw(n)
 		try {
-			localStorage.setItem('earthborne.lesson', String(n))
+			localStorage.setItem('earthborne.lesson', placeKey(n))
 		} catch {}
 	}
 	const [tutOff, setTutOff] = useState(false)
@@ -231,6 +231,15 @@ export function Board({
 		}
 		if (side) {
 			if (drag) return // nothing on the table moves while a card is held
+			// a card still gliding in sticks out of its row, and nothing would seem to fit: measure when it has landed
+			const gliding = felt.style.getPropertyValue('--cw') ? felt.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)) : []
+			if (gliding.length) {
+				let gone = false
+				Promise.allSettled(gliding.map((a) => a.finished)).then(() => gone || refit((n) => n + 1))
+				return () => {
+					gone = true
+				}
+			}
 			// the biggest size where everything fits; a row can also be too wide for its half of the table
 			const fits = (n: number) => {
 				felt.style.setProperty('--cw', `${n}px`)
@@ -281,7 +290,7 @@ export function Board({
 	const selName = !sel || !selId ? 'Card' : sel.kind !== 'inst' ? card(selId).name : g.inst[sel.uid].faceDown ? shownName(g, g.inst[sel.uid]) : nameOf(g, sel.uid)
 	useEffect(() => {
 		// the lesson points at something on the table: fold the prompt so it isn't under it
-		const sel = lessonOn && isSideways() ? LESSON[lk]?.target?.(g) : null
+		const sel = lessonOn ? LESSON[lk]?.target?.(g) : null
 		const el = sel ? document.querySelector(sel) : null
 		if (el) setTucked(!el.closest('.tray'))
 	}, [lk, lessonOn, g])
@@ -322,7 +331,8 @@ export function Board({
 		const n = eventNote(prevG.current, g, seen)
 		prevG.current = g
 		if (n) {
-			setNote(n)
+			// (the lesson has just explained it itself)
+			if (!lessonOn) setNote(n)
 			setSeen((s) => new Set(s).add(n.key))
 		}
 	}, [g, coachOn, seen])
@@ -526,6 +536,7 @@ export function Board({
 		setSel(null)
 		setPick({
 			why: `${t.name}: tap a ${t.targets}`,
+			test: key,
 			ok: (uid) => commonTargetOk(g, key, uid, me),
 			done: (uid) => dispatch({ t: 'test', ranger: me, src: null, test: key, target: uid, useRole }),
 		})
@@ -831,7 +842,7 @@ export function Board({
 						)}
 					</div>
 				)}
-				<LastTest g={g} keep={lessonOn} />
+				<LastTest g={g} keep={lessonOn && LESSON[lk]?.keepResult} />
 				{head && g.moment != null && g.inst[g.moment] && head.kind !== 'guide' && (
 					<button className="moment-tag" onClick={() => setSel({ kind: 'inst', uid: g.moment! })}>
 						<img src={cardImg(g.inst[g.moment].id)} alt="" />
@@ -870,7 +881,7 @@ export function Board({
 				</Floating>
 			)}
 
-			{lessonOn && <Lesson g={g} k={lk} setK={setLk} picking={!!pick} />}
+			{lessonOn && <Lesson g={g} k={lk} setK={setLk} picking={pick ? (pick.test ?? '') : null} />}
 
 			{refZoom && (
 				<Drawer title="Reference card" show={refZoom} close={() => setRefZoom(null)} className="ref-zoom" corner>
@@ -947,27 +958,24 @@ export function Board({
 }
 
 /** The guided lesson: dims the table except the part being explained, and says what to do. */
-function Lesson({ g, k, setK, picking }: { g: Game; k: number; setK: (n: number) => void; picking: boolean }) {
-	const at = lessonAt(g, k)
+function Lesson({ g, k, setK, picking }: { g: Game; k: number; setK: (n: number) => void; picking: string | null }) {
+	const ui = { picking }
+	const at = lessonAt(g, k, ui)
 	const s = LESSON[Math.min(at, LESSON.length - 1)]
 	useEffect(() => {
 		if (at !== k) setK(at)
 	}, [at, k])
-	// done by the player? go on to the next step
-	useEffect(() => {
-		if (s.done && s.done(g, { picking })) setK(at + 1)
-	})
 	// Back goes to the previous explanation that still makes sense (not a step you already did)
 	let back = at - 1
 	while (back >= 0) {
 		const b = LESSON[back]
 		const tgt = b.target?.(g)
-		if (b.next && !b.done?.(g, { picking }) && !b.skip?.(g) && (!b.target || (tgt && document.querySelector(tgt)))) break
+		if (b.next && !b.done?.(g, ui) && !b.skip?.(g) && !b.back?.(g, ui) && (!b.target || (tgt && document.querySelector(tgt)))) break
 		back--
 	}
 	return (
 		<Spotlight
-			step={{ title: s.title, body: s.body, todo: s.todo, next: s.next, target: s.target?.(g) ?? null }}
+			step={{ title: s.title, body: typeof s.body === 'string' ? s.body : s.body(g), todo: s.todo, next: s.next, target: s.target?.(g) ?? null }}
 			index={Math.min(at, LESSON.length - 1)}
 			total={LESSON.length}
 			label="Lesson"

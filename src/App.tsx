@@ -7,7 +7,7 @@ import { HostTable } from './net/host'
 import { codeInUrl, newCode, setCodeInUrl } from './net/online'
 import { openTable, type Status } from './net/transport'
 import { Board } from './ui/Board'
-import { tutorialSetup } from './ui/lesson'
+import { placeKey, tutorialSetup } from './ui/lesson'
 import { Guest, Invite } from './ui/Online'
 import { CampaignView, Home, NewCampaign } from './ui/Screens'
 import { DeckBrowser } from './ui/Decks'
@@ -77,7 +77,10 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	const [campaigns, setCampaigns] = useState<Campaign[]>(() => loadAll())
 	const [screen, setScreen] = useState<Screen>(() => {
 		const id = localStorage.getItem('earthborne.open')
-		return id && loadAll().some((c) => c.id === id) ? { s: 'campaign', id } : { s: 'home' }
+		const c = id ? loadAll().find((x) => x.id === id) : undefined
+		// the tutorial has no campaign page: straight back to its table
+		if (c?.tutorial) return c.game && !c.game.ended ? { s: 'day', id: c.id } : { s: 'home' }
+		return c ? { s: 'campaign', id: c.id } : { s: 'home' }
 	})
 	// earlier states of one campaign's day, for undo
 	const [, redraw] = useState(0)
@@ -209,7 +212,7 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 		if (c.tutorial) {
 			tutorialSetup(g)
 			try {
-				localStorage.setItem('earthborne.lesson', '0')
+				localStorage.setItem('earthborne.lesson', placeKey(0))
 			} catch {}
 		}
 		forget()
