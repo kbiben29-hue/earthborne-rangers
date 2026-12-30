@@ -50,6 +50,10 @@ Moved from CLAUDE.md (index there).
 - `src/ui/lesson6.ts` — chapter 6, "Travel and camp": Hunt the thicket away, Traverse the station, travel to Ancestor's Grove, clear it, Travel & camp. The player may go anywhere, stay, or camp at once:
   `FIRST` steps skip once they have travelled (`g.from`), all but `LAST` once the day is over. `work` / `again` wait until the way is clear, over any number of tests and rounds; `anyTest()` walks through
   each test so the lesson card never covers the draw button. A day that is over offers no "Keep playing", and its chapter counts as done once only explanations are left. Never use the step key `over` (it means "finished").
+- `src/ui/lesson7.ts` — chapter 7, "Between days": the only one with `Chapter.camp`, a practice campaign on the morning of day 2 and steps on the campaign page (`CampStep`: they look at the
+  `Campaign` and at `CampUI`, what is open on the page), drawn by `CampLesson` in `Screens.tsx`; `steps` take over on the table. Both parts share one saved place, so their keys must differ.
+  The page's folding parts are `fold(key)` = `data-guide` + open state. In a practice campaign the page hides friends, expansions and difficulty and locks place, terrain and weather. Use
+  `practiceCampaign()` / `canGoOn()` / `stepCount()`, not `tutorialCampaign()` alone. `lesson7.test.ts` plays both parts.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
 - `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a

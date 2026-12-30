@@ -755,7 +755,8 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	const i = g.inst[uid]
 	if (!i || hidden(g, i)) return false
 	if (i.kind === 'role' || i.kind === 'weather' || i.kind === 'mission') return false
-	if (i.kind === 'location' && !(f.words ?? []).some((w) => /location/.test(w))) return false
+	// (most locations have the trail trait: "a trail" can be the location)
+	if (i.kind === 'location' && !(f.words ?? []).some((w) => /location|^trails?$/.test(w))) return false
 	if (f.notSelf && job && uid === job.src) return false
 	if (f.notNamed && nameOf(g, uid) === f.notNamed) return false
 	if (f.notThat && job?.that?.includes(uid)) return false
@@ -1041,7 +1042,10 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 			return (!!g.from && card(g.from).name.toLowerCase() === c.name.toLowerCase()) !== !!c.negate
 		case 'thatIs': {
 			const u = job.that?.[0]
-			return u != null && matches(g, u, c.f, job)
+			if (u == null) return false
+			// (a location chosen as a trail can be a mountain too)
+			if (g.inst[u]?.kind === 'location' && c.f.words && Object.keys(c.f).length === 1) return c.f.words.some((w) => wordMatch(g, u, w))
+			return matches(g, u, c.f, job)
 		}
 		case 'selfHas':
 			return job.src != null && attachments(g, job.src).some((a) => matches(g, a.uid, c.f, job))

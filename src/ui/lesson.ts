@@ -43,23 +43,23 @@ export interface LessonUI {
 	/** The test waiting for its target to be tapped ("traverse"), or null. */
 	picking: string | null
 }
-export interface LessonStep {
+export interface LessonStep<G = Game, U = LessonUI> {
 	key: string
 	title: string
-	body: string | ((g: Game) => string)
+	body: string | ((g: G) => string)
 	/** CSS selector of what to point at. */
-	target?: (g: Game) => string | null
+	target?: (g: G) => string | null
 	/** Show a "Next" button (otherwise the step waits for `done`). */
 	next?: boolean
-	done?: (g: Game, ui: LessonUI) => boolean
+	done?: (g: G, ui: U) => boolean
 	/** What to do, in a few words, shown as the call to action. */
 	todo?: string
 	/** The result of the test stays on screen (it covers part of the table, so only where it's talked about); false: it is not shown at all. */
 	keepResult?: boolean
 	/** The player backed out (cancelled the test, undid it): the key of the step to go back to. */
-	back?: (g: Game, ui: LessonUI) => string | null
+	back?: (g: G, ui: U) => string | null
 	/** This step's moment has passed (or never came): go on without it. */
-	skip?: (g: Game) => boolean
+	skip?: (g: G) => boolean
 }
 
 export const uidOf = (g: Game, name: string) => Object.values(g.inst).find((i) => card(i.id).name === name)?.uid

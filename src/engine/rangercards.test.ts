@@ -289,3 +289,29 @@ test('Trail Markers only go on a location or feature', () => {
 	assert.equal(r.err, null)
 	assert.ok(Object.values(r.g.inst).some((i) => i.id === '01056' && i.attachedTo === g.location))
 })
+
+test('“a trail” can be the location, if it has the trait (Tala’s Perseverance, Orlin Hiking Stave)', () => {
+	const at = (location: string, terrain: string) => {
+		let g = run(newDay({ ...setup(), location, terrain }))
+		for (const i of Object.values(g.inst)) if (i.zone === 'along' || i.zone === 'reach') delete g.inst[i.uid]
+		g.rangers[0].hand = ['01216', '01043']
+		g.rangers[0].energy.FIT = 5
+		g.inst[g.location].progress = 0
+		return g
+	}
+	const play = (g: Game) => run(apply(g, { t: 'play', ranger: 0, hand: 0 } as Intent))
+	const grove = play(at('01384', 'old_growth'))
+	assert.equal(grove.inst[grove.location].progress, 3)
+	// a mountain gets 2 more
+	const mound = at('01402', 'mountain_pass')
+	const m = play(mound)
+	assert.equal(m.inst[m.location].progress, 5)
+	// Lone Tree Station is no trail
+	const lone = play(at('01378', 'woods'))
+	assert.equal(lone.inst[lone.location].progress, 0)
+	// the stave's stride
+	let g = run(apply(at('01384', 'old_growth'), { t: 'play', ranger: 0, hand: 1 } as Intent))
+	const stave = Object.values(g.inst).find((i) => i.id === '01043')!
+	g = use(g, stave.uid, 0)
+	assert.equal(g.inst[g.location].progress, 1)
+})

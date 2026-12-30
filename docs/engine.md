@@ -28,3 +28,4 @@ Moved from CLAUDE.md (index there).
   dayOver); effects run as jobs in `g.jobs` (`runJobs`), stopping only for a prompt. `testOptions()` lists
   what can be added to a test (role/response dodges, greaves, gear boosts, Memlev poles, responses,
   Versatile); `iconsFor()` handles Vigilant-style attributes.
+- "A trail" (Filter words `trail`) also finds the location when it has the trait, as most do (`matches()`); no other word but `location` finds a location.

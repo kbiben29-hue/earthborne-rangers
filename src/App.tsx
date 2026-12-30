@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { daySetup, deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, tutorialCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
+import { daySetup, deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
 import { TODAY_ONLY, type MissionPick } from './engine/missions'
 import type { Game, Intent } from './engine/types'
@@ -7,7 +7,7 @@ import { HostTable } from './net/host'
 import { codeInUrl, newCode, setCodeInUrl } from './net/online'
 import { openTable, type Status } from './net/transport'
 import { Board } from './ui/Board'
-import { chapterAfter, chapterOf, placeKey, setLearnerName, type Chapter } from './ui/chapters'
+import { canGoOn, chapterAfter, chapterOf, loadPlace, practiceCampaign, savePlace, setLearnerName, type Chapter } from './ui/chapters'
 import { Guest, Invite } from './ui/Online'
 import { CampaignView, Home, NewCampaign } from './ui/Screens'
 import { DeckBrowser } from './ui/Decks'
@@ -78,8 +78,8 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	const [screen, setScreen] = useState<Screen>(() => {
 		const id = localStorage.getItem('earthborne.open')
 		const c = id ? loadAll().find((x) => x.id === id) : undefined
-		// the tutorial has no campaign page: straight back to its table
-		if (c?.tutorial) return c.game && !c.game.ended ? { s: 'day', id: c.id } : { s: 'home' }
+		// the tutorial goes straight back to its table (or its campaign page, in a chapter that starts there)
+		if (c?.tutorial) return canGoOn(c) ? { s: c.game ? 'day' : 'campaign', id: c.id } : { s: 'home' }
 		return c ? { s: 'campaign', id: c.id } : { s: 'home' }
 	})
 	// earlier states of one campaign's day, for undo
@@ -212,9 +212,8 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 		let g = newDay(daySetup(c, ch ? ch.seed : Math.floor(Math.random() * 2 ** 31)))
 		if (ch) {
 			g = ch.setup(g)
-			try {
-				localStorage.setItem('earthborne.lesson', placeKey(ch.steps, 0))
-			} catch {}
+			// (a lesson skipped on the campaign page stays skipped)
+			if (!ch.camp || loadPlace(ch.camp.steps) < ch.camp.steps.length) savePlace(ch.steps, 0)
 		}
 		forget()
 		update({ ...c, game: g })
@@ -224,7 +223,12 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	const startChapter = (ch: Chapter, name: string) => {
 		try {
 			for (const o of loadAll().filter((x) => x.tutorial)) deleteCampaign(o.id)
-			startDay(tutorialCampaign(name, ch.key))
+			const c = practiceCampaign(ch, name)
+			if (!ch.camp) return startDay(c)
+			savePlace(ch.camp.steps, 0)
+			forget()
+			update(c)
+			setScreen({ s: 'campaign', id: c.id })
 		} catch (e) {
 			say(`The tutorial couldn’t start: ${e instanceof Error ? e.message : String(e)}`)
 		}
@@ -286,7 +290,7 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 			<Home
 				campaigns={campaigns}
 				join={join}
-				open={(c) => setScreen(c.tutorial ? { s: 'day', id: c.id } : { s: 'campaign', id: c.id })}
+				open={(c) => setScreen(c.tutorial && c.game ? { s: 'day', id: c.id } : { s: 'campaign', id: c.id })}
 				create={() => setScreen({ s: 'new' })}
 				decks={() => (setScreen({ s: 'decks' }), scrollTo(0, 0))}
 				tutorial={(ch, name) => {

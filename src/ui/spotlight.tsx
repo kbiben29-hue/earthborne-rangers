@@ -16,6 +16,9 @@ export interface SpotStep {
 	next?: boolean
 }
 
+/** Between the target and its ring. */
+const pad = 6
+
 export function Spotlight({ step, index, total, label, skip = 'Stop the guide', ends, onNext, onBack, onSkip }: { step: SpotStep; index: number; total: number; label: string; /** The button that leaves it. */ skip?: string; /** On the last step: what to do next, best first, in place of Next and the skip button. */ ends?: { label: string; run: () => void }[]; onNext: () => void; onBack?: () => void; onSkip: () => void }) {
 	const [min, setMin] = useMinimize(`${label}${index}`)
 	const [rect, setRect] = useState<DOMRect | null>(null)
@@ -27,8 +30,19 @@ export function Spotlight({ step, index, total, label, skip = 'Stop the guide', 
 			const el = step.target ? document.querySelector<HTMLElement>(step.target) : null
 			if (!el) return
 			const r = el.getBoundingClientRect()
+			// a phone on its side, on a page: no room for the card above or below the middle, so the target goes to the top (its sides may do as well)
+			const box = safeBox()
+			const need = (card.current?.offsetHeight ?? 0) + 14
+			const aside = r.left < box.left || r.right > box.right ? (box.right - box.left - r.width) / 2 : Math.max(r.left - box.left, box.right - r.right)
+			const beside = aside > (card.current?.offsetWidth ?? 0) + 14
+			const room = (r.top >= box.top && r.bottom + need <= box.bottom) || (r.bottom <= box.bottom && r.top - need >= box.top)
+			if (el.closest('.screen') && !beside && !room && (box.bottom - box.top - r.height) / 2 < need) {
+				el.style.scrollMarginTop = `${box.top + pad}px`
+				el.scrollIntoView({ block: 'start', inline: 'center', behavior: 'smooth' })
+				return
+			}
 			const hb = document.querySelector('.handbar')?.getBoundingClientRect().top ?? window.innerHeight
-			if (r.top < 50 + safeArea().top || r.bottom > hb - 8) el.scrollIntoView({ block: el.closest('.tray') ? 'nearest' : 'center', behavior: 'smooth' })
+			if (r.top < 50 + safeArea().top || r.bottom > hb - 8 || r.left < 0 || r.right > window.innerWidth) el.scrollIntoView({ block: el.closest('.tray') ? 'nearest' : 'center', inline: 'center', behavior: 'smooth' })
 		}, 120)
 		return () => window.clearTimeout(t)
 	}, [index, step.target])
@@ -51,7 +65,6 @@ export function Spotlight({ step, index, total, label, skip = 'Stop the guide', 
 	if (min) return <Pill label={`${label}: ${step.title}`} onClick={() => setMin(false)} />
 	const vh = window.innerHeight
 	const box = safeBox()
-	const pad = 6
 	let style: React.CSSProperties = { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
 	if (rect) {
 		// below, above, left or right of the target: the first place where the card fits

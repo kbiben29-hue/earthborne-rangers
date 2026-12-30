@@ -3311,3 +3311,7 @@ body .board.tabletop .ask-body.typing {
 	width: 100%;
 	margin: 8px 0;
 }
+/* a lesson on the campaign page: room to bring its last parts to the top, with the lesson card below them */
+.screen.learning {
+	padding-bottom: 80vh;
+}

@@ -7,10 +7,10 @@ import { daySetup, tutorialCampaign } from '../campaign/campaign'
 import { card, CHALLENGE } from '../data/data'
 import { canTravel, newDay, presence, testOptions, threshold, tryApply } from '../engine/engine'
 import type { Game, Intent } from '../engine/types'
-import { chapterAfter, chapterDue, chapterOf, CHAPTERS, learnedFrom, lessonAt, placeFrom, placeKey, type Chapter } from './chapters'
+import { chapterAfter, chapterDue, chapterOf, CHAPTERS, learnedFrom, lessonAt, placeFrom, placeKey, practiceCampaign, type Chapter } from './chapters'
 import { LESSON } from './lesson'
 
-const start = (c = CHAPTERS[0]) => c.setup(newDay(daySetup(tutorialCampaign('Ash', c.key), c.seed)))
+const start = (c = CHAPTERS[0]) => c.setup(newDay(daySetup(practiceCampaign(c, 'Ash'), c.seed)))
 const uid = (g: Game, name: string) => Object.values(g.inst).find((i) => card(i.id).name === name)!.uid
 const HY = 'Hy Pimpot, Chef'
 const at = (key: string) => LESSON.findIndex((s) => s.key === key)

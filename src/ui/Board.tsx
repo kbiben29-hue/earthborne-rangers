@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMotion } from './motion'
 import { coachFor, eventNote, INTRO, type CoachStep } from './coach'
 import { GuideWindow, guidePack } from './guide'
-import { chapterNo, lessonAt, markDone, placeFrom, placeKey, type Chapter } from './chapters'
+import { chapterNo, lessonAt, loadPlace, markDone, savePlace, stepCount, type Chapter } from './chapters'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
 import { Drawer, MinButton, Pill, useMinimize, useQuestion } from './popup'
@@ -109,18 +109,11 @@ export function Board({
 	const steps = chapter?.steps ?? []
 	// the guided lesson (tutorial): step index, kept across reloads
 	const [lk, setLkRaw] = useState(() => {
-		if (!chapter) return 0
-		try {
-			return placeFrom(steps, localStorage.getItem('earthborne.lesson'))
-		} catch {
-			return 0
-		}
+		return chapter ? loadPlace(steps) : 0
 	})
 	const setLk = (n: number) => {
 		setLkRaw(n)
-		try {
-			localStorage.setItem('earthborne.lesson', placeKey(steps, n))
-		} catch {}
+		savePlace(steps, n)
 	}
 	const [tutOff, setTutOff] = useState(false)
 	const lessonOn = !!chapter && !tutOff && lk < steps.length
@@ -987,8 +980,8 @@ function Lesson({ chapter, next, home, g, k, setK, picking }: { chapter: Chapter
 	return (
 		<Spotlight
 			step={{ title: s.title, body: typeof s.body === 'string' ? s.body : s.body(g), todo: s.todo, next: s.next, target: s.target?.(g) ?? null }}
-			index={Math.min(at, steps.length - 1)}
-			total={steps.length}
+			index={stepCount(chapter) - steps.length + Math.min(at, steps.length - 1)}
+			total={stepCount(chapter)}
 			label={`Chapter ${chapterNo(chapter)}`}
 			skip="Skip lesson"
 			ends={

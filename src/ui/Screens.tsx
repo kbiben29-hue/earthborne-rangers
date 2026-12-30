@@ -49,7 +49,8 @@ import { cardImg, HandCard, RulesText } from './Card'
 import { MapView } from './Board'
 import { DeckBrowser } from './Decks'
 import { JoinBox } from './Online'
-import { chapterDue, chapterOf, CHAPTERS, learned, type Chapter } from './chapters'
+import { canGoOn, chapterDue, chapterNo, chapterOf, CHAPTERS, learned, lessonAt, loadPlace, savePlace, stepCount, type Chapter } from './chapters'
+import type { CampUI } from './lesson7'
 
 // ------------------------------------------------------------------ home
 
@@ -57,7 +58,7 @@ export function Home({ campaigns, open, create, decks, remove, tutorial, join }:
 	const { ask, node } = useQuestion()
 	const [{ done, name }] = useState(learned)
 	const [tname, setTname] = useState(name)
-	const practice = campaigns.find((c) => c.tutorial && c.game && !c.game.ended)
+	const practice = campaigns.find(canGoOn)
 	const under = practice && chapterOf(practice.chapter)
 	// part way through a chapter: go on with it. Otherwise the first one not done
 	const midway = under && !done.includes(under.key)
@@ -587,6 +588,32 @@ export function CampaignView(props: Parameters<typeof CampaignPage>[0]) {
 	}, [ending])
 	return ending ? <CampaignEnd c={c} ending={ending} back={back} goOn={() => update({ ...c, endings: endingsOf(c) })} /> : <CampaignPage {...props} />
 }
+/** The part of a tutorial chapter that happens on the campaign page (`Chapter.camp`), before the day starts. */
+function CampLesson({ c, ui, k, setK }: { c: Campaign; ui: CampUI; k: number; setK: (n: number) => void }) {
+	const chapter = chapterOf(c.chapter)
+	const steps = chapter.camp!.steps
+	const at = lessonAt(steps, c, k, ui)
+	useEffect(() => {
+		if (at !== k) setK(at)
+	}, [at, k])
+	const s = steps[at]
+	if (!s || ui.reading) return null
+	// Back: the last explanation that still makes sense
+	let back = at - 1
+	while (back >= 0 && !(steps[back].next && !steps[back].skip?.(c) && !steps[back].back?.(c, ui))) back--
+	return (
+		<Spotlight
+			step={{ title: s.title, body: typeof s.body === 'string' ? s.body : s.body(c), todo: s.todo, next: s.next, target: s.target?.(c) ?? null }}
+			index={at}
+			total={stepCount(chapter)}
+			label={`Chapter ${chapterNo(chapter)}`}
+			skip="Skip lesson"
+			onNext={() => setK(at + 1)}
+			onBack={back >= 0 ? () => setK(back) : undefined}
+			onSkip={() => setK(steps.length)}
+		/>
+	)
+}
 function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c: Campaign; /** Opens the invite window. */ invite: () => void; /** Playing with a friend: how that's going. */ online: string | false; update: (c: Campaign) => void; startDay: (c: Campaign) => void; resume: () => void; back: () => void }) {
 	const [ev, setEv] = useState('')
 	const [mission, setMission] = useState('')
@@ -604,7 +631,24 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 	// setup guide for day 1
 	const [gk, setGk] = useState(0)
 	const [opened, setOpened] = useState(false)
-	const [missionsOpen, setMissionsOpen] = useState(false)
+	// the parts of the page that fold open
+	const [open, setOpen] = useState<string[]>([])
+	const fold = (key: string) => ({
+		'data-guide': key,
+		open: open.includes(key),
+		onToggle: (e: React.SyntheticEvent<HTMLDetailsElement>) => {
+			const on = e.currentTarget.open
+			setOpen((l) => (l.includes(key) === on ? l : on ? [...l, key] : l.filter((x) => x !== key)))
+		},
+	})
+	// a tutorial chapter that starts here
+	const camp = c.tutorial ? chapterOf(c.chapter).camp?.steps : undefined
+	const [lk, setLkRaw] = useState(() => (camp ? loadPlace(camp) : 0))
+	const setLk = (n: number) => {
+		setLkRaw(n)
+		savePlace(camp!, n)
+	}
+	const [out, setOut] = useState(false)
 	const firstDay = c.day === 1 && c.history.length === 0 && !inProgress
 	const guiding = !!c.guided && firstDay
 	const fresh = startUnread(c)
@@ -639,21 +683,29 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 		if (guide) setOpened(true)
 	}, [guide])
 	return (
-		<div className="screen campaign">
+		<div className={`screen campaign ${camp && lk < camp.length ? 'learning' : ''}`}>
 			{guide && <GuideWindow at={guideAt} entry={guide} pack={guidePack(undefined, c.story)} onClose={() => setGuide(null)} rewards={c.rewards} onUnlock={(id) => set({ rewards: [...new Set([...c.rewards, id])] })} />}
+			{camp && !inProgress && <CampLesson c={c} k={lk} setK={setLk} ui={{ open, deck: swap === 0, out, reading: !!guide, read: opened }} />}
 			{guiding && gk < steps.length && !guide && <Spotlight step={gs} index={gk} total={steps.length} label="Setup guide" onNext={() => setGk(gk + 1)} onBack={prevStep(steps, gk) >= 0 ? () => setGk(prevStep(steps, gk)) : undefined} onSkip={() => set({ guided: false })} />}
 			<div className="row-between">
 				<button onClick={back}>← Campaigns</button>
 				<h2>{c.name}</h2>
-				{firstDay && (
+				{camp && !inProgress && (
+					<button className={`ghost tut-toggle light ${lk < camp.length ? 'on' : ''}`} onClick={() => setLk(lk < camp.length ? camp.length : 0)}>
+						🎓 {lk < camp.length ? 'Lesson on' : 'Teach me'}
+					</button>
+				)}
+				{firstDay && !c.tutorial && (
 					<button className={`ghost tut-toggle light ${c.guided ? 'on' : ''}`} onClick={() => set({ guided: !c.guided })}>
 						🎓 {c.guided ? 'Guide on' : 'Guide me'}
 					</button>
 				)}
 			</div>
-			<button className={`friend-bar ${online ? 'on' : ''}`} onClick={invite}>
-				👥 {online || 'Play with a friend'}
-			</button>
+			{!c.tutorial && (
+				<button className={`friend-bar ${online ? 'on' : ''}`} onClick={invite}>
+					👥 {online || 'Play with a friend'}
+				</button>
+			)}
 			<div className="tracker" data-guide="days">
 				<div className="days">
 					{Array.from({ length: c.day > 30 ? 45 : 30 }, (_, k) => {
@@ -713,10 +765,10 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 					) : (
 						<p className="sub">No campaign guide entries are listed above day {c.day}.</p>
 					)}
-					<DayEntries c={c} set={set} />
+					{!c.tutorial && <DayEntries c={c} set={set} />}
 					<label className="field" data-guide="location">
 						Current location
-						<select value={placeFor(c.location, c.expansions)} onChange={(e) => set({ location: e.target.value })}>
+						<select disabled={c.tutorial} value={placeFor(c.location, c.expansions)} onChange={(e) => set({ location: e.target.value })}>
 							{locs.map((l) => (
 								<option key={l.id} value={l.id}>
 									{l.name}
@@ -727,7 +779,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 					</label>
 					<label className="field" data-guide="terrain">
 						Terrain you were travelling on
-						<select value={c.terrain} onChange={(e) => set({ terrain: e.target.value })}>
+						<select disabled={c.tutorial} value={c.terrain} onChange={(e) => set({ terrain: e.target.value })}>
 							{Object.entries(TERRAINS).map(([k, v]) => (
 								<option key={k} value={k}>
 									{v}
@@ -737,7 +789,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 					</label>
 					<label className="field" data-guide="weather">
 						Weather <small>({c.weatherMode && c.weatherMode !== 'tracker' ? 'difficulty setting' : 'the tracker says'}: {card(dailyWeather(c, c.day)).name} for day {c.day})</small>
-						<select value={c.weather} onChange={(e) => set({ weather: e.target.value, weatherManual: e.target.value !== dailyWeather(c, c.day) })}>
+						<select disabled={c.tutorial} value={c.weather} onChange={(e) => set({ weather: e.target.value, weatherManual: e.target.value !== dailyWeather(c, c.day) })}>
 							{weatherOptions(c).map((w) => (
 								<option key={w.id} value={w.id}>
 									{w.label}
@@ -757,29 +809,33 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 							</select>
 						</label>
 					)}
-					<label className="field">
-						Weather each day (difficulty)
-						<select value={c.weatherMode ?? 'tracker'} onChange={(e) => set({ weatherMode: e.target.value, weather: dailyWeather({ ...c, weatherMode: e.target.value }, c.day), weatherManual: false })}>
-							{WEATHER_MODES.map((w) => (
-								<option key={w.id} value={w.id}>
-									{w.label}
-								</option>
-							))}
-						</select>
-					</label>
-					<div className="field">
-						Expansions
-						{PATH_PACKS.map((p) => (
-							<label className="check" key={p.code}>
-								<input
-									type="checkbox"
-									checked={(c.expansions ?? []).includes(p.code)}
-									onChange={(e) => set(withBox(c, p.code, e.target.checked))}
-								/>{' '}
-								{p.name}
+					{!c.tutorial && (
+						<>
+							<label className="field">
+								Weather each day (difficulty)
+								<select value={c.weatherMode ?? 'tracker'} onChange={(e) => set({ weatherMode: e.target.value, weather: dailyWeather({ ...c, weatherMode: e.target.value }, c.day), weatherManual: false })}>
+									{WEATHER_MODES.map((w) => (
+										<option key={w.id} value={w.id}>
+											{w.label}
+										</option>
+									))}
+								</select>
 							</label>
-						))}
-					</div>
+							<div className="field">
+								Expansions
+								{PATH_PACKS.map((p) => (
+									<label className="check" key={p.code}>
+										<input
+											type="checkbox"
+											checked={(c.expansions ?? []).includes(p.code)}
+											onChange={(e) => set(withBox(c, p.code, e.target.checked))}
+										/>{' '}
+										{p.name}
+									</label>
+								))}
+							</div>
+						</>
+					)}
 					<label className="field" data-guide="lead">
 						Lead Ranger
 						<select value={c.lead} onChange={(e) => set({ lead: Number(e.target.value) })}>
@@ -797,7 +853,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 				</div>
 			)}
 
-			<details className="panel fold" data-guide="missions" open={missionsOpen} onToggle={(e) => setMissionsOpen((e.target as HTMLDetailsElement).open)}>
+			<details className="panel fold" {...fold('missions')}>
 				<summary>
 					<h3>Missions</h3>
 				</summary>
@@ -842,7 +898,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 				</div>
 			</details>
 
-			<details className="panel fold">
+			<details className="panel fold" {...fold('rewards')}>
 				<summary>
 					<h3>Rewards unlocked</h3>
 				</summary>
@@ -912,25 +968,25 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 				</details>
 			)}
 
-			<details className="panel fold">
+			<details className="panel fold" {...fold('rangers')}>
 				<summary>
 					<h3>Rangers</h3>
 				</summary>
 				{c.rangers.map((r, k) => (
 					<div key={k} className="ranger-row">
-						<div>
+						<div className="ranger-name">
 							<b>{r.name}</b> <small>{card(r.role).name}</small> <small>· {r.deck.length} cards</small>
 							{r.deck.includes('01240') && <small className="warn"> · Lingering Injury</small>}
 						</div>
-						<button disabled={!!inProgress} onClick={() => setSwap(swap === k ? null : k)}>
+						<button className="deck-open" disabled={!!inProgress} onClick={() => setSwap(swap === k ? null : k)}>
 							{swap === k ? 'Close' : c.camped ? 'Deck & rewards' : 'Deck'}
 						</button>
-						{swap === k && <DeckEditor c={c} r={k} update={update} />}
+						{swap === k && <DeckEditor c={c} r={k} update={update} picked={setOut} />}
 					</div>
 				))}
 			</details>
 
-			<details className="panel fold">
+			<details className="panel fold" {...fold('events')}>
 				<summary>
 					<h3>Notable events</h3>
 				</summary>
@@ -955,7 +1011,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 				</div>
 			</details>
 
-			<details className="panel fold">
+			<details className="panel fold" {...fold('guide')}>
 				<summary>
 					<h3>Guide entries &amp; history</h3>
 				</summary>
@@ -971,7 +1027,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 						Note
 					</button>
 				</div>
-				<p className="sub">
+				<p className="sub entries-noted">
 					Entries noted:{' '}
 					{c.entries.length
 						? c.entries.map((e, k) => (
@@ -1003,10 +1059,14 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 }
 
 /** Swap rewards in (after camping) or make permanent changes the guide asks for. */
-function DeckEditor({ c, r, update }: { c: Campaign; r: number; update: (c: Campaign) => void }) {
+function DeckEditor({ c, r, update, picked }: { c: Campaign; r: number; update: (c: Campaign) => void; /** Told whether a card to take out is chosen. */ picked: (on: boolean) => void }) {
 	const R = c.rangers[r]
 	const asp = card(R.aspect).aspects!
 	const [out, setOut] = useState<number | null>(null)
+	useEffect(() => {
+		picked(out != null)
+		return () => picked(false)
+	}, [out])
 	const counts = new Map<string, number>()
 	for (const id of R.deck) counts.set(id, (counts.get(id) ?? 0) + 1)
 	const replace = (inId: string) => {
@@ -1031,7 +1091,7 @@ function DeckEditor({ c, r, update }: { c: Campaign; r: number; update: (c: Camp
 				))}
 			</div>
 			{out != null && (
-				<>
+				<div className="swap-in">
 					<p>Put in instead of {card(R.deck[out]).name}:</p>
 					<div className="hand mini">
 						{options.map((id) => (
@@ -1039,7 +1099,7 @@ function DeckEditor({ c, r, update }: { c: Campaign; r: number; update: (c: Camp
 						))}
 						{!options.length && <p className="empty">No rewards or set-aside cards available{c.camped ? '' : ' (camp first)'}.</p>}
 					</div>
-				</>
+				</div>
 			)}
 		</div>
 	)
