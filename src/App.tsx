@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { daySetup, deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
+import { addCampaigns, daySetup, deleteCampaign, entriesForDay, finishDay, loadAll, hasArcology, newCampaign, saveCampaign, underForDay, type Campaign, type CampaignRanger } from './campaign/campaign'
 import { migrate, newDay, tryApply } from './engine/engine'
 import { TODAY_ONLY, type MissionPick } from './engine/missions'
 import type { Game, Intent } from './engine/types'
@@ -296,6 +296,15 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 				tutorial={(ch, name) => {
 					setLearnerName(name)
 					startChapter(ch, name)
+				}}
+				say={say}
+				load={(cs) => {
+					if (!addCampaigns(cs)) return false
+					if (cs.some((c) => c.id === online?.id)) stopOnline()
+					forget()
+					now.current = loadAll()
+					setCampaigns(now.current)
+					return true
 				}}
 				remove={(c) => {
 					if (online?.id === c.id) stopOnline()

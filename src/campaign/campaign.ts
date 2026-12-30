@@ -546,6 +546,15 @@ export function saveCampaign(c: Campaign): boolean {
 	}
 	return false
 }
+/** Adds campaigns from a file, in place of any with the same id. All or nothing: nothing else is trimmed to make room. */
+export function addCampaigns(cs: Campaign[]): boolean {
+	try {
+		localStorage.setItem(KEY, JSON.stringify([...cs, ...loadAll().filter((x) => !cs.some((c) => c.id === x.id))]))
+		return true
+	} catch {
+		return false
+	}
+}
 export function deleteCampaign(id: string) {
 	try {
 		localStorage.setItem(KEY, JSON.stringify(loadAll().filter((x) => x.id !== id)))

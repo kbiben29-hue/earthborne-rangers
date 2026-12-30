@@ -50,6 +50,8 @@ also does what the entry says: adds the mission, gives the reward and writes on 
   (tap it) for fixing anything: progress, harm, tokens, exhaust, move, attach, flip, discard, Ranger
   tokens, search a deck or set, scout, draw.
 - **Undo** any number of moves, and every day saves itself.
+- **Move or back up**: save a campaign to a file on the first screen, and load it in another browser or on another device, even in the
+  middle of a day.
 - **Ask**: questions about your table, answered by Google's Gemini with your own free Google AI Studio key. It sees what you can
   see (never facedown cards, decks or a friend's hand) and only gives advice. The key stays in your browser.
 

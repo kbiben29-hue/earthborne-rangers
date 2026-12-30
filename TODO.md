@@ -18,7 +18,7 @@ choices; the game does the rest.
    stays short) and update README.md if it changed. If part of the step is left over, keep it here and write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (checked 2026-12-30):** all 514 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
+**Where it stands (checked 2026-12-30):** all 518 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
 guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17d), online play and Ask. To see what is left, the bot of `campaign.test.ts` played 8
 campaigns of 35 days with each box, counting each time the game stopped for something done by hand or an entry it doesn't know:
 
@@ -34,10 +34,6 @@ The bot can't tell Kris everything: a card it never drew isn't counted. No Legac
 
 ## Do first
 
-- [ ] **31. Move and back up campaigns.** (Moved to the front: campaigns now last weeks, and losing one would hurt.) Campaigns live only in one browser
-  (`localStorage`, `campaign.ts`), so iPhone and iPad can't share one and clearing Safari loses it. Add save to a file and load from a file on Home, and take
-  the Rangers' decks along. A file from an older version must load too; loading never overwrites a campaign without asking. Done when a campaign in the
-  middle of a day moves between two browsers.
 - [ ] **17e. Spire in Bloom: its reward cards.** Missed when the box was finished: Adaptive Glass Shard (04201: cracks, taking an injury's place, exploding
   and leaving the campaign's rewards) and Floral Cloak's dodge (04203) are by hand. Growth Serum (04204) is misread: "either exhaust it" ended up in the
   filter for which flora to choose. *Check first:* True Friendship (04202) with Helping Hand. Tests in `spire.test.ts`.

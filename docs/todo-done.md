@@ -135,3 +135,6 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   Not checked: two real phones on different networks, and the public PeerJS service itself (tested between two browsers through a broker on this machine).
 - [x] (2026-12-26) **Ask about the game.** Kris asked for it: an Ask button left of the table that sends a question and what's on the table to Google's
   Gemini, with his own free key. Details: `docs/ask.md`. Not checked: a real answer from Google (tested with a stand-in), a real iPhone keyboard.
+- [x] (2026-12-30) **31. Move and back up campaigns.** Home saves one campaign or all of them to a file and loads them from one, with the Rangers' decks and the
+  day in progress; a campaign already here is only replaced after asking. Details: `docs/campaign.md`. Tested between two Chrome browsers; not checked: the
+  share sheet and the file picker on a real iPhone and iPad.

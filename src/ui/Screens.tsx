@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { GuideWindow, guidePack } from './guide'
 import { Drawer, useQuestion } from './popup'
+import { Backups, saveFile } from './Backup'
 import { Spotlight, type SpotStep } from './spotlight'
 import { ASPECTS, card, coreLocations, PATH_PACKS, placeFor, TERRAINS, type Aspect } from '../data/data'
 import {
@@ -55,7 +56,7 @@ import type { CampUI } from './lesson7'
 
 // ------------------------------------------------------------------ home
 
-export function Home({ campaigns, open, create, decks, remove, tutorial, join }: { campaigns: Campaign[]; join: (code: string) => void; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (chapter: Chapter, name: string) => void }) {
+export function Home({ campaigns, open, create, decks, remove, tutorial, join, load, say }: { /** Adds campaigns from a file; false when there is no room. */ load: (cs: Campaign[]) => boolean; say: (m: string) => void; campaigns: Campaign[]; join: (code: string) => void; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (chapter: Chapter, name: string) => void }) {
 	const { ask, node } = useQuestion()
 	const [{ done, name }] = useState(learned)
 	const [tname, setTname] = useState(name)
@@ -144,6 +145,7 @@ export function Home({ campaigns, open, create, decks, remove, tutorial, join }:
 							<button className="primary" onClick={() => open(c)}>
 								Continue
 							</button>
+							<button onClick={() => saveFile([c], say)}>Save to a file</button>
 							<button
 								onClick={() => {
 									ask({ title: `Delete “${c.name}”?`, text: 'This can’t be undone.', answers: [{ label: 'Delete', run: () => remove(c) }] })
@@ -161,6 +163,7 @@ export function Home({ campaigns, open, create, decks, remove, tutorial, join }:
 			<button className="big" onClick={decks}>
 				Community decks
 			</button>
+			<Backups campaigns={campaigns} load={load} say={say} />
 			<JoinBox join={join} />
 			<p className="fine">
 				A fan project with no official standing. You need the Earthborne Rangers core box: the game shows you when to read campaign guide entries. Card data and pictures from the
