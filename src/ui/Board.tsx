@@ -971,10 +971,11 @@ function Lesson({ chapter, next, home, g, k, setK, picking }: { chapter: Chapter
 	useEffect(() => {
 		if (at !== k) setK(at)
 	}, [at, k])
-	// its last step is on screen: the chapter is done, however the player leaves it
+	// its last step is on screen (or the day is over and only explanations are left): the chapter is done, however the player leaves it
+	const learnt = last || (!!g.ended && steps.slice(at).every((x) => x.next))
 	useEffect(() => {
-		if (last) markDone(chapter)
-	}, [last, chapter])
+		if (learnt) markDone(chapter)
+	}, [learnt, chapter])
 	// Back goes to the previous explanation that still makes sense (not a step you already did)
 	let back = at - 1
 	while (back >= 0) {
@@ -994,7 +995,7 @@ function Lesson({ chapter, next, home, g, k, setK, picking }: { chapter: Chapter
 				last
 					? [
 							...(next ? [{ label: `Next: ${next.title}`, run: next.start }] : []),
-							{ label: 'Keep playing', run: () => setK(steps.length) },
+							...(g.ended ? [] : [{ label: 'Keep playing', run: () => setK(steps.length) }]),
 							{ label: 'Home', run: () => (setK(steps.length), home()) },
 						]
 					: undefined

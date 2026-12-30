@@ -5,6 +5,7 @@ import { AVOID_REMEMBER, avoidRememberSetup } from './lesson2'
 import { rangerCardsSetup, RANGER_CARDS } from './lesson3'
 import { HURT, hurtSetup } from './lesson4'
 import { WILD, wildSetup } from './lesson5'
+import { TRAVEL, travelSetup } from './lesson6'
 import { LESSON, tutorialSetup, type LessonStep, type LessonUI } from './lesson'
 
 export interface Chapter {
@@ -60,6 +61,14 @@ export const CHAPTERS: Chapter[] = [
 		seed: 20270101,
 		setup: wildSetup,
 		steps: WILD,
+	},
+	{
+		key: 'travel',
+		title: 'Travel and camp',
+		about: 'Clear the way, walk to a new place with its own path deck, and end the day at a camp',
+		seed: 20270113,
+		setup: travelSetup,
+		steps: TRAVEL,
 	},
 ]
 

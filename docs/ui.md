@@ -47,6 +47,9 @@ Moved from CLAUDE.md (index there).
 - `src/ui/lesson5.ts` — chapter 5, "The wild acts on its own": a doe and a wolhund within reach, a buck along the way. Connect (sun: the doe calls the buck), Remember (mountain: the
   wolhund hunts the doe, cleared by harm), Traverse (crest: nothing, as she is gone). Steps about a symbol use `showed(g, test, symbol)`, so a player who tests in another order skips them;
   `charged` shows instead if that got them injured. A test's energy starts at the least that can work, not all of it: say "Tap +" when a step wants more.
+- `src/ui/lesson6.ts` — chapter 6, "Travel and camp": Hunt the thicket away, Traverse the station, travel to Ancestor's Grove, clear it, Travel & camp. The player may go anywhere, stay, or camp at once:
+  `FIRST` steps skip once they have travelled (`g.from`), all but `LAST` once the day is over. `work` / `again` wait until the way is clear, over any number of tests and rounds; `anyTest()` walks through
+  each test so the lesson card never covers the draw button. A day that is over offers no "Keep playing", and its chapter counts as done once only explanations are left. Never use the step key `over` (it means "finished").
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
 - `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a
