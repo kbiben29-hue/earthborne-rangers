@@ -62,19 +62,19 @@ export interface LessonStep {
 	skip?: (g: Game) => boolean
 }
 
-const uidOf = (g: Game, name: string) => Object.values(g.inst).find((i) => card(i.id).name === name)?.uid
-const tileOf = (g: Game, name: string) => {
+export const uidOf = (g: Game, name: string) => Object.values(g.inst).find((i) => card(i.id).name === name)?.uid
+export const tileOf = (g: Game, name: string) => {
 	const u = uidOf(g, name)
 	return u != null ? `[data-uid="${u}"]` : null
 }
-const head = (g: Game) => g.queue[0]?.kind
+export const head = (g: Game) => g.queue[0]?.kind
 const SENSOR = '01042'
 const hasSensor = (g: Game) => Object.values(g.inst).some((i) => i.id === SENSOR)
 /** That test's own prompt is open (or its result is in). */
-const testing = (g: Game, name: string) => g.queue[0]?.kind === 'test' && g.queue[0].name === name
-const during = (name: string) => (g: Game) => (testing(g, name) || g.lastTest?.name === name ? null : name.toLowerCase())
-const aiming = (name: string) => (g: Game, ui: LessonUI) => (testing(g, name) || ui.picking === name.toLowerCase() ? null : name.toLowerCase())
-const asks = (g: Game, title: RegExp) => g.queue[0]?.kind === 'ask' && title.test(g.queue[0].title)
+export const testing = (g: Game, name: string) => g.queue[0]?.kind === 'test' && g.queue[0].name === name
+export const during = (name: string) => (g: Game) => (testing(g, name) || g.lastTest?.name === name ? null : name.toLowerCase())
+export const aiming = (name: string) => (g: Game, ui: LessonUI) => (testing(g, name) || ui.picking === name.toLowerCase() ? null : name.toLowerCase())
+export const asks = (g: Game, title: RegExp) => g.queue[0]?.kind === 'ask' && title.test(g.queue[0].title)
 
 export const LESSON: LessonStep[] = [
 	{

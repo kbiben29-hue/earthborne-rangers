@@ -35,6 +35,9 @@ Moved from CLAUDE.md (index there).
   test result on screen. `lessonAt()` works out the step; the place is saved by step `key` (never change `NUMBERED`,
   the old numbered places). `lesson.test.ts` plays the stacked day through the engine: a new step needs its move in `follow()`, and its
   numbers in "what each step says is true". While a step points at the table, the open prompt is folded away. The 🎓 top-bar button turns the tutorial (lesson + coach) on/off.
+- `src/ui/lesson2.ts` — chapter 2, "Avoid and Remember": `avoidRememberSetup()` also plays the hand and the arrival, so it starts on the first turn with a Prowling
+  Wolhund and a Sitka Doe within reach (`setup` returns the new game: use what it returns). Avoid the wolhund, Traverse past it, Remember and scout, the four tests, a new round.
+  `over()` skips a test's explanations if the player made the test early. `lesson2.test.ts` plays it; reuse the small helpers exported by `lesson.ts` for later chapters.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
 - `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a

@@ -209,9 +209,9 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 
 	const startDay = (c: Campaign) => {
 		const ch = c.tutorial ? chapterOf(c.chapter) : null
-		const g = newDay(daySetup(c, ch ? ch.seed : Math.floor(Math.random() * 2 ** 31)))
+		let g = newDay(daySetup(c, ch ? ch.seed : Math.floor(Math.random() * 2 ** 31)))
 		if (ch) {
-			ch.setup(g)
+			g = ch.setup(g)
 			try {
 				localStorage.setItem('earthborne.lesson', placeKey(ch.steps, 0))
 			} catch {}

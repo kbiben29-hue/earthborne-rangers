@@ -1,6 +1,7 @@
 // The tutorial's chapters, and what they share: finding the step a lesson is at, saving the place, and which chapters are done.
 // Each chapter has its own file (lesson.ts is the first): a table stacked so the same things always happen, and its steps.
 import type { Game } from '../engine/types'
+import { AVOID_REMEMBER, avoidRememberSetup } from './lesson2'
 import { LESSON, tutorialSetup, type LessonStep, type LessonUI } from './lesson'
 
 export interface Chapter {
@@ -24,6 +25,14 @@ export const CHAPTERS: Chapter[] = [
 		seed: 20261124,
 		setup: tutorialSetup,
 		steps: LESSON,
+	},
+	{
+		key: 'avoid-remember',
+		title: 'Avoid and Remember',
+		about: 'Keep a predator off your back, pick what you draw, and the four tests side by side',
+		seed: 20261229,
+		setup: avoidRememberSetup,
+		steps: AVOID_REMEMBER,
 	},
 ]
 
