@@ -44,6 +44,9 @@ Moved from CLAUDE.md (index there).
 - `src/ui/lesson4.ts` — chapter 4, "Getting hurt and recovering": starts with 3 fatigue; Pluck at a Sunberry Bramble (soothe), a Traverse meant to fail (injury, fatigue pile lost), the third
   injury and an empty deck in words, the injury's fatigue in round 2, then Eat at Hanging Gardens (heal). A player who spends more and succeeds gets `lucky` instead. Every step of one test
   shares one skip rule (`noPluck` …), or `back` can loop. `withButtons()` also rings the bubble of a tapped card: use it when a step asks for a card's own test.
+- `src/ui/lesson5.ts` — chapter 5, "The wild acts on its own": a doe and a wolhund within reach, a buck along the way. Connect (sun: the doe calls the buck), Remember (mountain: the
+  wolhund hunts the doe, cleared by harm), Traverse (crest: nothing, as she is gone). Steps about a symbol use `showed(g, test, symbol)`, so a player who tests in another order skips them;
+  `charged` shows instead if that got them injured. A test's energy starts at the least that can work, not all of it: say "Tap +" when a step wants more.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
 - `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a

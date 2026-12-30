@@ -4,6 +4,7 @@ import type { Game } from '../engine/types'
 import { AVOID_REMEMBER, avoidRememberSetup } from './lesson2'
 import { rangerCardsSetup, RANGER_CARDS } from './lesson3'
 import { HURT, hurtSetup } from './lesson4'
+import { WILD, wildSetup } from './lesson5'
 import { LESSON, tutorialSetup, type LessonStep, type LessonUI } from './lesson'
 
 export interface Chapter {
@@ -51,6 +52,14 @@ export const CHAPTERS: Chapter[] = [
 		seed: 20261231,
 		setup: hurtSetup,
 		steps: HURT,
+	},
+	{
+		key: 'wild',
+		title: 'The wild acts on its own',
+		about: 'Sun, mountain and crest, animals that affect each other, near and far, and clearing by harm',
+		seed: 20270101,
+		setup: wildSetup,
+		steps: WILD,
 	},
 ]
 
