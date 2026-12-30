@@ -176,7 +176,7 @@ export type Prompt =
 	| { kind: 'ask'; title: string; text: string; ranger: number; yes?: string; no?: string; /** More than two choices (A / B / C). */ options?: string[]; /** The challenge card just revealed (Throng of Life, Probability Compass): its picture is shown. */ reveal?: number; /** Card shown on each option. */ cards?: (string | null)[]; /** Challenge card shown on each option (numbers in CHALLENGE). */ faces?: (number | null)[] }
 	| { kind: 'manual'; title: string; text: string; ranger: number }
 	| { kind: 'aspect'; title: string; text: string; ranger: number; options: Aspect[]; key: string }
-	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string; /** That card (91–93: which part to read). */ of?: string; /** Challenge cards drawn to choose the line to read (DRAWS in guide.ts). */ drawn?: number[] }
+	| { kind: 'guide'; entry: string; why: string; /** Pack of the card that sent you (which guide). */ pack?: string; /** That card (91–93: which part to read). */ of?: string; /** The Ranger who brought it into play. */ by?: number; /** Challenge cards drawn to choose the line to read (DRAWS in guide.ts). */ drawn?: number[] }
 	| { kind: 'scout'; ranger: number; deck: 'path' | 'ranger' | /** The Tale of Two Rivers */ 'fatigue' | `side:${string}`; cards: string[]; drawAfter?: number }
 	| { kind: 'equip'; ranger: number }
 	| { kind: 'travel' }

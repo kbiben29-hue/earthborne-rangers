@@ -1416,3 +1416,82 @@ test('Rousing Speech: each Ranger may trade energy', () => {
 	const x = trade(apply(g, { t: 'play', ranger: 0, hand: g.rangers[0].hand.length - 1 }), 'FIT', 'FOC')
 	assert.deepEqual(x.rangers.map((R) => R.energy), [{ AWA: 0, FIT: 1, FOC: 2, SPI: 0 }, { AWA: 0, FIT: 3, FOC: 0, SPI: 0 }])
 })
+
+// ---- step 17c3: Parental Bond, the Backalley Shortcut, and every entry of the box
+test('every Spire in Bloom guide entry is in the table', () => {
+	const parts = (e: number, n: number) => [`${e}`, ...Array.from({ length: n }, (_, k) => `${e}.${k + 1}`)]
+	const all = ['1', '5', ...Array.from({ length: 24 }, (_, k) => `1.${201 + k}`), ...[[201, 0], [202, 0], [203, 2], [204, 11], [205, 2], [206, 8], [207, 3], [208, 9], [209, 6], [210, 0], [211, 0], [212, 2], [213, 14], [214, 0], [215, 3], [216, 3]].flatMap(([e, n]) => parts(e, n))]
+	assert.deepEqual(all.filter((e) => !entryDoes(e, 'SiB')), [])
+	assert.equal(all.length, 105)
+})
+
+/** Parental Bond is drawn by the second Ranger on this terrain. */
+const bonding = (terrain: string, ready: (g: Game) => void = () => {}) => {
+	const g = table()
+	g.terrain = terrain
+	g.pathDeck = ['04014']
+	g.pathDiscard = []
+	ready(g)
+	putPathInPlay(g, '04020', 1)
+	const x = nudge(g)
+	assert.deepEqual(opens(x), ['211'])
+	return apply(x, { t: 'guideRead' })
+}
+test('Parental Bond: the parent of each terrain is found and its young enters play', () => {
+	const kin = { woods: ['Prowling Wolhund', 'Wolhund Pup'], old_growth: ['Dozing Bearsloth', 'Bearsloth Cub'], mountain_pass: ['Pouncing Atrox', 'Atrox Cub'], grassland: ['Hungry Scrof', 'Scrof Shoat'], lakeshore: ['Romping Lutrinal', 'Lutrinal Pup'], river: ['Wading Ursus', 'Ursus Cub'], ravine: ['Skittish Opilion', 'Opilion Eggs'], swamp: ['Hydraworm', 'Hydraworm Spawn'] }
+	for (const [terrain, [parent, young]] of Object.entries(kin))
+		for (const pile of ['pathDeck', 'pathDiscard'] as const) {
+			const x = bonding(terrain, (g) => g[pile].push(id(parent, 'Core')))
+			const p = find(x, id(parent, 'Core'))
+			assert.ok(p && find(x, id(young)), terrain)
+			assert.deepEqual([find(x, '04020')!.attachedTo, find(x, '04020')!.zone, x[pile].includes(p.id)], [p.uid, 'attached', false])
+			if (p.zone === 'reach') assert.equal(p.owner, 1)
+		}
+})
+test('Parental Bond: with two possible parents in play you choose; elsewhere another card is drawn', () => {
+	const two: number[] = []
+	let x = bonding('woods', (g) => {
+		two.push(put(g, 'Prowling Wolhund', 'Core'), put(g, 'Prowling Wolhund', 'Core'))
+		g.pathDeck.push('01262')
+	})
+	assert.ok(x.queue[0].kind === 'choose' && x.queue[0].options.length === 2)
+	x = apply(x, { t: 'choose', uids: [two[1]] })
+	assert.deepEqual([find(x, '04020')!.attachedTo, x.pathDeck.includes('01262'), !!find(x, '04021')], [two[1], true, true])
+	for (const terrain of ['thoroughfare', 'woods']) {
+		const y = bonding(terrain)
+		assert.deepEqual([find(y, '04020'), !!find(y, '04014'), y.pathDiscard.includes('04020')], [undefined, true, true], terrain)
+	}
+})
+
+/** Both tokens on the Backalley Shortcut at Spire Crossing, its entry read. */
+const alley = (progress: number) => {
+	const g = table()
+	const u = put(g, 'Backalley Shortcut')
+	put(g, 'Crowded Thoroughfare')
+	g.inst[g.location].progress = progress
+	for (const R of g.rangers) R.token = u
+	const x = nudge(g)
+	assert.deepEqual(opens(x), ['212.2'])
+	return { u, x: apply(x, { t: 'guideRead' }) }
+}
+const offered = (g: Game) => (g.queue[0].kind === 'ask' ? g.queue[0].cards!.slice(1) : [])
+const pickCard = (g: Game, c: string) => apply(g, { t: 'answer', yes: true, pick: g.queue[0].kind === 'ask' ? g.queue[0].cards!.indexOf(c) : -1 })
+test('Backalley Shortcut: by thoroughfare at once, or from anywhere in the village once the threshold is met', () => {
+	const { u, x } = alley(0)
+	assert.deepEqual([...offered(x)].sort(), ['01385', '04003', '04004'])
+	const y = apply(pickCard(x, BROOK), { t: 'answer', yes: true, pick: 0 })
+	assert.deepEqual([y.inst[y.location].id, y.terrain, y.inst[u], y.ended], [BROOK, 'thoroughfare', undefined, undefined])
+	const met = alley(8).x
+	for (const c of ['01395', '01389', '01399', '01386', '04003']) assert.ok(offered(met).includes(c), c)
+	assert.ok(!offered(met).includes('01377') && !offered(met).includes(CROSSING))
+	const z = apply(pickCard(met, '01395'), { t: 'answer', yes: false, pick: 1 })
+	assert.equal(z.ended?.at?.id ?? z.inst[z.location].id, '01395')
+	const stay = pickCard(x, CROSSING)
+	assert.deepEqual([stay.inst[u], stay.inst[stay.location].id, stay.queue.length], [undefined, CROSSING, 0])
+})
+test('the new Spire reads the core entry; the Backalley Shortcut reads 212.1 as it enters play', () => {
+	const g = table()
+	putPathInPlay(g, '04029', 0)
+	assert.deepEqual(opens(nudge(g)), ['212.1'])
+	assert.equal(entryDoes('5', 'SiB')!.length, entryDoes('5')!.length)
+})

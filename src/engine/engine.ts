@@ -8,7 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
-import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROWD, DEADFALL, DOCKS, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
+import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -604,9 +604,9 @@ function lightUp(g: Game) {
 	}
 }
 /** Sends the player to a card's own guide entry, or the one a mission has them read instead. */
-function readEntry(g: Game, id: string, entry: string, why: string) {
+function readEntry(g: Game, id: string, entry: string, why: string, by?: number) {
 	const e = entryFor(missionsUp(g), g.inst[g.location]?.id, id, entry)
-	g.queue.push({ kind: 'guide', entry: e.entry, why: e.by ? `${why} (${e.by} replaces its usual entry)` : why, pack: e.pack, of: id })
+	g.queue.push({ kind: 'guide', entry: e.entry, why: e.by ? `${why} (${e.by} replaces its usual entry)` : why, pack: e.pack, of: id, ...(by != null ? { by } : {}) })
 }
 const missionsUp = (g: Game) => g.missions.map((u) => g.inst[u]).filter((i) => !!i)
 /** A mission in play by card id and side up ('01418A'). */
@@ -655,7 +655,7 @@ export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', are
 	if (/This \w+ enters play exhausted/i.test(c.text ?? '')) g.inst[uid].exhausted = true
 	const p = parsedOf(id)
 	const own = p.guide ?? festive(g, id)
-	if (own && !quiet) readEntry(g, id, own, `${c.name} entered play`)
+	if (own && !quiet) readEntry(g, id, own, `${c.name} entered play`, r)
 	missionsOnEnter(g, uid, r)
 	if (zone === 'reach' && p.keywords.includes('Ambush') && has(g, uid, 'Ambush') && ambush !== 'none' && !(c.name === 'Pouncing Atrox' && spiritPays(g, '03046', 2, 'the Atrox enters play without ambush'))) {
 		if (ambush === 'injury') injure(g, r, 1)
@@ -4849,7 +4849,7 @@ const thisOne = (g: Game, id: string) => {
 	return all.find((i) => i.clearing) ?? all.sort((a, b) => b.uid - a.uid)[0]
 }
 /** Where an entry's ride can take you, each with the path you arrive by (and, for the Swift, the last place you fly over). */
-function rides(g: Game, on: 'lake' | 'river' | 'swift' | 'ben'): { to: string; path: string; over?: string }[] {
+function rides(g: Game, on: 'lake' | 'river' | 'swift' | 'ben' | 'alley'): { to: string; path: string; over?: string }[] {
 	const here = g.inst[g.location].id
 	if (on === 'lake') return ['01378', '01381', '01380'].filter((to) => to !== here).map((to) => ({ to, path: 'lakeshore' }))
 	const known = (id: string) => (card(id).pack === 'Core' || !!g.packs?.includes(card(id).pack)) && !stratumOf(id)
@@ -4859,6 +4859,17 @@ function rides(g: Game, on: 'lake' | 'river' | 'swift' | 'ben'): { to: string; p
 		return [...joined].filter((to) => to !== here).map((to) => ({ to, path: 'river' }))
 	}
 	const out: { to: string; path: string; over?: string }[] = []
+	if (on === 'alley') {
+		// by thoroughfare whatever the progress; with enough of it, as if from any of the village's locations
+		const t = threshold(g, g.location, 'prog')
+		const free = typeof t === 'number' && g.inst[g.location].progress >= t
+		for (const from of [here, ...(free ? ['04004', CROSSING, BROOKSIDE, DOCKS] : [])])
+			for (const l of card(from).links ?? []) {
+				if (l.to === here || !known(l.to) || (!free && l.path !== 'thoroughfare') || (l.path === 'river' && !hasBoat(g))) continue
+				if (!out.some((w) => w.to === l.to && w.path === l.path)) out.push({ to: l.to, path: l.path, over: from })
+			}
+		return out
+	}
 	const fly = (from: string, seen: string[]) => {
 		if (seen.length > (on === 'ben' ? 2 : 3)) return
 		for (const l of card(from).links ?? []) {
@@ -4917,7 +4928,7 @@ function readGuide(g: Game, head: Extract<Prompt, { kind: 'guide' }>) {
 	const does = promptDoes(head, g.story)
 	if (!does) return
 	const rest = g.queue.splice(0)
-	const steps: Step[] = [...does.map((d) => ({ k: 'guideDo' as const, d: d.do === 'sting' ? { ...d, of: head.of } : d })), ...(rest.length ? [{ k: 'queueBack' as const, queue: rest }] : [])]
+	const steps: Step[] = [...does.map((d) => ({ k: 'guideDo' as const, d: d.do === 'sting' ? { ...d, of: head.of } : d.do === 'bond' ? { ...d, by: head.by } : d })), ...(rest.length ? [{ k: 'queueBack' as const, queue: rest }] : [])]
 	addJob(g, { title: `Guide entry ${head.entry}`, eff: { text: '', pre: [], steps, auto: true }, src: null, ranger: g.lead }, 'front')
 }
 function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
@@ -5290,6 +5301,30 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			endOfTest(g)
 			g.acting = null
 			goTo(g, to, by[p].path, camp === 1)
+			break
+		}
+		case 'bond': {
+			const bond = Object.values(g.inst).find((i) => i.id === BOND && i.attachedTo == null)
+			if (!bond) break
+			const r = d.by ?? g.lead
+			const kin = FAMILIES[g.terrain]
+			const near = kin ? inPlay(g).filter((i) => i.id === kin.parent && i.kind === 'path' && !i.faceDown && !i.clearing).map((i) => i.uid) : []
+			if (kin && !near.length && (g.pathDeck.includes(kin.parent) || g.pathDiscard.includes(kin.parent))) {
+				const pile = g.pathDeck.includes(kin.parent) ? g.pathDeck : g.pathDiscard
+				pile.splice(pile.indexOf(kin.parent), 1)
+				if (pile === g.pathDeck) g.pathDeck = shuffle(g.pathDeck, g.rng)
+				near.push(putPathInPlay(g, kin.parent, r, 'finds'))
+			}
+			if (!near.length) {
+				discardCard(g, bond.uid)
+				addJob(g, SYS('drawPath', r), 'front')
+				break
+			}
+			const p = near.length > 1 ? choose(g, job, key, near, 1, `Which ${card(kin.parent).name} is the parent?`) : near
+			if (!p) return 'wait'
+			Object.assign(bond, { attachedTo: p[0], zone: 'attached', owner: null })
+			log(g, `${nameOf(g, bond.uid)} is attached to ${nameOf(g, p[0])}.`)
+			if (spare(g, kin.young) > 0) putPathInPlay(g, kin.young, r, 'finds')
 			break
 		}
 		case 'mount': {
@@ -7735,10 +7770,12 @@ export interface Way {
 	/** The card that offers it, when it isn't a path on the map. */
 	via?: string
 }
+/** Something in play lets the Rangers use river paths. */
+const hasBoat = (g: Game) => inPlay(g).some((i) => /travel on river paths/i.test(card(i.id).text || ''))
 /** Everywhere the Rangers could travel from here: the map's paths, and what cards add. */
 export function travelWays(g: Game): Way[] {
 	const here = g.inst[g.location].id
-	const boat = inPlay(g).some((i) => /travel on river paths/i.test(card(i.id).text || ''))
+	const boat = hasBoat(g)
 	const blocked = (from: string, l: { to: string; path: string }) => {
 		if (l.path === 'river' && !boat) return 'You cannot travel along river paths until a card lets you.'
 		const k = lockOn(from, l.to)

@@ -5,7 +5,7 @@ import { card } from '../data/data'
 import type { Step, StepWhen } from './dsl'
 import type { Prompt } from './types'
 import { missionTitle, shortName, type MissionPick } from './missions'
-import { CROSSING, DEADFALL, GROUNDS, LETTER_FOUND, OLYV, RAEMON, SCULPTURE, SEAL_BROKEN, WILD_GROWTH } from './spire'
+import { BACKALLEY, CROSSING, DEADFALL, GROUNDS, LETTER_FOUND, OLYV, RAEMON, SCULPTURE, SEAL_BROKEN, WILD_GROWTH } from './spire'
 
 export type When =
 	/** Written on the tracker ("If you've …"). */
@@ -169,8 +169,10 @@ export type Do =
 	| { do: 'strip'; id: string }
 	/** Each Ranger may trade a gear from their hand for a starting gear (`search`: after searching their deck for one). */
 	| { do: 'trade'; search?: boolean; who: string; /** Fatigue soothed by a Ranger who doesn't. */ or?: number }
-	/** Travel at once, past any obstacle, or stay: Lakeshore = across White Sky Lake, River = anywhere on a river, Swift = up to 3 paths, Ben = up to 2. */
-	| { do: 'ride'; on: 'lake' | 'river' | 'swift' | 'ben' }
+	/** Travel at once, past any obstacle, or stay: Lakeshore = across White Sky Lake, River = anywhere on a river, Swift = up to 3 paths, Ben = up to 2, alley = by thoroughfare, or from anywhere in the village. */
+	| { do: 'ride'; on: 'lake' | 'river' | 'swift' | 'ben' | 'alley' }
+	/** Parental Bond goes on this terrain's parent and its young enters play; elsewhere another path card is drawn instead. */
+	| { do: 'bond'; by?: number }
 	/** The Ranger the players choose rides this stilt-horse: on their role, without its progress. */
 	| { do: 'mount'; id: string }
 	/** The dancing partner's own notable event and reward, or else the Harvest Crown. */
@@ -1266,7 +1268,7 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		// Flood Damage repaired
 		'95': [{ do: 'discard', id: DAMAGE }, { do: 'dry' }, { do: 'soothe', n: 4 }],
 	},
-	// Spire in Bloom (steps 17a and 17b; the festival itself, the people and the features are still by hand)
+	// Spire in Bloom (steps 17a to 17c3: all of them)
 	SiB: {
 		// Flower Collection done (from Etra's own entry), then Tiella
 		'1.201': [
@@ -1514,6 +1516,15 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		'209.4': [{ do: 'if', when: { holds: { id: OLYV, min: 4 } }, then: [{ do: 'helped', id: OLYV }, { do: 'event', text: EARNED }, ...rest(2)], else: [{ do: 'keep', id: OLYV }] }],
 		'209.5': offer(OLYV, 'Train her on the trail', 2),
 		'209.6': DAY_ENDS,
+		// A parent and its young; the Backalley Shortcut
+		'211': [{ do: 'bond' }],
+		'212': signpost(BACKALLEY, [[null, '212.1']], [[null, '212.2']]),
+		'212.1': [],
+		'212.2': [{ do: 'ride', on: 'alley' }],
+		// The new Spire reads the core box's entry; 1 (setting up) and 216 are headings
+		'5': [visit(SILARO, '53.6'), visit(TALA, '84.8')],
+		'1': [],
+		'216': [],
 		// The villagers, hurt
 		'214': [{ do: 'fatigue', n: 5 }],
 		// Around Spire while it's under attack
@@ -1551,7 +1562,7 @@ export function entryDoes(entry: string, pack = 'Core', story?: string): Do[] | 
 }
 /** Entries that only send you to one of their parts, with nothing to read: the game opens that part straight away. */
 const SIGNPOSTS = ['39', '41', '42', '44', '45', '47', '48', '49', '50', '51', '53', '58', '59', '60', '61', '64', '65', '66', '68', '69', '1.48', '70', '71', '72', '74', '76', '77', '78', '80', '81', '82', '83', '84', '85', '86', '87', '90', '91', '92', '93']
-const SPIRE_SIGNPOSTS = ['201', '202', '203', '204', '205', '206', '207', '208', '209', '213', '215']
+const SPIRE_SIGNPOSTS = ['201', '202', '203', '204', '205', '206', '207', '208', '209', '212', '213', '215']
 /** Whose guide an entry written on the tracker is in, when its number is only in a box's own. */
 export const guideOf = (entry: string): string | undefined => (!ENTRIES.Core[entry] && ENTRIES.SiB[entry] ? 'SiB' : undefined)
 /** Entries where challenge cards say which line to read: how many the game draws as the entry comes up. */
@@ -1686,6 +1697,8 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return [`lets each Ranger ${d.search ? 'search their deck for a gear, then ' : ''}trade a gear from their hand for a starting gear${d.or ? `, or soothe ${d.or} fatigue` : ''}`]
 			case 'ride':
 				return ['lets you travel at once, or stay here']
+			case 'bond':
+				return ['attaches Parental Bond to the parent that lives on this terrain and puts its young into play, or draws another path card if none does']
 			case 'mount':
 				return [`attaches ${card(d.id).name} to the role of a Ranger you choose`]
 			case 'danced':
@@ -1732,7 +1745,7 @@ export const optionsOf = (d: Extract<Do, { do: 'choose' }>, test: (w: When) => b
 export const asksNothing = (list: Do[], test: (w: When) => boolean, story?: string): boolean =>
 	list.every((d) => {
 		if (d.do === 'if') return asksNothing(test(d.when) ? d.then : (d.else ?? []), test, story)
-		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'restock', 'resolve', 'wares', 'treats', 'ride', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
+		if (d.do !== 'go') return !['choose', 'scout', 'bring', 'guests', 'partners', 'night', 'trade', 'restock', 'resolve', 'wares', 'treats', 'ride', 'bond', 'mount', 'energy', 'floodOn', 'newWeather', 'returnBeat', 'tech', 'steps'].includes(d.do)
 		const next = entryDoes(d.entry, d.pack ?? 'Core', story)
 		return !!next && asksNothing(next, test, story)
 	})

@@ -13,7 +13,7 @@
 - Parental Bond and the young (04020–04028): `young()` in `spire.ts` builds their shared text; filter `bonded` = has a faceup Parental Bond. The Bond's
   Responses: harm redirected in `addTokens()`, a cleared young in `spireResponds()`. "Hydraworm" as a filter word never matches Hydraworm Spawn.
 - Our readings: the Bond's Responses must resolve and cover every young in play, whoever adds the harm; harm moved from another card, or set by hand, isn't
-  redirected; the predator's mountain harm goes to a ready parent; a Bond that isn't attached does nothing. Entry 211 (how it gets attached) is by hand.
+  redirected; the predator's mountain harm goes to a ready parent; a Bond that isn't attached does nothing. Entry 211 attaches it (below).
 - Missions 04033 and 04034: effects in `SPIRE_BUILT`, acts `gather` / `gust` / `spill` in `missionStep()`, bubbles and returning supplies in `missionsOnClear()`,
   `arrivedWith()` = "Arrive at … with …" checked by the game. Pollen Collection's test belongs to the cards with pollen (`givesTest()`). Supplies on features = `marks.supply`.
 - Our readings: Wild Growth and Pollen Clouds are cards with pollen too, so they have the Collect test; if Raemon is already exhausted no box falls off; with no
@@ -51,3 +51,7 @@
   from the campaign, neither completed nor failed); condition `crowd` = humans in the path discard. Rousing Speech is `04205A:play` in `SPIRE_BUILT`.
 - Our readings: Return Trip isn't Supply Run, so Etra's other parts are read then; a mission swapped in starts with no checkmarks, and the path deck isn't assembled again that day;
   204.6 takes Festival Grounds only from the path deck or path discard, and does nothing more if it's in play with tasks; a Ranger without energy just soothes.
+- Parental Bond's 211 and the Backalley Shortcut's 212 (step 17c3): `bond` (`FAMILIES` in `spire.ts` = parent and young per terrain; `by` on the guide prompt = who drew it) and
+  `ride` on `alley` (`rides()`: thoroughfares always; with the threshold met, the paths of the new Spire, Spire Crossing, Brookside and Silverfin Docks too).
+- Our readings: with several parents in play the players choose; if no copy can be found, the Bond is discarded and another card drawn, as on other terrains; the same Ranger gets
+  parent, young or new card; from the alley, river paths still need a card that allows them (the Docks' boats need the Rangers to be there).

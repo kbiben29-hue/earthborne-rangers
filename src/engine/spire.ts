@@ -17,6 +17,17 @@ export const OLYV = '04018'
 export const GROUNDS = '04014'
 export const DEADFALL = '04019'
 export const BOND = '04020'
+/** Entry 211: whose young you meet, by the terrain you're on. */
+export const FAMILIES: Record<string, { parent: string; young: string }> = {
+	woods: { parent: '01262', young: '04021' },
+	old_growth: { parent: '01281', young: '04022' },
+	mountain_pass: { parent: '01269', young: '04023' },
+	grassland: { parent: '01311', young: '04024' },
+	lakeshore: { parent: '01276', young: '04025' },
+	river: { parent: '01289', young: '04026' },
+	ravine: { parent: '01295', young: '04028' },
+	swamp: { parent: '01302', young: '04027' },
+}
 export const BACKALLEY = '04029'
 export const RAEMON = '04015'
 /** Flower Collection: Sunberry Bramble, Tryptafolium, Hanging Cherry Moss. */
