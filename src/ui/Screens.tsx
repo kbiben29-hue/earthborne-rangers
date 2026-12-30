@@ -47,6 +47,7 @@ import { missionChoices, missionPick, missionTitle, TODAY_ONLY } from '../engine
 import { Choice } from './Choices'
 import { cardImg, HandCard, RulesText } from './Card'
 import { MapView } from './Board'
+import { Builder, ReadyMade } from './Builder'
 import { DeckBrowser } from './Decks'
 import { JoinBox } from './Online'
 import { canGoOn, chapterDue, chapterNo, chapterOf, CHAPTERS, learned, lessonAt, loadPlace, savePlace, stepCount, type Chapter } from './chapters'
@@ -197,28 +198,33 @@ export function NewCampaign({ done, cancel, guideFirst = false, start = [] }: { 
 	useEffect(() => {
 		if (start.length) toRangers()
 	}, [])
-	const [pre, setPre] = useState('UndauntedSeeker')
 	const [pname, setPname] = useState('')
 	// the setup guide for new players
-	const steps: (SpotStep & { done?: boolean })[] = [
+	const steps: (SpotStep & { done?: boolean; /** Written in the panel itself: a card over it would cover the choices. */ inline?: boolean })[] = [
 		{ title: 'Starting a campaign', body: 'A campaign is one long story told over 30 in-game days. Each time you play, you play one day. This guide walks you through setting it up. (You can stop it any time.)', target: null, next: true },
 		{ title: 'Give it a name', body: 'Any name you like, so you can find it later. “Lure of the Valley” is the name of the story in the core box.', target: '[data-guide="name"]', next: true },
+		{ title: 'Which story?', body: 'Leave this on Lure of the Valley: it is where the story begins. Legacy of the Ancestors follows on from it.', target: '[data-guide="story"]', next: true },
 		{ title: 'Expansions', body: 'Only tick boxes for expansion boxes you actually own and want to use. Not sure? Leave them all empty — the core box has everything you need.', target: '[data-guide="expansions"]', next: true },
 		{ title: 'Your Rangers', body: 'Each player has their own Ranger (a character with their own deck of cards). You can play 1 to 4 Rangers; playing two yourself is a nice way to learn. Rangers you add show up here.', target: '[data-guide="rangers"]', next: true },
 		{
 			title: 'Pick a ready-made Ranger',
-			body: 'Easiest start: choose one of the four ready-made Rangers from the list (the starter decks suggested in the rulebook), type a name for them, and tap Add. You can build your own later, once you know the cards.',
+			body: 'Easiest start: type a name, then tap one of these four. Their decks are ready to play. Want to make every choice yourself? “Build your own Ranger” takes you through it, one step at a time.',
 			target: '[data-guide="prebuilt"]',
-			todo: 'Choose a Ranger, type a name, tap Add',
+			todo: 'Tap a Ranger, or build your own',
 			done: rangers.length > 0,
+			inline: true,
 		},
-		{ title: 'More Rangers?', body: 'Add more Rangers the same way if you are playing with friends (or want to play two yourself). When you are ready, go on.', target: '[data-guide="prebuilt"]', next: true },
+		{ title: 'More Rangers?', body: 'Add more Rangers the same way if you are playing with friends (or want to play two yourself). When you are ready, go on.', target: '[data-guide="rangers"]', next: true },
 		{ title: 'Start!', body: 'Tap “Start the campaign”. Next you’ll set up day 1 — the guide will help with that too.', target: '[data-guide="start"]', todo: 'Tap “Start the campaign”' },
 	]
 	const gs = steps[Math.min(gk, steps.length - 1)]
 	useEffect(() => {
 		if (guided && gs.done) setGk(gk + 1)
 	})
+	const inline = guided && !!gs.inline && !gs.done
+	useEffect(() => {
+		if (inline) document.querySelector('[data-guide="prebuilt"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+	}, [inline])
 	if (browsing)
 		return (
 			<DeckBrowser
@@ -238,13 +244,14 @@ export function NewCampaign({ done, cancel, guideFirst = false, start = [] }: { 
 				done={(r) => {
 					setRangers([...rangers, r])
 					setBuilding(false)
+					toRangers()
 				}}
-				cancel={() => setBuilding(false)}
+				cancel={() => (setBuilding(false), toRangers())}
 			/>
 		)
 	return (
 		<div className="screen">
-			{guided && gk < steps.length && <Spotlight step={gs} index={gk} total={steps.length} label="Setup guide" onNext={() => setGk(gk + 1)} onBack={prevStep(steps, gk) >= 0 ? () => setGk(prevStep(steps, gk)) : undefined} onSkip={() => setGuided(false)} />}
+			{guided && !inline && gk < steps.length && <Spotlight step={gs} index={gk} total={steps.length} label="Setup guide" onNext={() => setGk(gk + 1)} onBack={prevStep(steps, gk) >= 0 ? () => setGk(prevStep(steps, gk)) : undefined} onSkip={() => setGuided(false)} />}
 			<div className="row-between">
 				<h2>New campaign</h2>
 				<button className={`ghost tut-toggle light ${guided ? 'on' : ''}`} onClick={() => setGuided(!guided)}>
@@ -276,41 +283,42 @@ export function NewCampaign({ done, cancel, guideFirst = false, start = [] }: { 
 					Spire in Bloom and Shadow of the Storm add their locations, path cards, missions and weather to the Valley. Legacy of the Ancestors opens the arcology under it: go down through the Arcology Threshold in Spire or an Arcology Sinkhole. Moments on the Path and Moments in the Valley shuffle one path moment per Ranger into the path deck at every location. You can change this later on the campaign page.
 				</p>
 			</div>
-			<h3 data-guide="rangers">Rangers ({rangers.length}/4)</h3>
-			<ul className="rangers-list">
-				{rangers.map((r, k) => (
-					<li key={k}>
-						<img src={cardImg(r.role)} alt="" data-look={r.role} />
-						<b>{r.name}</b> <small>{card(r.role).name}</small>
-						<button onClick={() => setRangers(rangers.filter((_, j) => j !== k))}>Remove</button>
-					</li>
-				))}
-			</ul>
+			<div data-guide="rangers">
+				<h3>Rangers ({rangers.length}/4)</h3>
+				<ul className="rangers-list">
+					{rangers.map((r, k) => (
+						<li key={k}>
+							<img src={cardImg(r.role)} alt="" data-look={r.role} />
+							<b>{r.name}</b> <small>{card(r.role).name}</small>
+							<button onClick={() => setRangers(rangers.filter((_, j) => j !== k))}>Remove</button>
+						</li>
+					))}
+				</ul>
+			</div>
 			{rangers.length < 4 && (
 				<div className="panel" data-guide="prebuilt">
 					<h4>Add a ready-made Ranger</h4>
+					{inline && (
+						<>
+							<p className="panel make-guide">{gs.body}</p>
+							<p className="make-todo">👉 {gs.todo}</p>
+						</>
+					)}
 					<div className="row-input">
-						<select value={pre} onChange={(e) => setPre(e.target.value)}>
-							{Object.entries(PREBUILT_NAMES).map(([k, v]) => (
-								<option key={k} value={k}>
-									{k.replace(/([a-z])([A-Z])/g, '$1 $2')} ({v})
-								</option>
-							))}
-						</select>
-						<input placeholder="Name" value={pname} onChange={(e) => setPname(e.target.value)} />
-						<button
-							onClick={() => {
-								setRangers([...rangers, prebuiltRanger(pre, pname.trim() || `Ranger ${rangers.length + 1}`)])
-								setPname('')
-							}}
-						>
-							Add
-						</button>
+						<input placeholder="Your Ranger’s name" maxLength={30} value={pname} onChange={(e) => setPname(e.target.value)} />
 					</div>
-					<p className="sub">The four starter Rangers suggested in the core box, one per specialty.</p>
+					<ReadyMade
+						name={pname}
+						pick={(r) => {
+							setRangers([...rangers, r])
+							setPname('')
+							toRangers()
+						}}
+					/>
+					<p className="sub">The four starter Rangers suggested in the core box. Tap one to add them, hold a card to read it.</p>
 					<div className="btns">
 						<button onClick={() => (setBrowsing(true), scrollTo(0, 0))}>Pick a community deck</button>
-						<button onClick={() => setBuilding(true)}>Build your own Ranger</button>
+						<button onClick={() => (setBuilding(true), scrollTo(0, 0))}>Build your own Ranger</button>
 					</div>
 				</div>
 			)}
@@ -320,149 +328,6 @@ export function NewCampaign({ done, cancel, guideFirst = false, start = [] }: { 
 				</button>
 				<button onClick={cancel}>Back</button>
 			</div>
-		</div>
-	)
-}
-
-// ------------------------------------------------------------------ builder
-
-export function Builder({ done, cancel }: { done: (r: CampaignRanger) => void; cancel: () => void }) {
-	const [b, setB] = useState<Build>(emptyBuild())
-	const [sov, setSov] = useState(false)
-	const [lookAt, setLookAt] = useState<{ id: string } | null>(null)
-	const look = lookAt?.id ?? null
-	const setLook = (id: string | null) => setLookAt(id ? { id } : null)
-	const up = (p: Partial<Build>) => setB({ ...b, ...p })
-	const asp = b.aspect ? card(b.aspect).aspects! : null
-	const problems = buildProblems(b)
-	const bgs = [...BACKGROUNDS, ...(sov ? EXPANSION_BACKGROUNDS : [])]
-	const specs = [...SPECIALTIES, ...(sov ? EXPANSION_SPECIALTIES : [])]
-	const personality = useMemo(() => rangerSet('Personality', sov), [sov])
-	const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : list.length < 5 ? [...list, id] : list)
-	const pickList = (set: string, chosen: string[], key: 'backgroundCards' | 'specialtyCards') => (
-		<div className="pick-grid">
-			{rangerSet(set, sov).map((c) => {
-				const ok = !asp || meetsAspect(c, asp)
-				return (
-					<div key={c.id} className="pick">
-						<HandCard id={c.id} selected={chosen.includes(c.id)} dim={!ok} note={chosen.includes(c.id) ? '×2' : !ok ? `needs ${c.aspect} ${c.level}` : undefined} onClick={() => ok && up({ [key]: toggle(chosen, c.id) } as Partial<Build>)} />
-						<button className="link" onClick={() => setLook(c.id)}>
-							read
-						</button>
-					</div>
-				)
-			})}
-		</div>
-	)
-	const outsideOptions = [...bgs.filter((s) => s !== b.background), ...specs.filter((s) => s !== b.specialty)].flatMap((s) => rangerSet(s, sov)).filter((c) => !isExpert(c) && (!asp || meetsAspect(c, asp)))
-	return (
-		<div className="screen builder">
-			<h2>Create your Ranger</h2>
-			<label className="check">
-				<input type="checkbox" checked={sov} onChange={(e) => setSov(e.target.checked)} /> Include Stewards of the Valley cards
-			</label>
-			<label className="field">
-				Name
-				<input value={b.name} onChange={(e) => up({ name: e.target.value })} />
-			</label>
-
-			<h3>1. Aspects</h3>
-			<div className="pick-grid aspects">
-				{aspectCards(sov).map((c) => (
-					<button key={c.id} className={`aspect-pick ${b.aspect === c.id ? 'selected' : ''}`} onClick={() => up({ aspect: c.id })}>
-						{ASPECTS.map((a) => (
-							<span key={a} className={`asp-${a}`}>
-								{a} {c.aspects![a]}
-							</span>
-						))}
-					</button>
-				))}
-			</div>
-
-			<h3>2. Personality (one of each aspect, 2 copies each)</h3>
-			{(ASPECTS as Aspect[]).map((a) => (
-				<div key={a}>
-					<h4 className={`asp-${a}`}>{a}</h4>
-					<div className="pick-grid">
-						{personality
-							.filter((c) => c.aspect === a)
-							.map((c) => (
-								<div key={c.id} className="pick">
-									<HandCard id={c.id} selected={b.personality[a] === c.id} onClick={() => up({ personality: { ...b.personality, [a]: c.id } })} />
-									<button className="link" onClick={() => setLook(c.id)}>
-										read
-									</button>
-								</div>
-							))}
-					</div>
-				</div>
-			))}
-
-			<h3>3. Background (5 cards)</h3>
-			<div className="btns">
-				{bgs.map((s) => (
-					<button key={s} className={b.background === s ? 'on' : ''} onClick={() => up({ background: s, backgroundCards: [], outside: null })}>
-						{s}
-					</button>
-				))}
-			</div>
-			{b.background && pickList(b.background, b.backgroundCards, 'backgroundCards')}
-
-			<h3>4. Specialty (5 cards) and role</h3>
-			<div className="btns">
-				{specs.map((s) => (
-					<button key={s} className={b.specialty === s ? 'on' : ''} onClick={() => up({ specialty: s, specialtyCards: [], role: null, outside: null })}>
-						{s}
-					</button>
-				))}
-			</div>
-			{b.specialty && (
-				<>
-					<div className="pick-grid">
-						{roles(b.specialty, sov).map((c) => (
-							<div key={c.id} className="pick">
-								<HandCard id={c.id} selected={b.role === c.id} note={b.role === c.id ? 'role' : undefined} onClick={() => up({ role: c.id })} />
-								<button className="link" onClick={() => setLook(c.id)}>
-									read
-								</button>
-							</div>
-						))}
-					</div>
-					{pickList(b.specialty, b.specialtyCards, 'specialtyCards')}
-				</>
-			)}
-
-			<h3>5. Outside interest (1 card from another background or specialty, not Expert)</h3>
-			<select value={b.outside ?? ''} onChange={(e) => up({ outside: e.target.value || null })}>
-				<option value="">Choose…</option>
-				{outsideOptions.map((c) => (
-					<option key={c.id} value={c.id}>
-						{c.name} ({c.set}
-						{c.aspect ? `, ${c.aspect} ${c.level}` : ''})
-					</option>
-				))}
-			</select>
-
-			{problems.length > 0 && (
-				<ul className="problems">
-					{problems.slice(0, 6).map((p) => (
-						<li key={p}>{p}</li>
-					))}
-				</ul>
-			)}
-			<div className="btns sticky">
-				<button className="primary" disabled={problems.length > 0} onClick={() => done(buildToRanger(b))}>
-					Add this Ranger
-				</button>
-				<button onClick={cancel}>Back</button>
-			</div>
-			{look && (
-				<Drawer title={card(look).name} show={lookAt} close={() => setLook(null)} body="">
-					<img className="big" src={cardImg(look)} alt="" />
-					<h3>{card(look).name}</h3>
-					<RulesText text={card(look).text} />
-				</Drawer>
-			)}
 		</div>
 	)
 }

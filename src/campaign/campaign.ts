@@ -480,7 +480,7 @@ export function buildProblems(b: Build): string[] {
 	if (!b.role) out.push('Choose a role.')
 	if (!b.outside) out.push('Choose an outside interest.')
 	if (asp) {
-		for (const id of [...b.backgroundCards, ...b.specialtyCards, ...(b.outside ? [b.outside] : [])]) {
+		for (const id of [...Object.values(b.personality), ...b.backgroundCards, ...b.specialtyCards, ...(b.outside ? [b.outside] : [])]) {
 			const c = card(id)
 			if (!meetsAspect(c, asp)) out.push(`${c.name} needs ${c.aspect} ${c.level}.`)
 		}
@@ -492,6 +492,18 @@ export function buildProblems(b: Build): string[] {
 		if ([...b.backgroundCards, ...b.specialtyCards].includes(b.outside)) out.push('The outside interest is already in your deck.')
 	}
 	return out
+}
+/** Another aspect card: cards it no longer allows are taken out. */
+export function withAspect(b: Build, aspect: string): Build {
+	const ok = (id: string) => meetsAspect(card(id), card(aspect).aspects!)
+	return {
+		...b,
+		aspect,
+		personality: Object.fromEntries(Object.entries(b.personality).filter(([, id]) => ok(id))),
+		backgroundCards: b.backgroundCards.filter(ok),
+		specialtyCards: b.specialtyCards.filter(ok),
+		outside: b.outside && ok(b.outside) ? b.outside : null,
+	}
 }
 export function buildToRanger(b: Build): CampaignRanger {
 	const ids = [...Object.values(b.personality), ...b.backgroundCards, ...b.specialtyCards, b.outside].filter(Boolean) as string[]

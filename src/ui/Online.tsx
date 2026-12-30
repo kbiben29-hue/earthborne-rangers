@@ -11,7 +11,7 @@ import { cardImg } from './Card'
 import { Choice } from './Choices'
 import { DeckBrowser } from './Decks'
 import { Drawer, useQuestion } from './popup'
-import { Builder } from './Screens'
+import { Builder, ReadyMade } from './Builder'
 
 /** A QR code, drawn on this device (the maker is its own chunk, loaded when an invite is opened). */
 function Qr({ text }: { text: string }) {
@@ -312,12 +312,7 @@ function Bring({ bring, build, decks, cancel }: { bring: (r: CampaignRanger) => 
 				<input placeholder="Your Ranger’s name" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} />
 			</div>
 			<p>Tap a ready-made Ranger to join with them:</p>
-			<div className="choices">
-				{Object.entries(PREBUILT_NAMES).map(([k, v]) => {
-					const r = prebuiltRanger(k, name.trim() || card(prebuiltRanger(k, '').role).name)
-					return <Choice key={k} face={{ id: r.role }} title={card(r.role).name} note={<small>{v}</small>} onClick={() => bring(r)} />
-				})}
-			</div>
+			<ReadyMade name={name} pick={bring} />
 			<div className="btns">
 				<button onClick={decks}>Pick a community deck</button>
 				<button onClick={build}>Build your own Ranger</button>

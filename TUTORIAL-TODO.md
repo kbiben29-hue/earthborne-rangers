@@ -19,7 +19,8 @@ round, obstacles), then a coach that suggests moves, and setup guides for a new 
 the role card and each kind of card in hand. Chapter 4 (`lesson4.ts`, 29 steps) teaches soothing, failing a Traverse, injury and healing. Chapter 5 (`lesson5.ts`, 30 steps) teaches the three symbols, near and far, animals
 that affect each other, and clearing by harm. Chapter 6 (`lesson6.ts`, 36 steps) teaches obstacles, travelling, the new path deck, camping and how a day ends. Chapter 7
 (`lesson7.ts`, 25 steps) starts on the campaign page (missions, notable events, rewards, a deck change, reading an entry) and ends on the table, where the new card is played.
-Not taught by doing: making a Ranger, the rest of the app.
+Making a Ranger is guided too: ready-made ones to tap, or the builder, one choice per page (`Builder.tsx`, `makeranger.ts`).
+Not taught by doing: the rest of the app.
 
 ## Part 1: make it solid
 
@@ -43,7 +44,7 @@ Not taught by doing: making a Ranger, the rest of the app.
 ## Part 3: the campaign
 
 - [x] (2026-12-30) **8. Chapter: between days.** Missions, notable events, rewards and deck changes, what carries over to tomorrow, reading guide entries.
-- [ ] **9. Making a Ranger.** Go through the New campaign guide as a beginner: aspects, background, specialty, role, outside interest. Explain each choice in
+- [x] (2026-12-30) **9. Making a Ranger.** Go through the New campaign guide as a beginner: aspects, background, specialty, role, outside interest. Explain each choice in
   plain words, with the cards themselves to tap, and offer a ready-made Ranger first.
 - [ ] **10. Chapter: getting around the app.** Hold a card to read it, drag to play, minimize a window, swipe back to close it, the map, the log, piles,
   reference cards, the Ask window, playing with a friend.

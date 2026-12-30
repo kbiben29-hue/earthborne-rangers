@@ -3,7 +3,7 @@
 Moved from CLAUDE.md (index there).
 
 - `src/ui/` — `Board.tsx` (Holodeck-style table: felt, Ranger mats with piles, fanned hand with green glow on playable cards, click or drag to play, tap a card for its action bubble, right-click / "Look closer" to inspect; prompts float in `.tray`), `motion.ts` (cards fly between piles and zones, keyed by `data-uid` / `data-anchor`), `Screens.tsx` (home, new
-  campaign, builder, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
+  campaign, campaign tracker, deck editor), `Card.tsx`, `styles.css`.
 - `src/ui/Choices.tsx` — prompts whose buttons are the cards: `Ask` (an option shows its own `cards` / `faces`, else the card its label names, else the card
   asking; `PLAIN` answers like Yes / No / a number stay words), `PickHand`, `Travel` (tap the place, then travel or camp). Choosing cards in play is done on
   the table: `choosing` / `chosen` in Board.tsx, confirmed in the `.aimbar`; an option with no place on the table shows there as a card (`unseen`).
@@ -56,6 +56,9 @@ Moved from CLAUDE.md (index there).
   `practiceCampaign()` / `canGoOn()` / `stepCount()`, not `tutorialCampaign()` alone. `lesson7.test.ts` plays both parts.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
+- `src/ui/Builder.tsx` — making a Ranger: `ReadyMade` (the four starters as cards, also in Online.tsx) and `Builder`, one choice per page with the explanation on the page (never a
+  card over the choices), numbered steps to jump by, swipe back = the page before. Guide on/off is saved in `earthborne.builder-guide`. Words, what each background and specialty is like, and
+  "Pick for me" (always legal, a Shaper gets a conduit) are in `makeranger.ts`; `makeranger.test.ts` checks them against the cards. The New campaign guide's Ranger step is written in the panel (`inline`).
 - `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a
   simple heuristic, shown as gold glow on act buttons / cards / hand), `eventNote()` one-off notes. The
   tutorial is a throwaway campaign (`tutorial: true`, fixed seed) started from Home.

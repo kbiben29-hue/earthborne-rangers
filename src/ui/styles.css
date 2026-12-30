@@ -3315,3 +3315,97 @@ body .board.tabletop .ask-body.typing {
 .screen.learning {
 	padding-bottom: 80vh;
 }
+
+/* making a Ranger, one choice per page (Builder.tsx) */
+.builder {
+	min-height: 100dvh;
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 0;
+}
+.builder h2,
+.builder h4 {
+	margin: 8px 0 4px;
+}
+.builder h4 small,
+.builder h3 small {
+	font-weight: 400;
+	font-family: 'Source Sans 3', system-ui, sans-serif;
+	font-size: 0.9rem;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--muted);
+}
+[data-guide='prebuilt'] {
+	scroll-margin-top: calc(8px + var(--sat));
+}
+.make-steps {
+	display: flex;
+	gap: 6px;
+	margin: 4px 0 10px;
+}
+.make-steps button {
+	flex: 1 1 0;
+	min-width: 0;
+	max-width: 56px;
+	min-height: 40px;
+	padding: 0;
+	font-weight: 700;
+	background: var(--sage2);
+}
+.make-steps .ticked {
+	background: var(--forest);
+	color: #f4efe2;
+}
+.make-steps .here {
+	box-shadow: 0 0 0 3px var(--gold);
+}
+.make-guide {
+	border: 2px solid var(--gold);
+	margin: 0 0 8px;
+}
+.make-todo {
+	margin: 0 0 8px;
+	font-weight: 600;
+}
+.make-todo small {
+	font-weight: 400;
+	color: var(--muted);
+}
+.builder .hand-card {
+	width: min(calc((100% - 16px) / 3), 150px);
+}
+.builder .roles .hand-card {
+	width: min(calc((100% - 8px) / 2), 220px);
+}
+.builder .hand-card.selected img {
+	outline-width: 5px;
+	transform: none;
+}
+.builder .sticky {
+	margin: auto -8px 0;
+	padding-left: 8px;
+	padding-right: 8px;
+	z-index: 5;
+}
+.ready-made .choice {
+	flex: 0 1 calc((100% - 8px) / 2);
+	max-width: 190px;
+}
+.ready-made .choice-text {
+	display: grid;
+	gap: 3px;
+	font-size: 0.88rem;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+	.builder .hand-card {
+		width: min(calc((100% - 40px) / 6), 150px);
+	}
+	.ready-made .choice {
+		flex-basis: calc((100% - 24px) / 4);
+	}
+	.builder .sticky {
+		padding-top: 4px;
+		padding-bottom: calc(4px + var(--sab));
+	}
+}

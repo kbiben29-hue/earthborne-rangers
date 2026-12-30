@@ -116,6 +116,8 @@ const slug = (s) =>
 const TYPE_FIX = { '01271': 'Feature', '03291': 'Being', '03313': 'Feature', '04018': 'Being' }
 /** Legacy rewards whose printed card differs from both data sources; read off the card pictures. */
 const CARD_FIX = {
+	// Staff of the Wanderer: 3 FIT on the card
+	'01086': { level: 3 },
 	// The Concordant Ziggurats
 	'01398': { from: 'Avoid [3]', to: 'Navigate [3]' },
 	// A Frog this Way Comes
@@ -231,7 +233,7 @@ for (const [id, c] of Object.entries(db)) {
 	if (a.cost != null && a.cost !== '') o.cost = fixed?.cost ?? num(a.cost)
 	if (a.sphere_name && a.sphere_name !== 'Role') {
 		o.aspect = a.sphere_name
-		if (a.sphere_cost != null && a.sphere_cost !== '') o.level = Number(a.sphere_cost)
+		if (a.sphere_cost != null && a.sphere_cost !== '') o.level = fixed?.level ?? Number(a.sphere_cost)
 	}
 	if (a.equip_value != null && a.equip_value !== '') o.equip = Number(a.equip_value)
 	if (a.generic_token) {
@@ -335,7 +337,8 @@ for (const [k, d] of Object.entries(def.preBuiltDecks)) {
 	prebuilt[k] = {
 		role: role.databaseId,
 		aspect: d.cards.find((c) => c.loadGroupId === 'playerNAspect')?.databaseId,
-		deck: d.cards.filter((c) => c.loadGroupId === 'playerNDeck').flatMap((c) => Array(c.quantity ?? 1).fill(c.databaseId)),
+		// (DragnCards puts one copy of a Setup card straight into play: Stave of the Sun)
+		deck: d.cards.filter((c) => c.loadGroupId === 'playerNDeck' || c.loadGroupId === 'playerNPlay').flatMap((c) => Array(c.quantity ?? 1).fill(c.databaseId)),
 	}
 }
 

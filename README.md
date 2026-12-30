@@ -20,7 +20,7 @@ also does what the entry says: adds the mission, gives the reward and writes on 
   notable events, guide entries you were sent to, and a history of every day.
 - **Rangers**: pick one of the four starter Rangers from the core box, or **create your own** with the
   rulebook's steps: aspect card, four personality cards, a background, a specialty with its role, and an
-  outside interest. The builder checks aspect requirements and the Expert rule. Stewards of the Valley
+  outside interest, one page each, explained in plain words. The builder checks aspect requirements and the Expert rule. Stewards of the Valley
   cards can be switched on.
 - **Rewards and camping**: end a day by camping and you can swap unlocked rewards into your decks before
   the next day. A third injury adds a Lingering Injury to that Ranger's deck.
