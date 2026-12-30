@@ -47,7 +47,7 @@ New details about one campaign, set or feature go in `docs/`, with at most one i
 
 ## Next steps
 
-The to-do list is `TODO.md`: one step per chat, first unticked step first, ticked in the same commit. Background notes: `docs/progress.md`.
+The to-do list is `TODO.md`: one step per chat, first unticked step first, moved to `docs/todo-done.md` in the same commit. Background notes: `docs/progress.md`.
 When Kris says "next Earthborne tutorial", the list is `TUTORIAL-TODO.md` instead, worked the same way.
 
 Notes trimmed: 2026-12-24

@@ -15,11 +15,11 @@ Moved from CLAUDE.md (index there).
    `expansions`, `g.packs`, `setAll()` merges sets across packs, `buildPathDeck` reads the location's `pda`
    (path deck assembly from earthborne.build data: extra cards, side decks `g.decks` — Spire, Otherworld,
    detritus — "Use the X terrain", "no Valley cards"), links both ways, Thoroughfare / Nimbus terrains;
-   still by hand: effigies, Parental Bond, many SiB/SoS one-off effects) →
+   Spire in Bloom done except its reward cards; Shadow of the Storm's one-off effects, effigies, missions and entries still by hand: `TODO.md` part 4) →
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
-   Market Sale, Whispers from Afar, A Perfect Camping Spot, scouting a moment) → Legacy of the Ancestors
-   (in: see `docs/legacy.md`; missions done except the one below. The heart chapter: done, `heart.ts`. **Next job:** Kobo's Swap Meet (03360B, swappables deck), together with the
+   `TODO.md` part 5; Moments in the Valley only come up at places of a box in play, `momentSet()`) → Legacy of the Ancestors
+   (in: see `docs/legacy.md`; missions done except the one below. The heart chapter: done, `heart.ts`. Still by hand (`TODO.md` part 6): its guide entries, Kobo's Swap Meet (03360B, swappables deck), together with the
    path cards with a step by hand: Burdened Archelon, Slithering Vines ⚜, Spindlescuttler Warren, Sparking Circuits ⚜, Sap Applicator. The printed
    tracker's own entries and its weather after day 30 aren't known). Card text for all of them now comes from the
    earthborne.build data (below); what's left is the rules each box adds (locations on the map, path
