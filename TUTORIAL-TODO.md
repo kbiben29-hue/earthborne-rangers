@@ -6,7 +6,7 @@
 
 **Claude:** do only the first unticked step here (not `TODO.md`), then stop.
 
-1. Read the step, CLAUDE.md and the lesson, spotlight and coach lines of `docs/ui.md`. Code: `src/ui/lesson.ts` (the steps, and the stacked decks),
+1. Read the step, CLAUDE.md and the lesson, spotlight and coach lines of `docs/ui.md`. Code: `src/ui/chapters.ts` (the list), `lesson.ts` (chapter 1: steps and stacked decks),
    `coach.ts`, `spotlight.tsx`, `Lesson` in `Board.tsx`, `Home` in `Screens.tsx`. Search the big files, don't read them whole.
 2. Follow rules 2 to 5 at the top of `TODO.md` (Kris plays his own cards, no guide text in the repo, look at it both ways up, saves still load, checks).
 3. Teach by doing: point at one thing, two or three short sentences in our own words, then let the player make the move. Check each rule against the
@@ -14,7 +14,7 @@
 4. Kris plays left-handed on an iPhone: keep Next and the thing to tap easy to reach with the left thumb, and never cover what is being explained.
 5. In the same commit: tick the step with the date, update `docs/ui.md`, push to main. Then give Kris the play link and the name of the next step.
 
-**Where it stands (2026-12-29):** a 37-step lesson on a fixed first day (table, energy, hand, Traverse, fatigue, gear, Connect, clearing, resting, a new
+**Where it stands (2026-12-29):** chapters chosen from Home (one so far): chapter 1 is a 37-step lesson on a fixed first day (table, energy, hand, Traverse, fatigue, gear, Connect, clearing, resting, a new
 round, obstacles), then a coach that suggests moves, and setup guides for a new campaign. `lesson.test.ts` plays it start to end. Not taught by doing: Avoid, Remember,
 role cards, soothing, injury, travelling, camping, missions, deck changes.
 
@@ -23,7 +23,7 @@ role cards, soothing, injury, travelling, camping, missions, deck changes.
 - [x] (2026-12-29) **1. Check the lesson from start to end.** A test that plays the stacked day through the engine and checks that every step's moment comes, its card is
   there and its numbers are true. Save the place by step key instead of number, so adding steps never moves a player who is part way (old saved numbers
   must still work). Look at every step on the phone both ways up and fix what is wrong, covered or hard to reach.
-- [ ] **2. Chapters.** Split the lesson into short chapters, each with its own stacked table, chosen from Home: ticked when done, replayable in any order.
+- [x] (2026-12-29) **2. Chapters.** Split the lesson into short chapters, each with its own stacked table, chosen from Home: ticked when done, replayable in any order.
   "Start the tutorial" plays them in turn. The present lesson becomes chapter 1, "Your first round". Later steps each add a chapter.
 
 ## Part 2: the rest of a day

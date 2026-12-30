@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMotion } from './motion'
 import { coachFor, eventNote, INTRO, type CoachStep } from './coach'
 import { GuideWindow, guidePack } from './guide'
-import { LESSON, lessonAt, placeFrom, placeKey } from './lesson'
+import { chapterNo, lessonAt, markDone, placeFrom, placeKey, type Chapter } from './chapters'
 import { Spotlight } from './spotlight'
 import { useLongPress } from './look'
 import { Drawer, MinButton, Pill, useMinimize, useQuestion } from './popup'
@@ -88,7 +88,8 @@ export function Board({
 	onDayOver,
 	hooks,
 	coach = false,
-	lesson = false,
+	chapter,
+	nextChapter,
 }: {
 	net?: Net
 	g: Game
@@ -99,15 +100,18 @@ export function Board({
 	onDayOver: () => void
 	hooks: CampaignHooks
 	coach?: boolean
-	/** The beginner lesson (tutorial only). */
-	lesson?: boolean
+	/** The tutorial chapter being played (tutorial only). */
+	chapter?: Chapter
+	/** The chapter after it, if there is one. */
+	nextChapter?: { title: string; start: () => void }
 }) {
 	const [sel, setSel] = useState<Sel>(null)
+	const steps = chapter?.steps ?? []
 	// the guided lesson (tutorial): step index, kept across reloads
 	const [lk, setLkRaw] = useState(() => {
-		if (!lesson) return LESSON.length
+		if (!chapter) return 0
 		try {
-			return placeFrom(localStorage.getItem('earthborne.lesson'))
+			return placeFrom(steps, localStorage.getItem('earthborne.lesson'))
 		} catch {
 			return 0
 		}
@@ -115,11 +119,11 @@ export function Board({
 	const setLk = (n: number) => {
 		setLkRaw(n)
 		try {
-			localStorage.setItem('earthborne.lesson', placeKey(n))
+			localStorage.setItem('earthborne.lesson', placeKey(steps, n))
 		} catch {}
 	}
 	const [tutOff, setTutOff] = useState(false)
-	const lessonOn = lesson && !tutOff && lk < LESSON.length
+	const lessonOn = !!chapter && !tutOff && lk < steps.length
 	const [intro, setIntro] = useState(-1)
 	const [coachOn, setCoachOn] = useState(coach)
 	const [coachMin, setCoachMin] = useState(isSideways)
@@ -290,7 +294,7 @@ export function Board({
 	const selName = !sel || !selId ? 'Card' : sel.kind !== 'inst' ? card(selId).name : g.inst[sel.uid].faceDown ? shownName(g, g.inst[sel.uid]) : nameOf(g, sel.uid)
 	useEffect(() => {
 		// the lesson points at something on the table: fold the prompt so it isn't under it
-		const sel = lessonOn ? LESSON[lk]?.target?.(g) : null
+		const sel = lessonOn ? steps[lk]?.target?.(g) : null
 		const el = sel ? document.querySelector(sel) : null
 		if (el) setTucked(!el.closest('.tray'))
 	}, [lk, lessonOn, g])
@@ -842,7 +846,7 @@ export function Board({
 						)}
 					</div>
 				)}
-				<LastTest g={g} keep={lessonOn && LESSON[lk]?.keepResult} />
+				<LastTest g={g} keep={lessonOn && steps[lk]?.keepResult} />
 				{head && g.moment != null && g.inst[g.moment] && head.kind !== 'guide' && (
 					<button className="moment-tag" onClick={() => setSel({ kind: 'inst', uid: g.moment! })}>
 						<img src={cardImg(g.inst[g.moment].id)} alt="" />
@@ -854,7 +858,7 @@ export function Board({
 				)}
 				{head && !choosing && (
 					<div className={`asks ${coachOn && hint.buttons?.length ? `coached ${hint.buttons.map((b) => `c-${b}`).join(' ')}` : ''}`}>
-						{waiting ? <Waiting g={g} head={head} who={asked!} /> : <PromptPanel net={net} g={g} head={head} dispatch={dispatch} setPick={setPick} onDayOver={onDayOver} hooks={hooks} coachEnergy={coachOn ? hint.energy : undefined} tutorial={lesson} />}
+						{waiting ? <Waiting g={g} head={head} who={asked!} /> : <PromptPanel net={net} g={g} head={head} dispatch={dispatch} setPick={setPick} onDayOver={onDayOver} hooks={hooks} coachEnergy={coachOn ? hint.energy : undefined} tutorial={chapter && { next: nextChapter }} />}
 					</div>
 				)}
 			</div>
@@ -881,7 +885,7 @@ export function Board({
 				</Floating>
 			)}
 
-			{lessonOn && <Lesson g={g} k={lk} setK={setLk} picking={pick ? (pick.test ?? '') : null} />}
+			{lessonOn && <Lesson chapter={chapter!} next={nextChapter} home={onExit} g={g} k={lk} setK={setLk} picking={pick ? (pick.test ?? '') : null} />}
 
 			{refZoom && (
 				<Drawer title="Reference card" show={refZoom} close={() => setRefZoom(null)} className="ref-zoom" corner>
@@ -958,17 +962,23 @@ export function Board({
 }
 
 /** The guided lesson: dims the table except the part being explained, and says what to do. */
-function Lesson({ g, k, setK, picking }: { g: Game; k: number; setK: (n: number) => void; picking: string | null }) {
+function Lesson({ chapter, next, home, g, k, setK, picking }: { chapter: Chapter; next?: { title: string; start: () => void }; home: () => void; g: Game; k: number; setK: (n: number) => void; picking: string | null }) {
 	const ui = { picking }
-	const at = lessonAt(g, k, ui)
-	const s = LESSON[Math.min(at, LESSON.length - 1)]
+	const { steps } = chapter
+	const at = lessonAt(steps, g, k, ui)
+	const last = at >= steps.length - 1
+	const s = steps[Math.min(at, steps.length - 1)]
 	useEffect(() => {
 		if (at !== k) setK(at)
 	}, [at, k])
+	// its last step is on screen: the chapter is done, however the player leaves it
+	useEffect(() => {
+		if (last) markDone(chapter)
+	}, [last, chapter])
 	// Back goes to the previous explanation that still makes sense (not a step you already did)
 	let back = at - 1
 	while (back >= 0) {
-		const b = LESSON[back]
+		const b = steps[back]
 		const tgt = b.target?.(g)
 		if (b.next && !b.done?.(g, ui) && !b.skip?.(g) && !b.back?.(g, ui) && (!b.target || (tgt && document.querySelector(tgt)))) break
 		back--
@@ -976,12 +986,22 @@ function Lesson({ g, k, setK, picking }: { g: Game; k: number; setK: (n: number)
 	return (
 		<Spotlight
 			step={{ title: s.title, body: typeof s.body === 'string' ? s.body : s.body(g), todo: s.todo, next: s.next, target: s.target?.(g) ?? null }}
-			index={Math.min(at, LESSON.length - 1)}
-			total={LESSON.length}
-			label="Lesson"
+			index={Math.min(at, steps.length - 1)}
+			total={steps.length}
+			label={`Chapter ${chapterNo(chapter)}`}
+			skip="Skip lesson"
+			ends={
+				last
+					? [
+							...(next ? [{ label: `Next: ${next.title}`, run: next.start }] : []),
+							{ label: 'Keep playing', run: () => setK(steps.length) },
+							{ label: 'Home', run: () => (setK(steps.length), home()) },
+						]
+					: undefined
+			}
 			onNext={() => setK(at + 1)}
 			onBack={back >= 0 ? () => setK(back) : undefined}
-			onSkip={() => setK(LESSON.length)}
+			onSkip={() => setK(steps.length)}
 		/>
 	)
 }
@@ -1052,7 +1072,7 @@ function Waiting({ g, head, who }: { g: Game; head: Prompt; who: number }) {
 	)
 }
 
-function PromptPanel({ net, g, head, dispatch, setPick, onDayOver, hooks, coachEnergy, tutorial }: { net?: Net; g: Game; head: Prompt; dispatch: Dispatch; setPick: (p: Pick) => void; onDayOver: () => void; hooks: CampaignHooks; coachEnergy?: number; tutorial?: boolean }) {
+function PromptPanel({ net, g, head, dispatch, setPick, onDayOver, hooks, coachEnergy, tutorial }: { net?: Net; g: Game; head: Prompt; dispatch: Dispatch; setPick: (p: Pick) => void; onDayOver: () => void; hooks: CampaignHooks; coachEnergy?: number; tutorial?: { next?: { title: string; start: () => void } } }) {
 	switch (head.kind) {
 		case 'mulligan':
 			return <Mulligan g={g} r={head.ranger} dispatch={dispatch} />
@@ -1113,6 +1133,13 @@ function PromptPanel({ net, g, head, dispatch, setPick, onDayOver, hooks, coachE
 						<p>
 							<b>Your friend records the day in their campaign.</b>
 						</p>
+					) : tutorial?.next ? (
+						<>
+							<button className="primary" onClick={tutorial.next.start}>
+								Next: {tutorial.next.title}
+							</button>{' '}
+							<button onClick={onDayOver}>Home</button>
+						</>
 					) : (
 						<button className="primary" onClick={onDayOver}>
 							{tutorial ? 'Finish the tutorial' : 'Record the day in the campaign'}

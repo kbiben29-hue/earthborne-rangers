@@ -23,11 +23,16 @@ Moved from CLAUDE.md (index there).
   Android back, caught with one extra history entry. Not from a text box, a row scrolled sideways, or while zoomed in.
 - `src/ui/guide.tsx` — campaign guide window: fetches earthborne.build's index + campaign-guides.html from
   raw.githubusercontent at runtime (never stored here) and shows the one entry (`.rules-page`).
-- `src/ui/lesson.ts` — the guided lesson for complete beginners: `tutorialSetup()` stacks hand, path deck and
+- `src/ui/chapters.ts` — the tutorial's chapters: `CHAPTERS` in playing order (`key` never changes, `title`, `about`, `seed`, `setup`, `steps`), and what they
+  share: `lessonAt()`, `placeKey` / `placeFrom`, what is done (`markDone`, `learned()`, saved in `earthborne.chapters` with the Ranger's name). A new chapter
+  is its own file with a setup and steps, plus an entry here; Home, the ticks, "Next: …" and the general tests pick it up. The practice day is a campaign with
+  `tutorial: true` and `chapter`; only one exists at a time. A chapter is done when its last step shows; that step must be a `next` one, and offers the
+  next chapter, Keep playing (the coach takes over) and Home (`ends` in `spotlight.tsx`). Home continues a chapter part way, else offers the first not done.
+- `src/ui/lesson.ts` — chapter 1, "Your first round", for complete beginners: `tutorialSetup()` stacks hand, path deck and
   challenge deck (UI side, at day start) so the day always goes the same way; `LESSON` steps each point at one
   thing (CSS selector → gold spotlight, card placed beside it), explain it and wait (`done`) or show Next;
   `skip` drops steps whose moment passed, `back` goes back to the start of a test the player called off, `keepResult` keeps the
-  test result on screen. `lessonAt()` works out the step; the place is saved by step `key` (`placeKey`, `placeFrom`; never change `NUMBERED`,
+  test result on screen. `lessonAt()` works out the step; the place is saved by step `key` (never change `NUMBERED`,
   the old numbered places). `lesson.test.ts` plays the stacked day through the engine: a new step needs its move in `follow()`, and its
   numbers in "what each step says is true". While a step points at the table, the open prompt is folded away. The 🎓 top-bar button turns the tutorial (lesson + coach) on/off.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the

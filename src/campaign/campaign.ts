@@ -65,6 +65,8 @@ export interface Campaign {
 	lead: number
 	/** The learn-to-play day (coach on, not a real campaign). */
 	tutorial?: boolean
+	/** Which tutorial chapter it is (chapters.ts); none: the first. */
+	chapter?: string
 	aspirations?: Aspiration[]
 	/** Guide this campaign's setup and first day step by step. */
 	guided?: boolean
@@ -290,9 +292,10 @@ export function readAtCamp(c: Campaign, entry: string, option = 0): Campaign {
 	return n
 }
 
-export function tutorialCampaign(name: string): Campaign {
+export function tutorialCampaign(name: string, chapter?: string): Campaign {
 	const c = newCampaign('Tutorial', [prebuiltRanger('UndauntedSeeker', name || 'Ranger')])
 	c.tutorial = true
+	if (chapter) c.chapter = chapter
 	c.entries = []
 	return c
 }

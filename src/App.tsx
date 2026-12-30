@@ -7,7 +7,7 @@ import { HostTable } from './net/host'
 import { codeInUrl, newCode, setCodeInUrl } from './net/online'
 import { openTable, type Status } from './net/transport'
 import { Board } from './ui/Board'
-import { placeKey, tutorialSetup } from './ui/lesson'
+import { chapterAfter, chapterOf, placeKey, setLearnerName, type Chapter } from './ui/chapters'
 import { Guest, Invite } from './ui/Online'
 import { CampaignView, Home, NewCampaign } from './ui/Screens'
 import { DeckBrowser } from './ui/Decks'
@@ -208,17 +208,29 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	}
 
 	const startDay = (c: Campaign) => {
-		const g = newDay(daySetup(c, c.tutorial ? 20261124 : Math.floor(Math.random() * 2 ** 31)))
-		if (c.tutorial) {
-			tutorialSetup(g)
+		const ch = c.tutorial ? chapterOf(c.chapter) : null
+		const g = newDay(daySetup(c, ch ? ch.seed : Math.floor(Math.random() * 2 ** 31)))
+		if (ch) {
+			ch.setup(g)
 			try {
-				localStorage.setItem('earthborne.lesson', placeKey(0))
+				localStorage.setItem('earthborne.lesson', placeKey(ch.steps, 0))
 			} catch {}
 		}
 		forget()
 		update({ ...c, game: g })
 		setScreen({ s: 'day', id: c.id })
 	}
+	/** Starts a tutorial chapter on a fresh table (there is one practice day at a time). */
+	const startChapter = (ch: Chapter, name: string) => {
+		try {
+			for (const o of loadAll().filter((x) => x.tutorial)) deleteCampaign(o.id)
+			startDay(tutorialCampaign(name, ch.key))
+		} catch (e) {
+			say(`The tutorial couldn’t start: ${e instanceof Error ? e.message : String(e)}`)
+		}
+	}
+	const chapter = current?.tutorial ? chapterOf(current.chapter) : undefined
+	const nextChapter = chapter && chapterAfter(chapter)
 
 	let body: React.ReactNode
 	if (screen.s === 'new')
@@ -241,6 +253,7 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 	else if (screen.s === 'day' && current?.game)
 		body = (
 			<Board
+				key={current.id}
 				g={current.game}
 				dispatch={dispatch}
 				undo={() => undoOn(current.id)}
@@ -248,7 +261,8 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 				net={current.tutorial ? undefined : { seat: friends ? host!.hostSeat() : null, read: !!host?.read.has('host'), label: host ? (friends ? '👥' : '👥…') : undefined, open: () => setInviting((n) => n + 1) }}
 				onExit={() => setScreen(current.tutorial ? { s: 'home' } : { s: 'campaign', id: current.id })}
 				coach={!!current.tutorial || (!!current.guided && current.day === 1)}
-				lesson={!!current.tutorial}
+				chapter={chapter}
+				nextChapter={nextChapter && { title: nextChapter.title, start: () => startChapter(nextChapter, current.rangers[0].name) }}
 				onDayOver={() => {
 					if (current.tutorial) {
 						deleteCampaign(current.id)
@@ -275,13 +289,9 @@ function Own({ say, join }: { say: (m: string) => void; join: (code: string) => 
 				open={(c) => setScreen(c.tutorial ? { s: 'day', id: c.id } : { s: 'campaign', id: c.id })}
 				create={() => setScreen({ s: 'new' })}
 				decks={() => (setScreen({ s: 'decks' }), scrollTo(0, 0))}
-				tutorial={(name) => {
-					try {
-						for (const o of loadAll().filter((x) => x.tutorial)) deleteCampaign(o.id)
-						startDay(tutorialCampaign(name))
-					} catch (e) {
-						say(`The tutorial couldn’t start: ${e instanceof Error ? e.message : String(e)}`)
-					}
+				tutorial={(ch, name) => {
+					setLearnerName(name)
+					startChapter(ch, name)
 				}}
 				remove={(c) => {
 					if (online?.id === c.id) stopOnline()

@@ -1740,6 +1740,52 @@ details summary {
 	border: 2px solid var(--gold);
 	margin-top: 10px;
 }
+.learn-go {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 10px 0;
+}
+.chapters {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 6px;
+}
+.chapters button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 52px;
+	padding: 6px 10px;
+	text-align: left;
+}
+.chapters .num {
+	flex: none;
+	width: 30px;
+	height: 30px;
+	line-height: 30px;
+	border-radius: 50%;
+	text-align: center;
+	font-weight: 700;
+	background: var(--sage2);
+}
+.chapters .ticked .num {
+	background: var(--forest);
+	color: #f4efe2;
+}
+.chapters small {
+	display: block;
+}
+.chapters em {
+	margin-left: auto;
+	flex: none;
+	font-size: 0.8rem;
+	font-style: normal;
+	color: var(--muted);
+}
 
 .spirit-tag {
 	align-self: center;

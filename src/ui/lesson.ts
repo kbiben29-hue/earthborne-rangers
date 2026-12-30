@@ -1,4 +1,4 @@
-// The tutorial lesson: a guided first day for someone who has never played. The table is set up so
+// The tutorial's first chapter, "Your first round" (chapters.ts lists them all): a guided first day for someone who has never played. The table is set up so
 // the same things happen every time (tutorialSetup), and each step points at one part of the table,
 // explains it in plain words and waits for the player to do it. When the lesson ends, the coach
 // (coach.ts) keeps suggesting moves until the day is over.
@@ -80,7 +80,7 @@ export const LESSON: LessonStep[] = [
 	{
 		key: 'hello',
 		title: 'Welcome, Ranger!',
-		body: 'Earthborne Rangers is a game about exploring a wild valley. You play one day at a time. There is no opponent: the cards of the valley come to you, and you decide how to deal with them. This lesson walks you through your first day, one step at a time.',
+		body: 'Earthborne Rangers is a game about exploring a wild valley. You play one day at a time. There is no opponent: the cards of the valley come to you, and you decide how to deal with them. This chapter walks you through your first round, one step at a time.',
 		next: true,
 	},
 	{
@@ -372,32 +372,3 @@ export const LESSON: LessonStep[] = [
 		next: true,
 	},
 ]
-
-const at = (key: string) => LESSON.findIndex((s) => s.key === key)
-
-/** Where the lesson is now, from where it was: on past what the player did and what no longer applies, back to the start of a test they called off. */
-export function lessonAt(g: Game, k: number, ui: LessonUI = { picking: null }): number {
-	let i = k
-	for (let n = 0; n < 2 * LESSON.length && i < LESSON.length; n++) {
-		const s = LESSON[i]
-		if (s.done?.(g, ui) || s.skip?.(g) || (s.next && s.target?.(g) === null)) {
-			i++
-			continue
-		}
-		const to = s.back?.(g, ui)
-		if (!to) break
-		i = at(to)
-	}
-	return i
-}
-
-/** The steps as they were when the place was saved as a number (before 2026-12-29). Never change this list. */
-const NUMBERED =
-	'hello location weather path challenge refs energy deck hand guide doe pimpot pimpot-guide turn traverse pick inway commit icons draw result fatigue gear gear2 connect connect2 connect3 connect4 clear rest travel refresh obstacle free'.split(' ')
-const OVER = 'over'
-/** The place in the lesson is saved as the step's key, so adding or moving steps never moves a player. */
-export const placeKey = (k: number) => LESSON[k]?.key ?? OVER
-export function placeFrom(saved: string | null): number {
-	const k = at(saved && /^\d+$/.test(saved) ? (NUMBERED[Number(saved)] ?? OVER) : (saved ?? OVER))
-	return k < 0 ? LESSON.length : k
-}

@@ -134,7 +134,7 @@ export function coachFor(g: Game, me: number, seen: Set<string>): CoachStep | nu
 			case 'travel':
 				return { key: 'travel', title: 'Travel!', body: canTravel(g) ? 'You can’t travel yet — stay and try again next round.' : 'You’ve made enough progress. Pick a nearby location to walk to: the path you take decides which terrain cards you’ll meet there. “Travel & camp” ends the day safely.', hint: { buttons: canTravel(g) ? ['stay'] : ['go'] } }
 			case 'dayOver':
-				return { key: 'over', title: 'The day is over', body: 'Days end when you camp, run out of stamina or take a third injury. In a campaign the game records where you ended and what you achieved, and the next day starts from there. That’s the tutorial — start a campaign from the home screen when you’re ready.' }
+				return { key: 'over', title: 'The day is over', body: 'Days end when you camp, run out of stamina or take a third injury. In a campaign the game records where you ended and what you achieved, and the next day starts from there.' }
 			case 'manual':
 				return { key: 'manual', title: 'One step by hand', body: 'This card does something the game doesn’t do for you yet. Do it with the card tools (tap a card, “Look closer”), then press Done.' }
 			case 'equip':

@@ -7,9 +7,10 @@ import { daySetup, tutorialCampaign } from '../campaign/campaign'
 import { card, CHALLENGE } from '../data/data'
 import { canTravel, newDay, presence, testOptions, threshold, tryApply } from '../engine/engine'
 import type { Game, Intent } from '../engine/types'
-import { LESSON, lessonAt, placeFrom, placeKey, tutorialSetup } from './lesson'
+import { chapterAfter, chapterDue, chapterOf, CHAPTERS, learnedFrom, lessonAt, placeFrom, placeKey, type Chapter } from './chapters'
+import { LESSON } from './lesson'
 
-const start = () => tutorialSetup(newDay(daySetup(tutorialCampaign('Ash'), 20261124)))
+const start = (c = CHAPTERS[0]) => c.setup(newDay(daySetup(tutorialCampaign('Ash', c.key), c.seed)))
 const uid = (g: Game, name: string) => Object.values(g.inst).find((i) => card(i.id).name === name)!.uid
 const HY = 'Hy Pimpot, Chef'
 const at = (key: string) => LESSON.findIndex((s) => s.key === key)
@@ -38,7 +39,7 @@ function follow(way: Way = {}) {
 		g = r.g
 	}
 	for (let n = 0; n < 80; n++) {
-		k = lessonAt(g, k, { picking })
+		k = lessonAt(LESSON, g, k, { picking })
 		if (k >= LESSON.length) return { g, shown }
 		const s = LESSON[k]
 		const h = g.queue[0]
@@ -139,7 +140,7 @@ test('the lesson goes back when a test is called off', () => {
 	let g = start()
 	g = tryApply(g, { t: 'keep', ranger: 0 }).g
 	while (g.queue[0]?.kind === 'guide') g = tryApply(g, { t: 'guideRead' }).g
-	const key = (k: string, picking: string | null = null) => placeKey(lessonAt(g, at(k), { picking }))
+	const key = (k: string, picking: string | null = null) => placeKey(LESSON, lessonAt(LESSON, g, at(k), { picking }))
 	assert.equal(key('traverse'), 'traverse')
 	assert.equal(key('traverse', 'connect'), 'traverse') // the wrong button
 	assert.equal(key('traverse', 'traverse'), 'pick')
@@ -153,13 +154,15 @@ test('the lesson goes back when a test is called off', () => {
 })
 
 test('the place in the lesson is saved by key, and old numbers still work', () => {
-	assert.equal(new Set(LESSON.map((s) => s.key)).size, LESSON.length)
-	LESSON.forEach((s, k) => assert.equal(placeFrom(placeKey(k)), k, s.key))
-	assert.equal(placeFrom(placeKey(LESSON.length)), LESSON.length)
+	for (const { steps } of CHAPTERS) {
+		assert.equal(new Set(steps.map((s) => s.key)).size, steps.length)
+		steps.forEach((s, k) => assert.equal(placeFrom(steps, placeKey(steps, k)), k, s.key))
+		assert.equal(placeFrom(steps, placeKey(steps, steps.length)), steps.length)
+	}
 	// numbers as saved before 2026-12-29
 	const was: [string, string][] = [['0', 'hello'], ['8', 'hand'], ['14', 'traverse'], ['20', 'result'], ['22', 'gear'], ['23', 'gear2'], ['29', 'rest'], ['33', 'free']]
-	for (const [n, key] of was) assert.equal(placeFrom(n), at(key), n)
-	for (const over of ['34', '99', null, 'no-such-step']) assert.equal(placeFrom(over), LESSON.length)
+	for (const [n, key] of was) assert.equal(placeFrom(LESSON, n), at(key), n)
+	for (const over of ['34', '99', null, 'no-such-step']) assert.equal(placeFrom(LESSON, over), LESSON.length)
 })
 
 test('the lesson: the fatigue step names what the fatigue came from', () => {
@@ -181,8 +184,28 @@ test('the lesson: the fatigue step names what the fatigue came from', () => {
 
 test('the lesson points at things the table really has', () => {
 	const ui = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.tsx')).map((f) => readFileSync(join(import.meta.dirname, f), 'utf8')).join('\n')
-	const g = start()
-	for (const s of LESSON)
-		for (const cls of s.target?.(g)?.replace(/\[[^\]]*\]/g, '').match(/\.[\w-]+/g) ?? [])
-			assert.match(ui, new RegExp(`className=[{"\`][^>]*\\b${cls.slice(1)}\\b`), `${s.key}: nothing on the table is a ${cls}`)
+	for (const c of CHAPTERS)
+		for (const s of c.steps)
+			for (const cls of s.target?.(start(c))?.replace(/\[[^\]]*\]/g, '').match(/\.[\w-]+/g) ?? [])
+				assert.match(ui, new RegExp(`className=[{"\`][^>]*\\b${cls.slice(1)}\\b`), `${s.key}: nothing on the table is a ${cls}`)
+})
+
+test('chapters: played in turn, ticked, and old practice days are the first one', () => {
+	assert.equal(new Set(CHAPTERS.map((c) => c.key)).size, CHAPTERS.length)
+	assert.equal(CHAPTERS[0].key, 'first-round') // saved on players' devices
+	for (const k of [undefined, 'gone']) assert.equal(chapterOf(k), CHAPTERS[0])
+	for (const c of CHAPTERS) {
+		assert.equal(chapterOf(tutorialCampaign('Ash', c.key).chapter), c)
+		assert.deepEqual(start(c), start(c), `${c.key}: always the same table`)
+		// its last step is the one that offers what to do next
+		assert.ok(c.steps.at(-1)!.next, c.key)
+	}
+	const all = ['a', 'b', 'c'].map((key): Chapter => ({ ...CHAPTERS[0], key }))
+	assert.equal(chapterAfter(all[0], all), all[1])
+	assert.equal(chapterAfter(all[2], all), undefined)
+	assert.equal(chapterDue([], all), all[0])
+	assert.equal(chapterDue(['a', 'c'], all), all[1])
+	assert.equal(chapterDue(['c', 'b', 'a'], all), undefined)
+	assert.deepEqual(learnedFrom('{"done":["a",3],"name":"Ash"}'), { done: ['a'], name: 'Ash' })
+	for (const bad of [null, '', 'null', '[]', '{"done":1}']) assert.deepEqual(learnedFrom(bad), { done: [], name: '' })
 })

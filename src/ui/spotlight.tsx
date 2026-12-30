@@ -16,7 +16,7 @@ export interface SpotStep {
 	next?: boolean
 }
 
-export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }: { step: SpotStep; index: number; total: number; label: string; onNext: () => void; onBack?: () => void; onSkip: () => void }) {
+export function Spotlight({ step, index, total, label, skip = 'Stop the guide', ends, onNext, onBack, onSkip }: { step: SpotStep; index: number; total: number; label: string; /** The button that leaves it. */ skip?: string; /** On the last step: what to do next, best first, in place of Next and the skip button. */ ends?: { label: string; run: () => void }[]; onNext: () => void; onBack?: () => void; onSkip: () => void }) {
 	const [min, setMin] = useMinimize(`${label}${index}`)
 	const [rect, setRect] = useState<DOMRect | null>(null)
 	const card = useRef<HTMLDivElement>(null)
@@ -83,14 +83,21 @@ export function Spotlight({ step, index, total, label, onNext, onBack, onSkip }:
 				{step.todo && !step.next && <p className="lesson-todo">👉 {step.todo}</p>}
 				<div className="btns">
 					{onBack && step.next && <button onClick={onBack}>Back</button>}
-					{step.next && (
+					{ends?.map((e, k) => (
+						<button key={e.label} className={k ? '' : 'primary'} onClick={e.run}>
+							{e.label}
+						</button>
+					))}
+					{step.next && !ends && (
 						<button className="primary" onClick={onNext}>
 							{index + 1 < total ? 'Next' : 'Got it'}
 						</button>
 					)}
-					<button className="ghost" onClick={onSkip}>
-						{label === 'Lesson' ? 'Skip lesson' : 'Stop the guide'}
-					</button>
+					{!ends && (
+						<button className="ghost" onClick={onSkip}>
+							{skip}
+						</button>
+					)}
 				</div>
 			</div>
 		</>,

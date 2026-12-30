@@ -49,12 +49,31 @@ import { cardImg, HandCard, RulesText } from './Card'
 import { MapView } from './Board'
 import { DeckBrowser } from './Decks'
 import { JoinBox } from './Online'
+import { chapterDue, chapterOf, CHAPTERS, learned, type Chapter } from './chapters'
 
 // ------------------------------------------------------------------ home
 
-export function Home({ campaigns, open, create, decks, remove, tutorial, join }: { campaigns: Campaign[]; join: (code: string) => void; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (name: string) => void }) {
+export function Home({ campaigns, open, create, decks, remove, tutorial, join }: { campaigns: Campaign[]; join: (code: string) => void; open: (c: Campaign) => void; create: () => void; decks: () => void; remove: (c: Campaign) => void; tutorial: (chapter: Chapter, name: string) => void }) {
 	const { ask, node } = useQuestion()
-	const [tname, setTname] = useState('')
+	const [{ done, name }] = useState(learned)
+	const [tname, setTname] = useState(name)
+	const practice = campaigns.find((c) => c.tutorial && c.game && !c.game.ended)
+	const under = practice && chapterOf(practice.chapter)
+	// part way through a chapter: go on with it. Otherwise the first one not done
+	const midway = under && !done.includes(under.key)
+	const due = chapterDue(done)
+	const begin = (ch: Chapter) => tutorial(ch, tname.trim())
+	const choose = (ch: Chapter) => {
+		if (!practice || !midway) return begin(ch)
+		ask({
+			title: ch === under ? 'Start this chapter again?' : `Leave “${under.title}”?`,
+			text: 'You are part way through a chapter. Starting one puts out a new table.',
+			answers: [
+				{ label: 'Go on where I was', run: () => open(practice) },
+				{ label: ch === under ? 'Start again' : `Start “${ch.title}”`, run: () => begin(ch) },
+			],
+		})
+	}
 	return (
 		<div className="screen home">
 			{node}
@@ -66,18 +85,47 @@ export function Home({ campaigns, open, create, decks, remove, tutorial, join }:
 			</header>
 			<div className="panel learn">
 				<h3>New to Earthborne Rangers?</h3>
-				<p>Never played before? This practice day shows you everything step by step: it points at each part of the table, explains it in plain words and lets you do each move yourself — tests, effort, fatigue, playing cards, resting and travelling. Turn it off any time with the 🎓 button.</p>
-				{campaigns.some((c) => c.tutorial && c.game && !c.game.ended) && (
-					<button className="big" onClick={() => open(campaigns.find((c) => c.tutorial)!)}>
-						Continue the tutorial
-					</button>
+				<p>Learn by playing, in short chapters. Each one points at part of the table, explains it in plain words and lets you make the move yourself. Turn it off any time with the 🎓 button.</p>
+				{!midway && (
+					<div className="row-input">
+						<input placeholder="Your Ranger’s name" value={tname} onChange={(e) => setTname(e.target.value)} />
+					</div>
 				)}
-				<div className="row-input">
-					<input placeholder="Your Ranger’s name" value={tname} onChange={(e) => setTname(e.target.value)} />
-					<button className="primary" onClick={() => tutorial(tname.trim())}>
-						Start the tutorial
-					</button>
+				<div className="learn-go">
+					{midway ? (
+						<button className="primary big" onClick={() => open(practice!)}>
+							Continue the tutorial
+						</button>
+					) : (
+						due && (
+							<button className="primary big" onClick={() => begin(due)}>
+								{done.length ? `Next: ${due.title}` : 'Start the tutorial'}
+							</button>
+						)
+					)}
+					{practice && !midway && (
+						<button className="big" onClick={() => open(practice)}>
+							Keep playing the practice day
+						</button>
+					)}
 				</div>
+				<ol className="chapters">
+					{CHAPTERS.map((ch, k) => {
+						const ticked = done.includes(ch.key)
+						return (
+							<li key={ch.key}>
+								<button className={ticked ? 'ticked' : ''} onClick={() => choose(ch)}>
+									<span className="num">{ticked ? '✓' : k + 1}</span>
+									<span>
+										<b>{ch.title}</b>
+										<small>{ch.about}</small>
+									</span>
+									<em>{midway && ch === under ? 'Part way' : ticked ? 'Play again' : ''}</em>
+								</button>
+							</li>
+						)
+					})}
+				</ol>
 			</div>
 			<div className="cards-list">
 				{campaigns.filter((c) => !c.tutorial).map((c) => (
