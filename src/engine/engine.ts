@@ -2,7 +2,7 @@
 // Rules source: the Earthborne Rangers rulebook (core set). Card text overrides rules.
 // Card text is read by text.ts / dsl.ts into effects; runJobs() carries them out and only
 // stops to ask when there is a real choice.
-import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, lockOn, PASSAGES, setCards, SPIRE, STRATA, stratumOf, TERRAINS, type Aspect, type CardDef, type Passage } from '../data/data'
+import { ASPECTS, card, CARDS, CHALLENGE, CHIMNEY, homeOf, lockOn, NEW_SPIRE, onMap, PASSAGES, placeFor, setCards, SPIRE, STRATA, stratumOf, TERRAINS, type Aspect, type CardDef, type Passage } from '../data/data'
 import type { Amount, Cond, Effect, Filter, MissionAct, Ref, Step, StepWhen } from './dsl'
 import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
@@ -2437,7 +2437,11 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			let to: string | undefined
 			if (s.from === 'nearby') {
 				const here = g.inst[g.location].id
-				const near = [...new Set((card(here).links ?? []).map((l) => l.to))].filter((id) => card(id).pivotal && takeable(g, card(id).name).length)
+				// (a prompt saved when both Spires were on the map keeps its list)
+				const old = !!job.picks[key] && !job.picks[`${key}:map`]
+				job.picks[`${key}:map`] ??= [old ? 0 : 1]
+				const both = !job.picks[`${key}:map`][0]
+				const near = [...new Set((card(here).links ?? []).map((l) => l.to))].filter((id) => (both || placeFor(id, g.packs) === id) && card(id).pivotal && takeable(g, card(id).name).length)
 				if (!near.length) return 'ok'
 				const p = near.length === 1 ? [0] : job.picks[key]
 				if (!p) {
@@ -3741,7 +3745,7 @@ function missionsOnLeave(g: Game, camp: boolean) {
 				if (m.attachedTo === g.location) missionEntry(g, '1.27', `${title}: you travel away while the lure is working`, camp)
 				break
 			case '01427B':
-				if (at === SPIRE && SPIRE_GROUPS.every((id) => m.saved?.includes(id))) missionEntry(g, '1.30', `${title}: all three groups are saved and you travel away from Spire`, camp)
+				if (homeOf(at) === SPIRE && SPIRE_GROUPS.every((id) => m.saved?.includes(id))) missionEntry(g, '1.30', `${title}: all three groups are saved and you travel away from Spire`, camp)
 				break
 		}
 	}
@@ -3752,7 +3756,7 @@ function missionsOnArrive(g: Game, m: Inst, loc: CardDef) {
 	switch (m.id + m.side) {
 		case '01414A':
 		case '01414B':
-			if (m.subject ? m.subject === loc.id : SUBJECTS['01414'].includes(loc.id)) missionEntry(g, '1.50', `${title}: you arrived at ${loc.name}${m.subject ? ` (${shortDays(g, m)})` : ' (only if this is where Journey sends you)'}`)
+			if (m.subject ? m.subject === homeOf(loc.id) : SUBJECTS['01414'].includes(homeOf(loc.id))) missionEntry(g, '1.50', `${title}: you arrived at ${loc.name}${m.subject ? ` (${shortDays(g, m)})` : ' (only if this is where Journey sends you)'}`)
 			break
 		case '01428A':
 			if (preyPresence(m) >= 5) {
@@ -4849,10 +4853,10 @@ const thisOne = (g: Game, id: string) => {
 	return all.find((i) => i.clearing) ?? all.sort((a, b) => b.uid - a.uid)[0]
 }
 /** Where an entry's ride can take you, each with the path you arrive by (and, for the Swift, the last place you fly over). */
-function rides(g: Game, on: 'lake' | 'river' | 'swift' | 'ben' | 'alley'): { to: string; path: string; over?: string }[] {
+function rides(g: Game, on: 'lake' | 'river' | 'swift' | 'ben' | 'alley', both = false): { to: string; path: string; over?: string }[] {
 	const here = g.inst[g.location].id
 	if (on === 'lake') return ['01378', '01381', '01380'].filter((to) => to !== here).map((to) => ({ to, path: 'lakeshore' }))
-	const known = (id: string) => (card(id).pack === 'Core' || !!g.packs?.includes(card(id).pack)) && !stratumOf(id)
+	const known = (id: string) => (onMap(id, g.packs) || (both && id === SPIRE)) && !stratumOf(id)
 	if (on === 'river') {
 		const places = Object.values(CARDS).filter((c) => c.type === 'Location' && known(c.id))
 		const joined = new Set(places.flatMap((c) => (c.links ?? []).filter((l) => l.path === 'river' && known(l.to)).flatMap((l) => [c.id, l.to])))
@@ -4863,7 +4867,7 @@ function rides(g: Game, on: 'lake' | 'river' | 'swift' | 'ben' | 'alley'): { to:
 		// by thoroughfare whatever the progress; with enough of it, as if from any of the village's locations
 		const t = threshold(g, g.location, 'prog')
 		const free = typeof t === 'number' && g.inst[g.location].progress >= t
-		for (const from of [here, ...(free ? ['04004', CROSSING, BROOKSIDE, DOCKS] : [])])
+		for (const from of [here, ...(free ? [NEW_SPIRE, CROSSING, BROOKSIDE, DOCKS] : [])])
 			for (const l of card(from).links ?? []) {
 				if (l.to === here || !known(l.to) || (!free && l.path !== 'thoroughfare') || (l.path === 'river' && !hasBoat(g))) continue
 				if (!out.some((w) => w.to === l.to && w.path === l.path)) out.push({ to: l.to, path: l.path, over: from })
@@ -4904,7 +4908,7 @@ export const guideTest = (g: Game, of?: string) => (w: When): boolean => {
 	if ('tomorrow' in w) return !!(g.tomorrow?.includes(w.tomorrow) || g.tracker?.next.includes(w.tomorrow) || g.tracker?.above?.some((a) => a.day === g.day + 1 && a.entry === w.tomorrow))
 	if ('inPlay' in w) return inPlay(g).some((i) => i.id === w.inPlay)
 	if ('on' in w) return missionsUp(g).some((m) => m.id === w.on.id && (!w.on.side || m.side === w.on.side) && (!w.on.subject || (m.subject ? m.subject === w.on.subject : Object.values(g.inst).some((i) => i.id === w.on.subject))))
-	if ('at' in w) return g.inst[g.location]?.id === w.at
+	if ('at' in w) return homeOf(g.inst[g.location]?.id) === w.at
 	if ('checkedHere' in w) return missionsUp(g).some((m) => m.id === w.checkedHere && !!m.checked?.includes(g.inst[g.location]?.id))
 	if ('has' in w)
 		return missionsUp(g).some((m) => m.id === w.has.id && m.side === w.has.side && (w.has.what === 'boxes' ? (m.boxes ?? 0) : w.has.what === 'days' ? daysSince(g, m) : (m.marks?.inquiry ?? 0) + (m.marks?.interrogation ?? 0)) >= w.has.min)
@@ -5283,7 +5287,9 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			break
 		}
 		case 'ride': {
-			const all = rides(g, d.on)
+			// (a prompt saved when both Spires were on the map keeps its list)
+			job.picks[`${key}:map`] ??= [job.picks[`${key}:to`] ? 0 : 1]
+			const all = rides(g, d.on, !job.picks[`${key}:map`][0])
 			const here = g.inst[g.location].id
 			const places = [...new Set(all.map((w) => w.to))].sort((a, b) => card(a).name.localeCompare(card(b).name))
 			const k = askCard(g, job, `${key}:to`, g.lead, 'Travel at once, even past ready obstacles? Where to?', [here, ...places], false, ['Stay here for now', ...places.map((id) => card(id).name)])
@@ -5579,7 +5585,7 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			const open = optionsOf(d, test)
 			if (open.length > 1 && !job.picks[key]) {
 				job.option = undefined
-				g.queue.unshift({ kind: 'ask', title: job.title, text: 'What do you do?', ranger: job.ranger, yes: open[0].label, options: open.map((o) => o.label), cards: open.map((o) => (o.card === 'here' ? g.inst[g.location].id : o.card)) })
+				g.queue.unshift({ kind: 'ask', title: job.title, text: 'What do you do?', ranger: job.ranger, yes: open[0].label, options: open.map((o) => o.label), cards: open.map((o) => (o.card === 'here' ? g.inst[g.location].id : o.card && placeFor(o.card, g.packs))) })
 				job.picks[key] = [-1]
 				return 'wait'
 			}
@@ -7503,7 +7509,7 @@ function wayOut(g: Game, i: Inst, how: 'progress' | 'harm' | 'ranger'): Effect |
 			if (!g.rangers.some((R) => R.token === i.uid)) return null
 			return go('78', ['Drenching Chamber', 'Scuttler Network'].map((n) => ({ id: STRATA[0].find((x) => card(x).name === n)!, path: 'cave_system' })))
 		case 'The Spiral Stairway':
-			return go('121', [{ id: SPIRE, path: 'ancient_ruins' }])
+			return go('121', [{ id: placeFor(SPIRE, g.packs), path: 'ancient_ruins' }])
 	}
 	return null
 }
@@ -7782,14 +7788,14 @@ export function travelWays(g: Game): Way[] {
 		return k && !g.open?.includes(k) ? `Locked: clear the ${PASSAGES[k].name} here first (it takes the ${PASSAGES[k].gear}).` : undefined
 	}
 	// (the other boxes' places, only in a campaign that uses them)
-	const inUse = (id: string) => card(id).pack === 'Core' || !!g.packs?.includes(card(id).pack)
+	const inUse = (id: string) => onMap(id, g.packs)
 	const out: Way[] = (card(here).links ?? []).filter((l) => inUse(l.to)).map((l) => ({ to: l.to, path: l.path, why: blocked(here, l) }))
 	const all = (re: RegExp) => inPlay(g).find((i) => re.test(textOf(g, i.uid)) && g.rangers.every((R) => R.token === i.uid))
 	// Elevated Passage (guide entry 155): one stratum up, or out onto the Valley map
 	const up = g.packs?.includes('LoA') ? all(/When you travel, if each Ranger has their \[ranger\] on this ruin/i) : undefined
 	const s = stratumOf(here)
 	if (up && s) {
-		const to = s > 1 ? STRATA[s - 2] : Object.values(CARDS).filter((c) => c.type === 'Location' && c.pack === 'Core' && c.name !== 'Headwaters Station').map((c) => c.id)
+		const to = s > 1 ? STRATA[s - 2] : Object.values(CARDS).filter((c) => c.type === 'Location' && c.pack === 'Core' && c.name !== 'Headwaters Station').map((c) => placeFor(c.id, g.packs))
 		for (const id of to) if (!out.some((w) => w.to === id && !w.why)) out.push({ to: id, path: 'cave_system', via: nameOf(g, up.uid) })
 	}
 	// Kinetic Transfer Pods: up to two paths away, on the second path's terrain
@@ -8099,6 +8105,7 @@ function travel(g: Game, to: string, camp: boolean, path?: string): string | nul
 }
 /** Clear the table (rulebook, Travel), then arrive at the new location. */
 function goTo(g: Game, to: string, path: string, camp: boolean) {
+	to = placeFor(to, g.packs)
 	// Mount Nim, Evergreen Hall, The Hearty Brew, Cryptic Wayfinder, Decrepit Station Platform: the facedown cards that will enter play over there
 	const waiting = attachments(g, g.location).filter((a) => a.waiting && (!a.waiting.to || a.waiting.to === to)).map((a) => ({ id: a.id, draws: a.waiting!.draws }))
 	g.waiting = waiting.map((w) => w.id)
@@ -8280,7 +8287,9 @@ export interface DaySetup {
 	/** 'LoA': the Legacy of the Ancestors campaign (its guide's version of an entry comes first). */
 	story?: string
 }
-export function newDay(s: DaySetup): Game {
+export function newDay(s0: DaySetup): Game {
+	// a campaign standing at the other box's Spire
+	const s = { ...s0, location: placeFor(s0.location, s0.packs) }
 	const g: Game = {
 		v: 1,
 		rng: { seed: s.seed },

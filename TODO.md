@@ -16,7 +16,7 @@ choices; the game does the rest.
    If part of the step is left over, don't tick it: write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (2026-12-29):** 465 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
+**Where it stands (2026-12-29):** 469 tests pass, and so do the type check and build. Already done: dragging cards from hand, reference cards
 beside the table, the guide window, core Ranger cards, path cards, weather and missions, Legacy missions (all but one) and rewards.
 "By hand" below means the game stops and says "Do this by hand". Those counts came from a script run over `parsedOf()` looking for `manual`
 steps; the guide counts came from a word search, so take them as close, not exact.
@@ -145,8 +145,8 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   another) and the reward card. Tests in `spire.test.ts`, readings in `docs/spire.md`.
 - [x] (2026-12-29) **17c3. Spire in Bloom: the rest.** 211 (Parental Bond finds its parent and young), 212 with its parts (travel straight away), the new Spire's
   entry 5; 1 and 216 are only headings. A test lists every entry of the box. Tests in `spire.test.ts`, readings in `docs/spire.md`.
-- [ ] **17d. Spire in Bloom: one Spire, not two.** The box's Spire (04004) should replace the core one (01385), but both are offered when you travel. Core missions
-  and entries look for 01385 (`SPIRE`, Journey, Rising Waters, the invasion), so they must count 04004 too. Saves standing at the old Spire must still load.
+- [x] (2026-12-29) **17d. Spire in Bloom: one Spire, not two.** With the box, 04004 takes the place of 01385 on the map; missions, entries and old saves follow.
+  Tests in `spire.test.ts`, readings in `docs/spire.md`.
 - [ ] **18. Shadow of the Storm: places, features and effigies.** Cards 04076–04101 that aren't beings: The Otherwoods, Sentinel Peak, The
   Undergrove, Nimbus Facility, Glade of Effigies, Transdimensional Rift and the rest. Done when none is by hand.
 - [ ] **19. Shadow of the Storm: beings, and its Ranger cards.** Snowtrodding Hare, Viv Terra, Oz Terra, Nimbus Spirit (both), Prismatic Elk, Remi

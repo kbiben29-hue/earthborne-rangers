@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GuideWindow, guidePack } from './guide'
 import { Drawer, useQuestion } from './popup'
 import { Spotlight, type SpotStep } from './spotlight'
-import { ASPECTS, card, coreLocations, PATH_PACKS, TERRAINS, type Aspect } from '../data/data'
+import { ASPECTS, card, coreLocations, PATH_PACKS, placeFor, TERRAINS, type Aspect } from '../data/data'
 import {
 	aspectCards,
 	BACKGROUNDS,
@@ -491,7 +491,7 @@ function CampaignEnd({ c, ending, goOn, back }: { c: Campaign; ending: Ending; g
 			<div className="panel">
 				<p>{body}</p>
 				<div className="choices">
-					<Choice className="go-btn" face={{ id: c.location }} title="Go on ranging" note={<small>Day {c.day}, from {card(c.location).name}</small>} onClick={goOn} />
+					<Choice className="go-btn" face={{ id: placeFor(c.location, c.expansions) }} title="Go on ranging" note={<small>Day {c.day}, from {card(c.location).name}</small>} onClick={goOn} />
 					<Choice face={{ id: c.rangers[0].role }} title="End the campaign here" note={<small>It stays in your list</small>} onClick={back} />
 				</div>
 			</div>
@@ -668,7 +668,7 @@ function CampaignPage({ c, update, startDay, resume, back, invite, online }: { c
 					<DayEntries c={c} set={set} />
 					<label className="field" data-guide="location">
 						Current location
-						<select value={c.location} onChange={(e) => set({ location: e.target.value })}>
+						<select value={placeFor(c.location, c.expansions)} onChange={(e) => set({ location: e.target.value })}>
 							{locs.map((l) => (
 								<option key={l.id} value={l.id}>
 									{l.name}

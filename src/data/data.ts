@@ -125,7 +125,7 @@ export function setCards(pack: string, set: string): string[] {
 	return ids.flatMap((id) => Array(CARDS[id].qty || 1).fill(id))
 }
 
-export const coreLocations = (packs: string[] = ['Core']) => Object.values(CARDS).filter((c) => c.type === 'Location' && packs.includes(c.pack))
+export const coreLocations = (packs: string[] = ['Core']) => Object.values(CARDS).filter((c) => c.type === 'Location' && packs.includes(c.pack) && onMap(c.id, packs))
 // ---------------------------------------------------------------- Legacy of the Ancestors: the arcology
 /** The three strata of the arcology maps (location ids, top to bottom). */
 export const STRATA: string[][] = [
@@ -137,6 +137,13 @@ export const STRATA: string[][] = [
 export const stratumOf = (id: string) => STRATA.findIndex((s) => s.includes(id)) + 1
 export const CHIMNEY = '03251'
 export const SPIRE = '01385'
+/** Spire in Bloom's Spire takes the core one's place on the map. Missions, entries and the tracker go on saying SPIRE: compare with `homeOf()`. */
+export const NEW_SPIRE = '04004'
+/** The one Spire of this campaign, for either card; any other id as it is. */
+export const placeFor = (id: string, packs?: string[]) => (id === SPIRE || id === NEW_SPIRE ? (packs?.includes('SiB') ? NEW_SPIRE : SPIRE) : id)
+export const homeOf = (id: string) => (id === NEW_SPIRE ? SPIRE : id)
+/** Locations on the map of a campaign with these boxes. */
+export const onMap = (id: string, packs?: string[]) => (card(id).pack === 'Core' || !!packs?.includes(card(id).pack)) && placeFor(id, packs) === id
 export type Passage = 'flooded' | 'locked' | 'overgrown'
 /** The passage card that opens each kind of lock, and the gear needed to add progress to it. */
 export const PASSAGES: Record<Passage, { card: string; name: string; gear: string }> = {

@@ -53,7 +53,7 @@ test('The Otherwoods sets the Otherworld deck beside the path deck', () => {
 })
 
 test('core Spire keeps its own set as the Spire deck', () => {
-	const g = newDay(setup('01385', 'woods'))
+	const g = newDay({ ...setup('01385', 'woods'), packs: [] })
 	assert.ok((g.decks?.Spire ?? []).length > 0)
 })
 

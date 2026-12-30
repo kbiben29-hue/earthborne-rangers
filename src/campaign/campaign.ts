@@ -1,5 +1,5 @@
 // The campaign (Lure of the Valley): the tracker sheet, Ranger decks and building a Ranger.
-import { card, CARDS, LOCATION_START, PREBUILT, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
+import { card, CARDS, LOCATION_START, placeFor, PREBUILT, SPIRE, stratumOf, weathersOf, type Aspect, type CardDef } from '../data/data'
 import { entryDoes, optionsOf, type Do, type When, sameEvent } from '../engine/guide'
 import { SAME_LINE } from '../engine/loamissions'
 import { missionTitle, TODAY_ONLY } from '../engine/missions'
@@ -161,7 +161,9 @@ export function entriesForDay(c: Pick<Campaign, 'expansions' | 'dayEntries' | 's
 /** An expansion ticked or unticked on the campaign page. Spire in Bloom joining after day 8 starts on the next perfect day. */
 export function withBox(c: Campaign, code: string, on: boolean): Partial<Campaign> {
 	const expansions = [...(c.expansions ?? []).filter((x) => x !== code), ...(on ? [code] : [])]
-	if (code !== 'SiB' || c.story === 'LoA') return { expansions }
+	const at = placeFor(c.location, expansions)
+	const moved = at === c.location ? {} : { location: at }
+	if (code !== 'SiB' || c.story === 'LoA') return { expansions, ...moved }
 	const [START, CAUSE] = ['216.1', '04030']
 	const from = c.day + (c.game ? 1 : 0)
 	const dayEntries = Object.fromEntries(Object.entries(c.dayEntries ?? {}).map(([d, l]) => [d, Number(d) >= from ? l.filter((e) => e !== START) : l]))
@@ -171,7 +173,7 @@ export function withBox(c: Campaign, code: string, on: boolean): Partial<Campaig
 		while (weatherForDay(day) !== '01373') day++
 		dayEntries[day] = [...(dayEntries[day] ?? []), START]
 	}
-	return { expansions, dayEntries }
+	return { expansions, dayEntries, ...moved }
 }
 
 /** Weather cards to choose from: the core four plus any expansion weather. */
@@ -252,7 +254,7 @@ export function storyTold(c: Campaign): { card: string; says: string }[] {
 	const out: { card: string; says: string }[] = []
 	if (has('RECLAIMERS WASHED AWAY')) out.push({ card: '01368', says: `A great flood washed the reclaimers away. Aell ${has('AELL LOST') ? 'was lost' : 'came through it'}.` })
 	if (has('RECLAIMERS CONSUMED')) out.push({ card: '01371', says: `The valley’s worms took the reclaimers. Kasende ${has('KASENDE LOST') ? 'was lost' : 'came home'}.` })
-	if (has('SPIRE FALLEN')) out.push({ card: '01385', says: has('MISSED IT') ? 'Spire fell to the reclaimers before you could get there.' : 'Spire fell to the reclaimers.' })
+	if (has('SPIRE FALLEN')) out.push({ card: placeFor(SPIRE, c.expansions), says: has('MISSED IT') ? 'Spire fell to the reclaimers before you could get there.' : 'Spire fell to the reclaimers.' })
 	return out
 }
 /** The cards to tap for entry 1 on the campaign page: its choice, or the mission it gives. */
@@ -313,7 +315,7 @@ export const PREBUILT_NAMES: Record<string, string> = {
 export function finishDay(c: Campaign, g: Game): Campaign {
 	const n = structuredClone(c)
 	const loc = g.inst[g.location]
-	n.location = g.ended?.at?.id ?? loc?.id ?? n.location
+	n.location = placeFor(g.ended?.at?.id ?? loc?.id ?? n.location, n.expansions)
 	n.terrain = g.ended?.at?.terrain ?? g.terrain
 	n.camped = !!g.ended?.camp
 	for (const r of g.lingering) {

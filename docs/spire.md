@@ -55,3 +55,7 @@
   `ride` on `alley` (`rides()`: thoroughfares always; with the threshold met, the paths of the new Spire, Spire Crossing, Brookside and Silverfin Docks too).
 - Our readings: with several parents in play the players choose; if no copy can be found, the Bond is discarded and another card drawn, as on other terrains; the same Ranger gets
   parent, young or new card; from the alley, river paths still need a card that allows them (the Docks' boats need the Rangers to be there).
+- One Spire (step 17d), in `data.ts`: `onMap()` = locations of a campaign with these boxes, `placeFor()` = its one Spire for either card, `homeOf()` = 04004 read as 01385.
+  Missions' subjects, entries and the tracker keep saying `SPIRE` (01385); compare a location with `homeOf()`. `newDay()`, `goTo()`, `finishDay()` and `withBox()` use `placeFor()`.
+- Our readings: a day begun at the old Spire is finished there, and the next starts at the new one; from the places around it, Spire is reached only through the Crossing, the Docks or
+  Brookside; prompts saved with both Spires in them keep their list (`job.picks['…:map']`).

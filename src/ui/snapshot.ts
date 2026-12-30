@@ -1,7 +1,7 @@
 // The table in words, for the Ask window (AskGemini.tsx). Pure: it reads the game and changes nothing.
 // Only what the player can see goes in: never a facedown card's name, a deck's cards or order, the RNG,
 // or (online) a friend's hand. The log and prompts are cleaned of those names too (`cleaner`).
-import { ASPECTS, card, CHALLENGE, TERRAINS, type CardDef } from '../data/data'
+import { ASPECTS, card, CHALLENGE, onMap, TERRAINS, type CardDef } from '../data/data'
 import { attachments, baseTests, canTravel, keywords, nameOf, presence, textOf, threshold, traitsOf, travelWays, typeOf, veiled } from '../engine/engine'
 import { MOMENT_TEXT } from '../engine/scripts'
 import type { Game, Inst, Prompt } from '../engine/types'
@@ -135,7 +135,7 @@ export function snapshot(g: Game, { me, seat = null, lines = 25 }: SnapshotOptio
 	)
 	section('Location', [g.location])
 	const loc = g.inst[g.location]
-	if (loc && !loc.faceDown && card(loc.id).links?.length) out.push(`  Paths from here: ${card(loc.id).links!.map((l) => `${card(l.to).name} (${l.path})`).join(', ')}`)
+	if (loc && !loc.faceDown && card(loc.id).links?.length) out.push(`  Paths from here: ${card(loc.id).links!.filter((l) => onMap(l.to, g.packs)).map((l) => `${card(l.to).name} (${l.path})`).join(', ')}`)
 	section('Weather', g.weather)
 	section('Missions', g.missions)
 	section('In the surroundings', at((i) => i.zone === 'surroundings'))

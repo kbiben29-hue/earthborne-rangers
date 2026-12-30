@@ -1,7 +1,7 @@
 // Spire in Bloom: the townsfolk, places and features of the festival (spire.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CARDS, PREBUILT } from '../data/data'
+import { CARDS, coreLocations, onMap, PREBUILT } from '../data/data'
 import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, threshold, traitsOf, travelWays, tryApply } from './engine'
 import { entryDoes } from './guide'
 import { dailyWeather, daySetup, finishDay, newCampaign, prebuiltRanger, withBox, type Campaign } from '../campaign/campaign'
@@ -1478,7 +1478,7 @@ const offered = (g: Game) => (g.queue[0].kind === 'ask' ? g.queue[0].cards!.slic
 const pickCard = (g: Game, c: string) => apply(g, { t: 'answer', yes: true, pick: g.queue[0].kind === 'ask' ? g.queue[0].cards!.indexOf(c) : -1 })
 test('Backalley Shortcut: by thoroughfare at once, or from anywhere in the village once the threshold is met', () => {
 	const { u, x } = alley(0)
-	assert.deepEqual([...offered(x)].sort(), ['01385', '04003', '04004'])
+	assert.deepEqual([...offered(x)].sort(), ['04003', '04004'])
 	const y = apply(pickCard(x, BROOK), { t: 'answer', yes: true, pick: 0 })
 	assert.deepEqual([y.inst[y.location].id, y.terrain, y.inst[u], y.ended], [BROOK, 'thoroughfare', undefined, undefined])
 	const met = alley(8).x
@@ -1494,4 +1494,67 @@ test('the new Spire reads the core entry; the Backalley Shortcut reads 212.1 as 
 	putPathInPlay(g, '04029', 0)
 	assert.deepEqual(opens(nudge(g)), ['212.1'])
 	assert.equal(entryDoes('5', 'SiB')!.length, entryDoes('5')!.length)
+})
+
+// ---- step 17d: one Spire, not two
+const OLD = '01385'
+const NEW = '04004'
+test('one Spire: with the box only its own is on the map, without it only the core one', () => {
+	const spires = (packs: string[]) => coreLocations(['Core', ...packs]).filter((c) => c.name === 'Spire').map((c) => c.id)
+	assert.deepEqual([spires([]), spires(['SoS']), spires(['SiB'])], [[OLD], [OLD], [NEW]])
+	for (const l of coreLocations(['Core', 'SiB'])) {
+		const ways = travelWays(table(l.id)).map((w) => w.to)
+		assert.ok(!ways.includes(OLD) && ways.length, l.name)
+		// every way into the old Spire now leads to a place next to the new one
+		if (l.id !== NEW && l.links!.some((x) => x.to === OLD)) assert.ok(ways.some((w) => [NEW, '04001', CROSSING, BROOK].includes(w)), l.name)
+	}
+	assert.ok(!onMap(OLD, ['SiB']) && onMap(OLD, []) && !onMap(NEW, []))
+})
+test('a campaign saved at the old Spire goes on at the new one; a day begun there goes on as it was', () => {
+	const c: Campaign = { ...newCampaign('x', [prebuiltRanger('UndauntedSeeker', 'Ash')], ['SiB']), location: OLD, terrain: 'woods', day: 4 }
+	const g = newDay(daySetup(c, 3))
+	assert.deepEqual([g.inst[g.location].id, g.decks!.Spire], [NEW, undefined])
+	assert.ok(g.pathDeck.length > 10)
+	const box = { ...c, expansions: [] as string[] }
+	assert.equal(withBox(box, 'SiB', true).location, NEW)
+	assert.equal(withBox({ ...c, location: NEW }, 'SiB', false).location, OLD)
+	const old = settle(newDay({ ...daySetup(box, 3), location: OLD }))
+	old.packs = ['Core', 'SiB']
+	const x = nudge(old)
+	assert.equal(x.inst[x.location].id, OLD)
+	assert.ok(travelWays(x).some((w) => w.to === CROSSING && !w.why))
+	x.ended = { reason: 'x', at: { id: OLD, terrain: 'woods' } } as Game['ended']
+	assert.equal(finishDay({ ...c, game: x }, x).location, NEW)
+})
+test('Journey, The Fall of Spire and their entries count the new Spire', () => {
+	const at = (missions: { id: string; side: 'A' | 'B'; subject?: string }[], loc: string) =>
+		settle(newDay({ seed: 5, day: 3, rangers: [ranger('UndauntedSeeker', 'Ash')], location: loc, terrain: 'thoroughfare', weather: '01373', missions: missions.map((m) => ({ ...m, day: 1 })), packs: ['SiB'] }))
+	const go = (g: Game, to: string) => {
+		g = structuredClone(g)
+		for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+		Object.assign(g, { phase: 'travel', jobs: [], queue: [{ kind: 'travel' }] })
+		g.inst[g.location].progress = 20
+		return apply(g, { t: 'travel', to, camp: false })
+	}
+	const j = go(at([{ id: '01414', side: 'A', subject: OLD }], CROSSING), NEW)
+	assert.equal(j.inst[j.location].id, NEW)
+	const seen = opens(j)
+	assert.ok(seen.includes('1.50') || seen.includes('1.08'), seen.join())
+	assert.ok(opens(go(at([{ id: '01427', side: 'A' }], CROSSING), NEW)).includes('1.29'))
+	const f = at([{ id: '01427', side: 'B' }], NEW)
+	Object.values(f.inst).find((i) => i.id === '01427')!.saved = ['01361', '01362', '01363']
+	assert.ok(opens(go(f, CROSSING)).includes('1.30'))
+})
+test('a Backalley Shortcut prompt saved with both Spires still goes where you tap', () => {
+	const { x } = alley(0)
+	const old = structuredClone(x)
+	const h = old.queue[0]
+	assert.ok(h.kind === 'ask')
+	h.cards!.splice(h.cards!.indexOf(NEW), 0, OLD)
+	h.options!.splice(h.cards!.indexOf(OLD), 0, 'Spire')
+	for (const j of old.jobs) for (const k of Object.keys(j.picks)) if (k.endsWith(':map')) delete j.picks[k]
+	for (const [tap, there] of [[OLD, NEW], [NEW, NEW], [BROOK, BROOK]]) {
+		const y = apply(pickCard(old, tap), { t: 'answer', yes: true, pick: 0 })
+		assert.equal(y.inst[y.location].id, there, tap)
+	}
 })
