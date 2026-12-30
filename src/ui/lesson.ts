@@ -54,7 +54,7 @@ export interface LessonStep {
 	done?: (g: Game, ui: LessonUI) => boolean
 	/** What to do, in a few words, shown as the call to action. */
 	todo?: string
-	/** The result of the test stays on screen (it covers part of the table, so only where it's talked about). */
+	/** The result of the test stays on screen (it covers part of the table, so only where it's talked about); false: it is not shown at all. */
 	keepResult?: boolean
 	/** The player backed out (cancelled the test, undid it): the key of the step to go back to. */
 	back?: (g: Game, ui: LessonUI) => string | null

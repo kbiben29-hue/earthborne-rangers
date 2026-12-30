@@ -14,9 +14,9 @@
 4. Kris plays left-handed on an iPhone: keep Next and the thing to tap easy to reach with the left thumb, and never cover what is being explained.
 5. In the same commit: tick the step with the date, update `docs/ui.md`, push to main. Then give Kris the play link and the name of the next step.
 
-**Where it stands (2026-12-29):** chapters chosen from Home (two so far): chapter 1 is a 37-step lesson on a fixed first day (table, energy, hand, Traverse, fatigue, gear, Connect, clearing, resting, a new
-round, obstacles), then a coach that suggests moves, and setup guides for a new campaign. `lesson.test.ts` plays it start to end. Chapter 2 (`lesson2.ts`, 29 steps) teaches Avoid and Remember. Not taught by doing:
-role cards, soothing, injury, travelling, camping, missions, deck changes.
+**Where it stands (2026-12-29):** chapters chosen from Home (three so far): chapter 1 is a 37-step lesson on a fixed first day (table, energy, hand, Traverse, fatigue, gear, Connect, clearing, resting, a new
+round, obstacles), then a coach that suggests moves, and setup guides for a new campaign. `lesson.test.ts` plays it start to end. Chapter 2 (`lesson2.ts`, 29 steps) teaches Avoid and Remember. Chapter 3 (`lesson3.ts`, 25 steps) teaches
+the role card and each kind of card in hand. Not taught by doing: soothing, injury, travelling, camping, missions, deck changes.
 
 ## Part 1: make it solid
 
@@ -30,7 +30,7 @@ role cards, soothing, injury, travelling, camping, missions, deck changes.
 
 - [x] (2026-12-29) **3. Chapter: Avoid and Remember.** Avoid a predator before it hurts you, and see exhausted cards stop being in the way. Remember, and choosing what
   to do with the cards you look at. The four tests side by side.
-- [ ] **4. Chapter: your Ranger's cards.** The role card's ability, the kinds of card in hand (gear, moments, attributes, beings) and when each is played,
+- [x] (2026-12-29) **4. Chapter: your Ranger's cards.** The role card's ability, the kinds of card in hand (gear, moments, attributes, beings) and when each is played,
   how much gear you can carry, using gear in a test.
 - [ ] **5. Chapter: getting hurt and recovering.** Fatigue, soothing, injury, what a third injury does, running out of deck, failing a test.
 - [ ] **6. Chapter: the wild acts on its own.** Sun, mountain and crest effects, cards affecting each other, within reach against along the way, a card

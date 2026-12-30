@@ -278,3 +278,14 @@ test('every core moment and gear ability runs without a “do this by hand” st
 		else run(n, { yes: [true, false, true, false, true, false, true, false, true, false] })
 	}
 })
+
+test('Trail Markers only go on a location or feature', () => {
+	const g = structuredClone(run(newDay(setup())))
+	g.rangers[0].hand = ['01056']
+	const role = g.rangers[0].roleUid
+	const onto = (target: number) => tryApply(g, { t: 'play', ranger: 0, hand: 0, target })
+	assert.match(onto(role).err!, /location or feature/)
+	const r = onto(g.location)
+	assert.equal(r.err, null)
+	assert.ok(Object.values(r.g.inst).some((i) => i.id === '01056' && i.attachedTo === g.location))
+})

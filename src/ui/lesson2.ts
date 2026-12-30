@@ -7,7 +7,7 @@ import { aiming, asks, during, head, testing, tileOf, uidOf, type LessonStep } f
 
 const WOLHUND = 'Prowling Wolhund'
 const DOE = 'Sitka Doe'
-const idOf = (n: string) => Object.values(CARDS).find((c) => c.name === n && c.pack === 'Core')!.id
+export const idOf = (n: string) => Object.values(CARDS).find((c) => c.name === n && c.pack === 'Core')!.id
 /** Persuasive and Eagle Eye go with Avoid, Insightful goes with Remember. */
 const HAND = ['01105', '01001', '01093', '01042', '01048', '01056']
 /** On top of the deck: one for the fatigue, then what Remember finds (Hiking Stave, Meticulous, Ironwool Boots). */
@@ -16,7 +16,7 @@ const DECK = ['01099', '01043', '01101', '01008', '01039', '01003']
 const CHALLENGE_ORDER = [22, 20, 10]
 
 /** Takes these cards (one of each) out of a pile. */
-const take = (from: string[], ids: string[]) =>
+export const take = (from: string[], ids: string[]) =>
 	ids.flatMap((id) => {
 		const k = from.indexOf(id)
 		return k < 0 ? [] : from.splice(k, 1)
@@ -60,7 +60,7 @@ const offTarget = (g: Game) => {
 	return h?.kind === 'test' && h.name === 'Avoid' && h.target !== uidOf(g, WOLHUND)
 }
 /** The test was made already (the button is there to tap before the explanation is read). */
-const over = (name: string) => (g: Game) => g.lastTest?.name === name && !testing(g, name)
+export const over = (name: string) => (g: Game) => g.lastTest?.name === name && !testing(g, name)
 const TAKE_BACK = `Its own text now offers it back: take 1 fatigue and it returns to your hand, or leave it in the discard pile. Either is fine.`
 
 export const AVOID_REMEMBER: LessonStep[] = [

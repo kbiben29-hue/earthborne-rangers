@@ -38,6 +38,9 @@ Moved from CLAUDE.md (index there).
 - `src/ui/lesson2.ts` — chapter 2, "Avoid and Remember": `avoidRememberSetup()` also plays the hand and the arrival, so it starts on the first turn with a Prowling
   Wolhund and a Sitka Doe within reach (`setup` returns the new game: use what it returns). Avoid the wolhund, Traverse past it, Remember and scout, the four tests, a new round.
   `over()` skips a test's explanations if the player made the test early. `lesson2.test.ts` plays it; reuse the small helpers exported by `lesson.ts` for later chapters.
+- `src/ui/lesson3.ts` — chapter 3, "Your Ranger's cards": the role's dodge, Boundary Sensor (gear, equip squares), Trail Markers (attachment), then one Traverse with the role,
+  an attribute, the gear and Walk With Me (a Response moment), Eagle Eye (a moment on your turn), companions in words, and everything ready again. The test panel's
+  `data-tut` names are `in-way`, `dodge`, `energy`, `commit-hand`, `boosts`, `responses`. `keepResult: false` hides the test result where it would cover what is explained.
 - `src/ui/spotlight.tsx` — generic spotlight + explanation card, drawn on `<body>` above minimized pop-ups; rings everything its selector matches (used by the lesson and the setup guides on the
   New campaign screen and the day-1 campaign page; `Campaign.guided` also turns the coach on for day 1).
 - `src/ui/coach.ts` — tutorial coach (after the lesson): `INTRO` pages, `coachFor()` (step text + a suggested move from a

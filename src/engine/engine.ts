@@ -7594,6 +7594,8 @@ function play(g: Game, it: Extract<Intent, { t: 'play' }>): string | null {
 	const seek = flat(id).match(/^Search the path deck and discard for an? (\w+) and put (?:it|them) into play with this \w+ attached/i)
 	if (c.type === 'Attachment' && it.target == null && !seek) return 'Choose the card to attach it to.'
 	if (c.type === 'Attachment' && it.target != null && isSpirit(g, it.target) && !/\bSpiritual\b/.test(c.traits ?? '')) return 'Only Spiritual attachments can attach to a spirit.'
+	// Trail Markers, Wonders of the Valley
+	if (c.type === 'Attachment' && it.target != null && /Attach to a location or feature\./i.test(flat(id)) && !attachTargets(g, r, id).includes(it.target)) return `${c.name} attaches to a location or feature.`
 	if (c.type === 'Attachment' && it.target != null && !inReachOf(g, r, id, it.target)) return `${c.name} attaches to a being within reach.`
 	if (id === NO_FEAR && !candidates(g, POWERLESS, { ranger: r } as Job).length) return `${c.name}: no being in play has 0 presence.`
 	if (id === GO_FORTH && !g.rangers.some((x) => ASPECTS.some((a) => x.energy[a] - (x === R && a === c.aspect ? Number(costOf(id)) || 0 : 0) > 0))) return `${c.name}: no Ranger has energy left for a test.`

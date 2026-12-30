@@ -2,6 +2,7 @@
 // Each chapter has its own file (lesson.ts is the first): a table stacked so the same things always happen, and its steps.
 import type { Game } from '../engine/types'
 import { AVOID_REMEMBER, avoidRememberSetup } from './lesson2'
+import { rangerCardsSetup, RANGER_CARDS } from './lesson3'
 import { LESSON, tutorialSetup, type LessonStep, type LessonUI } from './lesson'
 
 export interface Chapter {
@@ -33,6 +34,14 @@ export const CHAPTERS: Chapter[] = [
 		seed: 20261229,
 		setup: avoidRememberSetup,
 		steps: AVOID_REMEMBER,
+	},
+	{
+		key: 'ranger-cards',
+		title: 'Your Ranger’s cards',
+		about: 'Your role, gear, moments and attributes: when each is played, and using them together',
+		seed: 20261230,
+		setup: rangerCardsSetup,
+		steps: RANGER_CARDS,
 	},
 ]
 

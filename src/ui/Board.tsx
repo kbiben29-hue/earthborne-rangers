@@ -846,7 +846,7 @@ export function Board({
 						)}
 					</div>
 				)}
-				<LastTest g={g} keep={lessonOn && steps[lk]?.keepResult} />
+				<LastTest g={g} keep={lessonOn ? steps[lk]?.keepResult : undefined} />
 				{head && g.moment != null && g.inst[g.moment] && head.kind !== 'guide' && (
 					<button className="moment-tag" onClick={() => setSel({ kind: 'inst', uid: g.moment! })}>
 						<img src={cardImg(g.inst[g.moment].id)} alt="" />
@@ -1256,7 +1256,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 			{(opt.dodgeRole != null || opt.greaves || opt.swap) && (
 				<div className="checks">
 					{opt.dodgeRole != null && hurting.length > 0 && (
-						<label className="check">
+						<label className="check" data-tut="dodge">
 							<input type="checkbox" checked={dodgeRole} onChange={(e) => setDodgeRole(e.target.checked)} /> Exhaust {nameOf(g, opt.dodgeRole)}: dodge 1 card
 						</label>
 					)}
@@ -1314,7 +1314,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 			{times > 1 && <p className="sub">Conductor: your energy counts double. It costs 1 token from a conduit and 1 fatigue each.</p>}
 			{vers.length > 0 && <p className="sub">Versatile: you suffer 1 fatigue for each one you commit this way.</p>}
 			{opt.boosts.length > 0 && (
-				<div className="checks">
+				<div className="checks" data-tut="boosts">
 					{opt.boosts.map((b) => (
 						<label className="check" key={b.uid}>
 							<input type="checkbox" checked={boosts.includes(b.uid)} onChange={() => toggle(boosts, setBoosts, b.uid)} /> {b.label}
@@ -1348,7 +1348,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 				</div>
 			)}
 			{opt.responses.length > 0 && (
-				<div className="checks">
+				<div className="checks" data-tut="responses">
 					{opt.responses.map((rs) => (
 						<label className="check" key={rs.hand}>
 							<input type="checkbox" checked={resp.includes(rs.hand)} onChange={() => toggle(resp, setResp, rs.hand)} disabled={R.energy[rs.aspect] < rs.cost} /> Play {rs.label}{' '}
@@ -1445,10 +1445,10 @@ function Manual({ head, dispatch }: { head: Extract<Prompt, { kind: 'manual' }>;
 	)
 }
 
-export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
+export function LastTest({ g, keep }: { g: Game; /** true: it stays; false: it isn't shown (it would cover what a lesson points at) */ keep?: boolean }) {
 	const t = g.lastTest
 	// the result shows for a few seconds after each test, then gets out of the way (tap it to hide it sooner)
-	const stamp = t ? `${t.name}|${t.ranger}|${t.challenge}|${t.effort}|${g.round}|${g.challengeDiscard.length}|${g.challenge.length}` : ''
+	const stamp = t ? `${t.name}|${t.ranger}|${t.challenge}|${t.effort}|${g.challengeDiscard.length}|${g.challenge.length}` : ''
 	const [hidden, setHidden] = useState<string | null>(null)
 	const [seenAt, setSeenAt] = useState<string>('')
 	useEffect(() => {
@@ -1461,7 +1461,7 @@ export function LastTest({ g, keep = false }: { g: Game; keep?: boolean }) {
 		const tm = window.setTimeout(() => setHidden(stamp), 4500)
 		return () => window.clearTimeout(tm)
 	}, [stamp, keep])
-	if (!t || (hidden === stamp && !keep)) return null
+	if (!t || keep === false || (hidden === stamp && !keep)) return null
 	const ch = CHALLENGE[t.challenge]
 	return (
 		<div className={`last-test ${t.success ? 'ok' : 'bad'} ${keep ? '' : 'fading'}`} onClick={() => setHidden(stamp)} title="Tap to hide">
