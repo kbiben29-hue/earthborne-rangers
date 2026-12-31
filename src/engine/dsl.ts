@@ -346,6 +346,8 @@ export type Step =
 	| { k: 'effigy'; act: 'regale' | 'soothe' }
 	/** Remi Byrd: another test after this one, with this test's effort added. */
 	| { k: 'cooperate' }
+	/** Climbing Harness: choose an ascent, then as many of its options as your effort (one may be chosen again). */
+	| { k: 'climb' }
 	/** One of several choices, each a card to tap (`on`: the weather's or your role's; default: the card asking). Those whose `when` isn't true aren't offered. */
 	| { k: 'pickOne'; text: string; from: { la: string; steps: StepWhen[]; on?: 'weather' | 'role'; when?: Cond }[] }
 	/** Terra Lodge's Response is done: on with the travel it interrupted. */

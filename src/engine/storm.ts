@@ -2,7 +2,7 @@
 // Keyed like spire.ts: `id+side:part`. Done in engine.ts: Sentinel Peak's Response (addTokens()), Arbor Mists' fogs (putPathInPlay()),
 // The Undergrove's difficulty (easier()), the Storm Regulator's power (presence(), testExtras(), flip()), the Transdimensional Rift's
 // challenge cards (sysJob(), startTest()), Shimmering Eaves' draws (drawPathCard()), Remi's Treehouse (sufferFatigue(), startTest(), startTravelPhase()),
-// Terra Lodge's effigies (effigies(), raiseEffigies(), goTo()), the Prismatic Elk's Response (commit()).
+// Terra Lodge's effigies (effigies(), raiseEffigies(), goTo()), the Prismatic Elk's Response (commit()), the Extraspatial Veil (flip(), guardChallenge()).
 import type { Cond, Effect, Filter, StepWhen } from './dsl'
 
 export const LODGE = '04075'
@@ -24,6 +24,7 @@ export const RIFT = '04092'
 export const EAVES = '04094'
 export const TREEHOUSE = '04101'
 export const ELK = '04098'
+export const VEIL = '04115'
 export const NEW_LINE = 'FIRED A NEW LINE'
 
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
@@ -185,6 +186,15 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 	'04098A:ab0': built('', []),
 	// Remi Byrd
 	'04099A:test0': built('Perform another test after this one. Commit additional effort to that test equal to your effort on this test.', [{ k: 'cooperate' }]),
+	// Climbing Harness
+	'04111A:test0': built('Choose an ascent. Then choose options equal to your effort: add 2[progress] to it, exhaust it if it is a feature, or move your [ranger] to it.', [{ k: 'climb' }]),
+	// Aspect of the Elk
+	'04114A:ab0': built('Ready the attached being or add 2[progress] to it.', [
+		{ k: 'either', a: [{ k: 'ready', to: { r: 'host' } }], b: [{ k: 'addTok', what: 'progress', amt: { n: 2 }, to: { r: 'host' } }], la: 'Ready the attached being', lb: 'Add 2[progress] to it' },
+	]),
+	// Extraspatial Veil
+	'04115A:ab0': built('', []),
+	'04115A:ab1': built('', []),
 	// Snow-Capped Summit
 	'04100A:test0': built('Once per day, add 2 tokens to or discard 2 tokens from the weather.', [
 		{

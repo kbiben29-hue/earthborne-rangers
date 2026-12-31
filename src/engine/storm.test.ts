@@ -550,3 +550,102 @@ test('Remi Byrd: another test after this one, with its effort added and nothing 
 	// the test after that starts afresh, unless Remi helps again
 	assert.notEqual(next.after.bonus?.boost, 3)
 })
+
+// ---------------------------------------------------------------- Ranger gear (step 19b)
+/** Saved and opened again. */
+const reopened = (g: Game) => {
+	const x: Game = JSON.parse(JSON.stringify(g))
+	migrate(x)
+	return x
+}
+const [HARNESS, SNOWSHOES, ASPECT, VEIL, SCREE] = ['04111', '04112', '04114', '04115', '01273']
+/** A reward in front of a Ranger (or on a card), with nothing else changed. */
+const wear = (g: Game, id: string, tokens: number, owner = 0, on: number | null = null) => {
+	const uid = g.next++
+	g.inst[uid] = { ...structuredClone(g.inst[g.rangers[owner].roleUid]), uid, id, side: 'A', kind: 'ranger', zone: on == null ? 'player' : 'attached', owner, attachedTo: on, tokens, progress: 0, harm: 0, exhausted: false }
+	return uid
+}
+
+test('none of the rewards is by hand any more', () => {
+	for (const c of [HARNESS, SNOWSHOES, ASPECT, VEIL]) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c))), CARDS[c].name)
+})
+
+test('Climbing Harness: one choice for each effort, on a feature or on the location', () => {
+	const g = table(PEAK)
+	const gear = wear(g, HARNESS, 3)
+	const climb = (h: Game, n: number, ...ks: number[]) => ks.reduce(pickCard, succeed(h, gear, n))
+	// Sentinel Peak is an ascent itself; a location can't be exhausted
+	const peak = climb(g, 2)
+	assert.ok(peak.queue[0]?.kind === 'ask' && peak.queue[0].options?.length === 2 && peak.queue[0].cards?.every(Boolean))
+	const up = [0, 1].reduce(pickCard, peak)
+	assert.deepEqual([up.inst[up.location].progress, up.rangers[0].token, up.rangers[1].token], [2, up.location, null])
+
+	const scree = put(g, SCREE)
+	const which = climb(g, 3)
+	assert.ok(which.queue[0]?.kind === 'choose')
+	assert.deepEqual([...which.queue[0].options].sort(), [g.location, scree].sort())
+	const on = apply(which, { t: 'choose', uids: [scree] })
+	assert.ok(on.queue[0]?.kind === 'ask' && on.queue[0].options?.length === 3)
+	// a game saved in the middle of it goes on
+	const all = [2, 1].reduce(pickCard, reopened(on))
+	assert.deepEqual([all.inst[scree].progress, all.inst[scree].exhausted], [0, false])
+	const end = pickCard(all, 1)
+	assert.deepEqual([end.inst[scree].progress, end.inst[scree].exhausted, end.rangers[0].token, end.queue.length, end.jobs.length], [0, true, scree, 0, 0])
+	const pushed = [0, 0, 0].reduce(pickCard, on)
+	assert.ok(!pushed.inst[scree] || pushed.inst[scree].progress === 6)
+
+	// nowhere to climb
+	const flat = table(GROVE)
+	const idle = succeed(flat, wear(flat, HARNESS, 3), 2)
+	assert.deepEqual([idle.queue.length, idle.jobs.length], [0, 0])
+	// the test itself uses up a piton
+	assert.equal(takeTest(g, gear).after.inst[gear].tokens, 2)
+})
+
+test('Memlev Snowshoes and Aspect of the Elk: 2 progress, or the attached being is ready again', () => {
+	const g = table(GROVE)
+	const scree = put(g, SCREE)
+	const shoes = wear(g, SNOWSHOES, 3)
+	const x = apply(g, { t: 'ability', ranger: 0, uid: shoes, line: 0 })
+	assert.deepEqual([x.inst[scree].progress, x.inst[shoes].tokens, x.inst[shoes].exhausted], [2, 2, true])
+	const pal = put(g, NIMBUS_REWARD)
+	g.inst[pal].exhausted = true
+	const elk = wear(g, ASPECT, 0, 0, pal)
+	const ask = apply(g, { t: 'ability', ranger: 0, uid: elk, line: 0 })
+	assert.equal(answer(ask, true).inst[pal].exhausted, false)
+	const more = answer(ask, false)
+	assert.deepEqual([more.inst[pal].progress, more.inst[pal].exhausted, more.inst[elk].exhausted], [2, true, true])
+})
+
+test('Extraspatial Veil: a shift each time the weather flips, and 1 cancels a challenge effect on the weather', () => {
+	const g = table(GROVE)
+	const veil = wear(g, VEIL, 0, 1)
+	const sky = g.weather[0]
+	const flipped = run(g, g.location, { text: '', pre: [], steps: [{ k: 'flip', to: { r: 'weather' } }], auto: true })
+	assert.equal(flipped.inst[veil].tokens, 1)
+
+	const effect = (h: Game, src: number) => {
+		h = structuredClone(h)
+		addJob(h, { title: 'x', eff: { text: 'Suffer 1 injury.', pre: [], steps: [{ k: 'injury', amt: { n: 1 }, who: 'you' }], auto: true }, src, ranger: 0, chal: true, cid: h.next++ })
+		return nudge(h)
+	}
+	// nothing to use: nothing is asked
+	assert.deepEqual([effect(g, sky).queue.length, effect(g, sky).rangers[0].injuries], [0, 1])
+	g.inst[veil].tokens = 2
+	// only the weather's effects
+	assert.equal(effect(g, g.location).rangers[0].injuries, 1)
+	const ask = effect(g, sky)
+	assert.ok(ask.queue[0]?.kind === 'ask' && ask.queue[0].ranger === 1, 'its own Ranger decides')
+	const no = answer(ask, false)
+	const yes = answer(reopened(ask), true)
+	assert.deepEqual([no.rangers[0].injuries, no.inst[veil].tokens], [1, 2])
+	assert.deepEqual([yes.rangers[0].injuries, yes.inst[veil].tokens, yes.queue.length], [0, 1, 0])
+
+	// "Resolve each challenge effect on the weather" (Ominous Skies): asked for each of them
+	const signs = Object.keys(parsedOf(g.inst[sky].id, g.inst[sky].side).challenge).length
+	let all = run(g, g.location, { text: '', pre: [], steps: [{ k: 'weatherChallenges' }], auto: true })
+	let asked = 0
+	for (; asked < signs && all.queue[0]?.kind === 'ask' && all.queue[0].yes?.startsWith(CARDS[VEIL].name); asked++) all = answer(all, true)
+	assert.ok(asked > 0)
+	assert.equal(all.inst[veil].tokens, 2 - asked)
+})

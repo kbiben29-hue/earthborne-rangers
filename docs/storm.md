@@ -23,3 +23,7 @@
   Stewards of the Valley has; without that box nothing is asked). The Elk's Response is `elkResponse()`, added at the end of `commit()`.
 - Our readings there: the Elk answers any test on it, failed or not, after the challenge effects; Nimbus Spirit is only offered with 3 progress on him; the Elk's crest looks
   at your own token.
+- **Ranger gear** (19b): step `climb` = Climbing Harness: one question per effort, then everything at once with the progress last, so the ascent can't clear in between. `matches()`
+  lets "ascent" find the location, as "trail" does. Extraspatial Veil: its shift in `flip()`, cancelling in `guardChallenge()`, also for `weatherChallenges` (Ominous Skies).
+- Our readings there: an option may be chosen again even if it does nothing more; Climb can be tried with no ascent in play, and the piton is spent; the Veil's own Ranger is
+  asked before every challenge effect on the weather that would happen, good ones too, but only with a shift on it.

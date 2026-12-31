@@ -18,17 +18,17 @@ choices; the game does the rest.
    stays short) and update README.md if it changed. If part of the step is left over, keep it here and write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (checked 2026-12-31):** all 560 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
-guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17g), Shadow of the Storm (18a1, 18a2, 18b, 19a), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
+**Where it stands (checked 2026-12-31):** all 564 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
+guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17g), Shadow of the Storm (18a1, 18a2, 18b, 19a, 19b), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
 campaigns of 35 days with each box, with a few reward cards in each deck, and counts each time the game stops for something done by hand or an entry it
 doesn't know. `npm test` fails if a number goes up; how to see the list and lower a number: `docs/campaign.md`.
 
 | Boxes | Stops in 280 days | What stops it most |
 |---|---|---|
 | Core, or core + Spire in Bloom | 0 | |
-| Core + Shadow of the Storm | 116 | entries 243, 242, 246.1 and 228, Climbing Harness |
+| Core + Shadow of the Storm | 80 | entries 243, 242, 246.1 and 228 |
 | Core + Moments on the Path | 113 | Lightning Strike!, Distant Howls, Campfire Remains |
-| Core + Bloom + Storm + Moments in the Valley | 79 | the Storm's entries and Climbing Harness; of the Moments, only Market Sale stopped it |
+| Core + Bloom + Storm + Moments in the Valley | 53 | the Storm's entries; of the Moments, only Market Sale stopped it |
 | Legacy campaign, above ground | 877 | entries 120, 78, 85, 2 |
 | Legacy campaign, begun below ground (+ Moments) | 2629 | its own entries (120, 100, 1.101…) |
 
@@ -41,8 +41,6 @@ seven chats, so this box's 94 are split up.
 
 Left open (no step can finish it from the repo alone): what the keyword "Dangerous" on Icy Path does; it needs this box's rules sheet.
 
-- [ ] **19b. Its Ranger gear.** Climbing Harness (04111) and Extraspatial Veil (04115: cancelling a weather effect). *Check first:* the other two rewards, 04112 and
-  04114. Done as in step 18a1. (19a, the beings, is done.)
 - [ ] **20a. Missions: Storm Brewing, To the Summit / On the Line, Beyond the Mist** (04104–04106). Done as in step 18a1.
 - [ ] **20b. Missions: Ghost of a Chance / Silence the Storm, The Other Side / Crossing Over, True Colors / Battle of Wills** (04107–04109). Done as in step 18a1.
 - [ ] **21a. Guide entries: people and places.** 226–235 and 242–245 with their parts (245.1, the night in the treehouse: check that it counts as camping; 243, Remi Byrd, and 242, the Elk, come up most; 235 and 235.1 are in already). Done when each is in the

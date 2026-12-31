@@ -150,9 +150,9 @@ test('whole campaigns: every day to day 30 and past it leaves nothing to do by h
 const BOXES: { name: string; packs: string[]; story?: string; from?: string; stops: number }[] = [
 	{ name: 'Core, with rewards', packs: [], stops: 0 },
 	{ name: 'Core + Spire in Bloom', packs: ['SiB'], stops: 0 },
-	{ name: 'Core + Shadow of the Storm', packs: ['SoS'], stops: 116 },
+	{ name: 'Core + Shadow of the Storm', packs: ['SoS'], stops: 80 },
 	{ name: 'Core + Moments on the Path', packs: ['MoP'], stops: 113 },
-	{ name: 'Core + Bloom + Storm + Moments in the Valley', packs: ['SiB', 'SoS', 'MoV'], stops: 79 },
+	{ name: 'Core + Bloom + Storm + Moments in the Valley', packs: ['SiB', 'SoS', 'MoV'], stops: 53 },
 	{ name: 'Legacy, above ground', packs: [], story: 'LoA', stops: 877 },
 	{ name: 'Legacy, begun below ground, + Moments', packs: ['MoP', 'MoV'], story: 'LoA', from: CHIMNEY, stops: 2629 },
 ]

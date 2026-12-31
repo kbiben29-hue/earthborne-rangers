@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, PEAK, RIFT, STORM_REGULATOR, TREEHOUSE } from './storm'
+import { DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, PEAK, RIFT, STORM_REGULATOR, VEIL, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -773,8 +773,8 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	const i = g.inst[uid]
 	if (!i || hidden(g, i)) return false
 	if (i.kind === 'role' || i.kind === 'weather' || i.kind === 'mission') return false
-	// (most locations have the trail trait: "a trail" can be the location)
-	if (i.kind === 'location' && !(f.words ?? []).some((w) => /location|^trails?$/.test(w))) return false
+	// (most locations have the trail trait: "a trail" can be the location; so can "an ascent")
+	if (i.kind === 'location' && !(f.words ?? []).some((w) => /location|^trails?$|^ascents?$/.test(w))) return false
 	if (f.notSelf && job && uid === job.src) return false
 	if (f.notNamed && nameOf(g, uid) === f.notNamed) return false
 	if (f.notThat && job?.that?.includes(uid)) return false
@@ -1545,7 +1545,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			if (w == null) return 'ok'
 			const p = P(g, w)
 			const add: Job[] = []
-			for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) if (p.challenge[sym]) add.push({ ...job, title: `${nameOf(g, w)} ${SYM_LABEL[sym]}`, src: w, eff: p.challenge[sym]!, stage: 'cond', i: 0, picks: {} })
+			for (const sym of ['sun', 'mountain', 'crest'] as Sym[]) if (p.challenge[sym]) add.push({ ...job, title: `${nameOf(g, w)} ${SYM_LABEL[sym]}`, src: w, eff: p.challenge[sym]!, stage: 'cond', i: 0, picks: {}, cid: g.next++ })
 			g.jobs.splice(1, 0, ...add)
 			return 'ok'
 		}
@@ -2609,6 +2609,42 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			g.bonus = { ranger: r, boost: job.effort }
 			log(g, `${rangerName(g, r)} may take another test right after this one, with +${job.effort} effort.`)
 			return 'ok'
+		case 'climb': {
+			const got = refs(g, { r: 'choose', f: { words: ['ascent'] } }, job, key, 'Climb which ascent?')
+			if (!got) return 'wait'
+			const at = got[0]
+			if (at == null) {
+				log(g, `${title}: there is no ascent to climb.`)
+				return 'ok'
+			}
+			const role = g.rangers[r].roleUid
+			const name = nameOf(g, at)
+			const ways: { la: string; short: string; id: string; steps: Step[] }[] = [
+				{ la: `${name}: add 2 progress`, short: '2 progress', id: g.inst[at].id, steps: [] },
+				{ la: `Move your Ranger token to ${name}`, short: 'your token', id: g.inst[role].id, steps: [{ k: 'rangerToken', to: { r: 'that' } }] },
+			]
+			if (typeOf(g, at) === 'Feature') ways.push({ la: `Exhaust ${name}`, short: 'exhaust it', id: g.inst[at].id, steps: [{ k: 'exhaust', to: { r: 'that' } }] })
+			const [mine, asked] = [`${key}o`, `${key}w`]
+			const done = (job.picks[mine] ??= [])
+			if (job.picks[asked]) {
+				done.push(job.option ?? (job.asked === false ? 1 : 0))
+				delete job.picks[asked]
+				job.option = undefined
+				job.asked = undefined
+			}
+			if (done.length < job.effort) {
+				const sofar = done.length ? ` So far: ${done.map((k) => ways[k].short).join(', ')}.` : ''
+				g.queue.unshift({ kind: 'ask', title: job.title, text: `Choice ${done.length + 1} of ${job.effort} (you may choose the same again).${sofar}`, ranger: r, yes: ways[0].la, options: ways.map((w) => w.la), cards: ways.map((w) => w.id) })
+				job.picks[asked] = [-1]
+				return 'wait'
+			}
+			// all at once, the progress last, so that the ascent can't clear in between
+			const steps: Step[] = ways.flatMap((w, k) => (done.includes(k) ? w.steps : []))
+			const n = 2 * done.filter((k) => k === 0).length
+			if (n) steps.push({ k: 'addTok', what: 'progress', amt: { n }, to: { r: 'that' } })
+			g.jobs.splice(1, 0, { ...job, that: [at], eff: { text: '', pre: [], steps, auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
 		case 'pickOne': {
 			const from = s.from.filter((o) => !o.when || evalCond(g, o.when, job))
 			if (!job.picks[key]) {
@@ -3425,7 +3461,7 @@ function gearPlayed(g: Game, r: number, uid: number) {
 /** A challenge effect is about to resolve: may a card cancel it? null = waiting for the answer. */
 function guardChallenge(g: Game, job: Job): boolean | null {
 	const u = job.src
-	if (!job.chal || job.cid == null || u == null || !g.inst[u]) return false
+	if (job.cid == null || u == null || !g.inst[u] || (!job.chal && g.inst[u].kind !== 'weather')) return false
 	g.chal = g.chal ?? { asked: [], done: [] }
 	if (g.chal.asked.includes(job.cid)) return false
 	for (const a of attachments(g, u)) {
@@ -3442,6 +3478,20 @@ function guardChallenge(g: Game, job: Job): boolean | null {
 		log(g, `${nameOf(g, a.uid)} cancels ${job.title}.`)
 		return true
 	}
+	// Extraspatial Veil: "Use 1 shift: Before a challenge effect on the weather would resolve, cancel that effect."
+	if (g.inst[u].kind === 'weather')
+		for (const v of zoneCards(g, 'player')) {
+			if (v.id !== VEIL || v.faceDown || v.tokens < 1) continue
+			const yes = askOnce(g, job, `guard${v.uid}`, `${job.title}: ${job.eff.text}`, `${nameOf(g, v.uid)}: use 1 shift to cancel it`, `${nameOf(g, u)}: let it resolve`)
+			if (yes === null) {
+				if (g.queue[0]?.kind === 'ask' && v.owner != null) g.queue[0].ranger = v.owner
+				return null
+			}
+			if (!yes) continue
+			v.tokens--
+			log(g, `${nameOf(g, v.uid)} cancels ${job.title}.`)
+			return true
+		}
 	g.chal.asked.push(job.cid)
 	return false
 }
@@ -7537,6 +7587,8 @@ function flip(g: Game, uid: number) {
 	if (i.kind === 'mission') missionFlipped(g, i)
 	// Storm Regulator: "After the weather flips, add 1 power to this feature."
 	if (i.kind === 'weather') for (const s of inPlay(g)) if (s.id === STORM_REGULATOR && !s.faceDown) addTokens(g, s.uid, 'tokens', 1)
+	// Extraspatial Veil: "After the weather flips, add 1 shift to this gear."
+	if (i.kind === 'weather') for (const v of zoneCards(g, 'player')) if (v.id === VEIL && !v.faceDown) addTokens(g, v.uid, 'tokens', 1)
 	if (i.id in FLIPS_AT) heartFlipped(g, uid)
 	// Biscuit Basket: the mission becomes a gear; "choose a Ranger to equip it"
 	if (i.kind === 'mission' && c.B.type === 'Gear') {

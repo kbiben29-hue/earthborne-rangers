@@ -159,3 +159,6 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   campaign tracker ("Effigy: Umbra") and is back at the Lodge on every visit. Details: `docs/storm.md`.
 - [x] (2026-12-31) **19a. Beings.** Prismatic Elk, Snowtrodding Hare, Viv Terra, Nimbus Spirit (04097 and the reward 04113) and Remi Byrd play themselves. The bot stops
   116 times instead of 279 (79 instead of 185 with all Valley boxes). Entries 233, 241, 242 and 243 are still read by hand (step 21). Details: `docs/storm.md`.
+- [x] (2026-12-31) **19b. Its Ranger gear.** Climbing Harness and Extraspatial Veil (04111, 04115) play themselves. Of the other two rewards, Memlev Snowshoes (04112)
+  already did; Aspect of the Elk (04114) lost its 2 progress, now fixed. The bot stops 80 times instead of 116 (53 instead of 79 with all Valley boxes), only for
+  entries. Details: `docs/storm.md`.
