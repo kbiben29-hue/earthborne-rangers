@@ -80,7 +80,7 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 
 export interface Goal {
 	/** boxes: bubbles checked off; power: on the location; fungi: in play; sabotage: on the Heart; bare: 1 when the Prototype has no vines left; prey: cards set aside with it; notes: SECRETS written on the tracker; olyv: 1 while Olyv is in play. */
-	what: 'progress' | 'tokens' | 'rangers' | 'grounds' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare' | 'notes' | 'olyv'
+	what: 'progress' | 'tokens' | 'rangers' | 'grounds' | 'summit' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare' | 'notes' | 'olyv'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
@@ -121,6 +121,7 @@ export const GOALS: Record<string, Goal> = {
 	'04031B': { what: 'tokens', n: 3, entry: '1.211', pack: 'SiB' }, // Fun and Games: time
 	'04032B': { what: 'olyv', n: 1, entry: '1.214', pack: 'SiB' }, // Letter from Bo
 	'04035A': { what: 'prey', n: 2, entry: '1.218', pack: 'SiB' }, // Tracking Destruction: features set aside
+	'04105A': { what: 'summit', n: 1, entry: '1.227', pack: 'SoS' }, // To the Summit: Snow-Capped Summit in play
 }
 /** The Valley's Secrets: the thirteen things to have written on the campaign tracker, in capitals without punctuation. */
 export const SECRETS = [

@@ -27,6 +27,10 @@ export const ELK = '04098'
 export const VEIL = '04115'
 export const NEW_LINE = 'FIRED A NEW LINE'
 
+/** To the Summit / On the Line: the mission, and the feature its tests belong to. */
+export const ON_THE_LINE = '04105'
+export const STANCHION = '01274'
+
 /** Storm Brewing: where the weather is localized, by days since the mission was received. */
 export const BREWING = '04104'
 export const SNOW = '04103'
@@ -206,6 +210,11 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 	// Storm Brewing (localWeather() and afterMulligans() in engine.ts)
 	'04104A:morning': built('', []),
 	'04104B:morning': built('', []),
+	// On the Line (its tests belong to Spiderline Stanchion: givesTest(), lineShut(); the first three only open the next one: commit())
+	'04105B:test0': built('Spot, the test below it, can be performed.', []),
+	'04105B:test1': built('Visualize, the test below it, can be performed.', []),
+	'04105B:test2': built('Fire, the test below it, can be performed.', []),
+	'04105B:test3': built('Read [guide] 1.228A.', [{ k: 'guide', entry: '1.228A' }]),
 	// Extraspatial Veil
 	'04115A:ab0': built('', []),
 	'04115A:ab1': built('', []),

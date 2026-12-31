@@ -716,3 +716,81 @@ test('Storm Brewing: the snow falls at once when you receive it there; entry 246
 	}
 	assert.deepEqual([3, 2, 1].map(entries), [false, true, true])
 })
+
+// ---------------------------------------------------------------- missions (20a2): To the Summit / On the Line
+
+const LINE = '04105'
+/** Two Rangers with this side of the mission; `m` is its uid. */
+const lineDay = (loc: string, side: 'A' | 'B') => {
+	const g = structuredClone(newDay({ seed: 5, day: 3, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'mountain_pass', weather: SUNNY, missions: [{ id: LINE, side, day: 2 }], packs: ['SoS'] }))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	Object.assign(g, { phase: 'turns', queue: [], jobs: [] })
+	for (const R of g.rangers) {
+		R.deck.push(...R.fatigue.splice(0))
+		R.injuries = 0
+		R.energy = { AWA: 5, FIT: 5, SPI: 5, FOC: 5 }
+		while (R.hand.length < 6) R.hand.push(R.deck.shift()!)
+	}
+	return { g, m: g.missions.find((u) => g.inst[u].id === LINE)! }
+}
+const lineTests = (g: Game, st: number, r = 0) => availableTests(g, r).filter((t) => t.src === st && typeof t.test === 'string' && t.test.startsWith('m'))
+
+test('To the Summit: Snow-Capped Summit in play is the goal, once', () => {
+	const { g } = lineDay(PEAK, 'A')
+	assert.ok(!nudge(g).queue.some((q) => q.kind === 'guide'))
+	putPathInPlay(g, SUMMIT, 0, 'draws')
+	const read = (x: Game) => x.queue.concat(x.jobs as never[]).filter((q) => q.kind === 'guide' && q.entry === '1.227' && q.pack === 'SoS').length
+	const met = nudge(g)
+	assert.equal(read(met), 1)
+	assert.equal(read(nudge(met)), 1)
+})
+
+test("On the Line: the Stanchion's four tests, each after the one above it", () => {
+	const { g: g0, m } = lineDay(PEAK, 'B')
+	const st = put(g0, STANCHION)
+	const names = (g: Game, r = 0) => lineTests(g, st, r).map((t) => t.name)
+	assert.ok(!/"k":"manual"/.test(JSON.stringify(parsedOf(LINE, 'B').tests)))
+	assert.deepEqual(lineTests(g0, st).map((t) => [t.name, t.diff]), [['Climb', 2]])
+	// not on the mission itself, nor anywhere but Sentinel Peak
+	assert.ok(!availableTests(g0, 0).some((t) => t.src === m))
+	const away = lineDay('01380', 'B')
+	assert.deepEqual(lineTests(away.g, put(away.g, STANCHION)), [])
+	/** Performs test k with this much added effort, then clears what the challenge card left. */
+	const perform = (g: Game, k: number, extra = 9) => {
+		g = structuredClone(g)
+		Object.assign(g.rangers[0], { energy: { AWA: 5, FIT: 5, SPI: 5, FOC: 5 } })
+		const t = apply(g, { t: 'test', ranger: 0, src: st, test: `m${m}.${k}` } as never)
+		const q = t.queue[0]
+		assert.ok(q.kind === 'test' && q.diff === 2)
+		const x = apply(t, { t: 'commit', energy: 1, discards: [], extra } as never)
+		const read = x.queue.some((p) => p.kind === 'guide' && p.entry === '1.228A') || JSON.stringify(x.jobs).includes('1.228A')
+		return { x: structuredClone(Object.assign(x, { queue: [], jobs: [], phase: 'turns', lastTurn: null })) as Game, read }
+	}
+	const no = (g: Game, k: number, why: RegExp) => assert.match(String(tryApply(g, { t: 'test', ranger: 0, src: st, test: `m${m}.${k}` } as never).err), why)
+	no(g0, 1, /Climb first/)
+	const slip = perform(g0, 0, -9).x
+	assert.deepEqual([names(slip), slip.rangers[0].injuries], [['Climb'], 1])
+	let g = perform(g0, 0).x
+	assert.deepEqual([names(g), g.rangers[0].injuries], [['Climb', 'Spot'], 0])
+	// a being within reach of this Ranger, unless it's friendly or elsewhere
+	const near = structuredClone(g)
+	const hare = put(near, HARE)
+	Object.assign(near.inst[hare], { zone: 'reach', owner: 0 })
+	assert.deepEqual([names(near), names(near, 1)], [['Climb'], ['Climb', 'Spot']])
+	no(near, 1, /isn't friendly/)
+	g = perform(g, 1).x
+	while (g.rangers[0].hand.length < 5) g.rangers[0].hand.push(g.rangers[0].deck.shift()!)
+	assert.ok(names(g).includes('Visualize') && !names(g).includes('Fire'))
+	const few = structuredClone(g)
+	few.rangers[0].deck.push(...few.rangers[0].hand.splice(4))
+	no(few, 2, /5 or more/)
+	// a saved game remembers how far the Rangers got
+	g = reopened(perform(g, 2).x)
+	assert.ok(names(g).includes('Fire'))
+	const storm = structuredClone(g)
+	Object.assign(storm.inst[storm.weather[0]], { id: '01375', side: 'B' })
+	assert.ok(traitsOf(storm, storm.weather[0]).includes('inclement'))
+	no(storm, 3, /inclement/)
+	assert.equal(perform(g, 3, -9).read, false)
+	assert.equal(perform(g, 3).read, true)
+})

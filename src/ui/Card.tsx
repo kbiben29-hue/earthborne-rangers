@@ -97,7 +97,7 @@ export function CardTile({
 				{Object.entries(inst.marks ?? {}).map(([k, n]) =>
 					n ? (
 						<span key={k} className="badge tok" title={`${k[0].toUpperCase()}${k.slice(1)} (a mission’s tokens)`}>
-							{k === 'voice' ? '🗣 voice' : `${n} ${k}`}
+							{k === 'voice' ? '🗣 voice' : k === 'line' ? `${n}/4` : `${n} ${k}`}
 						</span>
 					) : null,
 				)}

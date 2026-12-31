@@ -31,3 +31,7 @@
   built, so the Snowdrift joins it) and as you receive the mission. The day's own weather waits in `g.daySky` with its tokens. Entry 246.2: `afterMulligans()`.
 - Our readings there (the box's rules sheet isn't in the repo): localized weather replaces the day's weather and isn't added to it; it stays the same card from one snowy place to the
   next; if something else changed the weather meanwhile, that stays; 246.2 comes from the tenth day on, each morning while the mission is still there.
+- **To the Summit / On the Line** (20a2): goal `summit` in `GOALS`. The Stanchion's tests come through `givesTest()`; `lineShut()` says why one can't be performed yet; the mark `line` on the
+  mission = tests passed, set in `commit()`. `perRanger()` = a test difficulty printed as "n[per_ranger]", for any card.
+- Our readings there: tests passed stay passed for the rest of the day, even if you travel, and start over the next day (the card has no bubbles to check off); a passed test can be
+  performed again; "within reach" is of the Ranger performing the test.

@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { BREWING, DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, PEAK, RIFT, SNOW, STORM_REGULATOR, stormReaches, VEIL, TREEHOUSE } from './storm'
+import { BREWING, DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, ON_THE_LINE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, stormReaches, SUMMIT, VEIL, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -1606,8 +1606,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			const src = job.src
 			const td = src != null && g.inst[src] ? P(g, src).momentTests?.[s.i] : undefined
 			if (!td) return 'ok'
-			const inclement = g.weather.some((u) => g.inst[u] && traitsOf(g, u).includes('inclement'))
-			const diff = td.inclement != null && inclement ? td.inclement : td.diff === 'X' ? 1 : td.diff
+			const diff = td.inclement != null && inclement(g) ? td.inclement : td.diff === 'X' ? 1 : td.diff
 			const who = s.group ? (g.rangers[r].energy[td.aspect] > 0 ? r : g.rangers.findIndex((R) => R.energy[td.aspect] > 0)) : g.rangers[r].energy[td.aspect] > 0 ? r : -1
 			if (who < 0) {
 				log(g, `${s.group ? 'No Ranger has' : `${rangerName(g, r)} has no`} ${td.aspect} energy for ${td.name}: the test fails.`)
@@ -4017,6 +4016,7 @@ function missionFlipped(g: Game, m: Inst) {
 	Object.assign(m, { progress: 0, tokens: 0, told: false })
 	delete m.prey
 	delete m.saved
+	delete m.marks?.line
 	for (const R of g.rangers) if (R.token === m.uid) R.token = null
 	if (m.attachedTo != null) removeInst(g, m.uid, 'discard')
 	// Lure / Confront and Accommodation / Intervention stay the same line on the tracker
@@ -4355,7 +4355,7 @@ const mirthful = (g: Game) => Object.values(g.inst).filter((i) => (i.marks?.mirt
 /** Fun and Games: "[progress] cannot be added or moved to humans with mirth on them." */
 const merry = (g: Game, uid: number) => mark(g, uid, 'mirth') > 0 && !!mission(g, '04031B') && traitsOf(g, uid).includes('human')
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK]
+const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK, ON_THE_LINE + 'B']
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
 		// The Festivities Begin: "While Festival Grounds has no tasks remaining on it, it gains the following test"
@@ -4363,6 +4363,9 @@ function givesTest(g: Game, m: Inst, uid: number): boolean {
 			return g.inst[uid].id === GROUNDS && !g.inst[uid].faceDown && !g.inst[uid].tokens
 		case '04032A':
 			return mark(g, uid, 'letter') > 0
+		// On the Line: "While you are at Sentinel Peak, Spiderline Stanchion gains the following tests"
+		case ON_THE_LINE + 'B':
+			return g.inst[uid].id === STANCHION && !g.inst[uid].faceDown && g.inst[g.location].id === PEAK
 		case '04033B':
 			return pollenOn(g.inst[uid]) > 0
 		case '04035B':
@@ -4385,6 +4388,20 @@ function givesTest(g: Game, m: Inst, uid: number): boolean {
 	}
 	return false
 }
+/** On the Line: why Ranger r can't perform this test of it now ('' = they can). The mark `line` = how many of its tests have been passed today. */
+function lineShut(g: Game, m: Inst, r: number, test: number): string {
+	if (m.id + m.side !== ON_THE_LINE + 'B') return ''
+	const tests = P(g, m.uid).tests
+	if (test > mark(g, m.uid, 'line')) return `A Ranger has to succeed at ${tests[test - 1]?.name} first.`
+	if (test === 1 && onTable(g).some((i) => areaOf(g, i.uid) === `reach:${r}` && typeOf(g, i.uid) === 'Being' && !has(g, i.uid, 'Friendly'))) return `${rangerName(g, r)} has a being within reach that isn't friendly.`
+	if (test === 2 && g.rangers[r].hand.length < 5) return `${rangerName(g, r)} needs 5 or more cards in hand.`
+	if (test === 3 && inclement(g)) return 'The weather is inclement.'
+	return ''
+}
+const LINE_NEXT = ['Spot (with no beings within reach that aren\'t friendly)', 'Visualize (with 5 or more cards in hand)', 'Fire (when the weather is not inclement)']
+const inclement = (g: Game) => g.weather.some((u) => g.inst[u] && traitsOf(g, u).includes('inclement'))
+/** A printed difficulty of "n[per_ranger]". */
+const perRanger = (g: Game, t: TestDef) => (typeof t.diff === 'number' && /: \w+ \[\d+\[per_ranger\]\]/.test(t.raw) ? t.diff * nRangers(g) : t.diff)
 /** Unstable Ziggurat: "While your [ranger] is on this structure, you can perform the following test" (Redirect). */
 const offPerch = (g: Game, r: number, uid: number, test: number) => g.inst[uid]?.id === ZIGGURAT && test === 1 && g.rangers[r].token !== uid
 /** Why a mission's own test can't be performed now ('' = it can). */
@@ -4548,8 +4565,10 @@ function legacySubjectClears(g: Game, m: Inst, i: Inst, how: 'progress' | 'harm'
 	}
 	return null
 }
-function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv' | 'grounds'): number {
+function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv' | 'grounds' | 'summit'): number {
 	switch (what) {
+		case 'summit':
+			return inPlay(g).some((i) => i.id === SUMMIT && !i.faceDown) ? 1 : 0
 		case 'grounds':
 			return g.rangers.every((R) => R.token != null && g.inst[R.token]?.id === GROUNDS) ? 1 : 0
 		case 'olyv':
@@ -6566,7 +6585,7 @@ export function availableTests(g: Game, r: number): TestChoice[] {
 		if (g.rangers[r].spiritspeak && !isSpirit(g, i.uid)) continue
 		if (i.zone === 'player' && i.owner !== r) continue
 		if (i.zone === 'attached' && i.attachedTo != null && g.inst[i.attachedTo]?.zone === 'player' && g.inst[i.attachedTo]?.owner !== r) continue
-		for (const m of missionsUp(g)) if (givesTest(g, m, i.uid)) P(g, m.uid).tests.forEach((t, k) => out.push({ src: i.uid, test: `m${m.uid}.${k}`, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
+		for (const m of missionsUp(g)) if (givesTest(g, m, i.uid)) P(g, m.uid).tests.forEach((t, k) => !lineShut(g, m, r, k) && out.push({ src: i.uid, test: `m${m.uid}.${k}`, name: t.name, aspect: t.aspect, approach: t.approach, diff: perRanger(g, t), needsTarget: null }))
 		if (!testOpen(g, i.uid) || GIVERS.includes(g.inst[i.uid].id + g.inst[i.uid].side)) continue
 		P(g, i.uid).tests.forEach((t, k) => !offPerch(g, r, i.uid, k) && !riftShut(g, i.uid, k) && out.push({ src: i.uid, test: k, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
 	}
@@ -6615,6 +6634,8 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	if (gained) {
 		const m = g.inst[Number(gained[1])]
 		if (!m || !g.inst[it.src!] || !givesTest(g, m, it.src!)) return 'That card no longer has this test.'
+		const not = lineShut(g, m, r, Number(gained[2]))
+		if (not) return not
 		it = { ...it, src: m.uid, test: Number(gained[2]), target: it.src }
 	}
 	let aspect: Aspect, approach: string, name: string, diff: number | 'X'
@@ -6638,6 +6659,7 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 		if (noCards(g, it.src)) return `${nameOf(g, it.src)} has no card attached.`
 		if (!testOpen(g, it.src)) return shut(g, it.src) && shapeOf(g, it.src) ? `${nameOf(g, it.src)} already has a being attached.` : missionShut(g, it.src) ? missionShut(g, it.src) : g.inst[it.src].kind === 'mission' ? `${nameOf(g, it.src)} has this test only at a non-pivotal location.` : `${nameOf(g, it.src)} has this test only while it is illuminated.`
 		;({ aspect, approach, name, diff } = t)
+		diff = perRanger(g, t)
 		if (target == null && g.inst[it.src].zone !== 'player') target = it.src
 		if (t.use && g.inst[it.src].tokens < t.use) return `${nameOf(g, it.src)} has no tokens left to use.`
 	}
@@ -7382,6 +7404,12 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 		const name = `${nameOf(g, pr.src)}: ${t.name}`
 		if (success) addJob(g, { title: name, eff: t.success, src: pr.src, ...base0 })
 		else if (t.fail) addJob(g, { title: `${name} (failed)`, eff: t.fail, src: pr.src, ...base0 })
+		// On the Line: this test passed opens the next one, for the rest of the day
+		const line = g.inst[pr.src]
+		if (success && line.id + line.side === ON_THE_LINE + 'B' && mark(g, line.uid, 'line') === pr.test && pr.test < 3) {
+			line.marks = { ...line.marks, line: pr.test + 1 }
+			log(g, `${nameOf(g, line.uid)}: ${t.name} is done. Next on ${card(STANCHION).name}: ${LINE_NEXT[pr.test]}.`)
+		}
 		if (t.always) addJob(g, { title: name, eff: t.always, src: pr.src, ...base0 })
 		// Silaro's Fastidiousness: once the test's effect, and what it cleared, are done
 		if (success)

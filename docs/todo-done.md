@@ -164,3 +164,6 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   entries. Details: `docs/storm.md`.
 - [x] (2026-12-31) **20a1. Mission: Storm Brewing** (04104; step 20a was split in three). Its places have Pristine Snow while you are there, more of them as the days pass,
   and the day's own weather comes back when you leave; entry 246.2 is offered after ten days (still read by hand, step 21b). Our reading of "localized weather": `docs/storm.md`.
+- [x] (2026-12-31) **20a2. Mission: To the Summit / On the Line** (04105). Snow-Capped Summit in play offers entry 1.227; at Sentinel Peak the Spiderline Stanchion has Climb, Spot,
+  Visualize and Fire, each once the one above it is passed, and Fire offers entry 1.228A. Both entries are still read by hand, so the mission is flipped by hand too (step 21b).
+  The bot's counts didn't move (80 and 53). Our readings: `docs/storm.md`.
