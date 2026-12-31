@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { CARDS, CHALLENGE, PREBUILT } from '../data/data'
 import { addJob, apply, attachments, availableTests, commonTargetOk, inPlay, migrate, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, textOf, traitsOf, tryApply, typeOf } from './engine'
 import { finishDay, newCampaign } from '../campaign/campaign'
-import { STORM_BUILT } from './storm'
+import { STORM_BUILT, stormReaches } from './storm'
 import type { Effect } from './dsl'
 import type { Game } from './types'
 
@@ -648,4 +648,71 @@ test('Extraspatial Veil: a shift each time the weather flips, and 1 cancels a ch
 	for (; asked < signs && all.queue[0]?.kind === 'ask' && all.queue[0].yes?.startsWith(CARDS[VEIL].name); asked++) all = answer(all, true)
 	assert.ok(asked > 0)
 	assert.equal(all.inst[veil].tokens, 2 - asked)
+})
+
+// ---------------------------------------------------------------- missions (20a1): Storm Brewing
+
+const [BREWING, SNOW, SUNNY] = ['04104', '04103', '01373']
+/** The start of day 12 with Storm Brewing received on `since`. */
+const stormDay = (loc: string, since: number | null, weather = SUNNY) =>
+	structuredClone(newDay({ seed: 5, day: 12, rangers: [ranger('UndauntedSeeker', 'Ash')], location: loc, terrain: 'mountain_pass', weather, missions: since === null ? [] : [{ id: BREWING, day: since }], packs: ['SoS'] }))
+const skyOf = (g: Game) => g.inst[g.weather[0]]
+const travel = (g: Game, to: string, camp = false) => {
+	g = structuredClone(g)
+	Object.assign(g, { phase: 'travel', queue: [], jobs: [] })
+	g.inst[g.location].progress = 99
+	const link = CARDS[g.inst[g.location].id].links!.find((l) => l.to === to)!
+	return apply(g, { t: 'travel', to, path: link.path, camp } as never)
+}
+
+test('Storm Brewing: the snow spreads with the days, and nothing on the card is by hand', () => {
+	for (const s of ['A', 'B'] as const) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(BREWING, s))))
+	const at = (days: number) => Object.values(CARDS).filter((c) => c.type === 'Location' && stormReaches(c.id, days)).length
+	assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 30].map(at), [4, 4, 7, 7, 9, 9, 13, 13])
+	assert.ok(stormReaches(PEAK, 0) && !stormReaches('01378', 5) && stormReaches('01378', 6))
+})
+
+test('Storm Brewing: a day begun in the storm has Pristine Snow, with its Snowdrift in the path deck', () => {
+	const g = stormDay(PEAK, 12)
+	assert.deepEqual([skyOf(g).id, skyOf(g).tokens, g.weather.length], [SNOW, 4, 1])
+	assert.ok(g.pathDeck.includes(DRIFT))
+	const dry = stormDay(PEAK, null)
+	assert.deepEqual([skyOf(dry).id, dry.daySky, dry.pathDeck.includes(DRIFT)], [SUNNY, undefined, false])
+	// Lone Tree Station: from the sixth day
+	assert.deepEqual([7, 6].map((d) => skyOf(stormDay('01378', d)).id), [SUNNY, SNOW])
+	// it snows everywhere that day: nothing to set aside
+	assert.equal(stormDay(PEAK, 12, SNOW).daySky, undefined)
+})
+
+test("Storm Brewing: the day's weather waits outside the storm with its tokens", () => {
+	const near = Object.values(CARDS).find((c) => c.type === 'Location' && !stormReaches(c.id, 0) && c.links?.some((l) => stormReaches(l.to, 0)))!
+	const inside = near.links!.find((l) => stormReaches(l.to, 0))!.to
+	const g = stormDay(near.id, 12)
+	skyOf(g).tokens = 2
+	const there = travel(g, inside)
+	assert.deepEqual([skyOf(there).id, there.daySky?.id, there.daySky?.tokens, there.pathDeck.concat(inPlay(there).map((i) => i.id)).includes(DRIFT)], [SNOW, SUNNY, 2, true])
+	// a saved game in the storm opens again; from one snowy place to the next it's the same snow
+	const saved = reopened(there)
+	const next = CARDS[inside].links!.find((l) => stormReaches(l.to, 0))
+	skyOf(saved).side = 'B'
+	if (next) assert.equal(travel(saved, next.to).weather[0], saved.weather[0])
+	const back = travel(saved, near.id)
+	assert.deepEqual([skyOf(back).id, back.daySky], [SUNNY, undefined])
+	// the weather was changed for good meanwhile: that one stays
+	const changed = travel(apply(structuredClone(there), { t: 'manual', op: { op: 'weather', id: '01374' } }), near.id)
+	assert.deepEqual([skyOf(changed).id, changed.daySky], ['01374', undefined])
+	// making camp there: the day is over, nothing changes any more
+	assert.equal(skyOf(travel(g, inside, true)).id, SUNNY)
+})
+
+test('Storm Brewing: the snow falls at once when you receive it there; entry 246.2 after ten days', () => {
+	const g = stormDay(PEAK, null)
+	const got = apply(g, { t: 'manual', op: { op: 'mission', id: BREWING } })
+	assert.deepEqual([skyOf(got).id, got.daySky?.id], [SNOW, SUNNY])
+	const entries = (since: number) => {
+		let d = stormDay('01382', since)
+		d = apply(d, { t: 'keep', ranger: 0 })
+		return JSON.stringify(d.queue).includes('"246.2"')
+	}
+	assert.deepEqual([3, 2, 1].map(entries), [false, true, true])
 })

@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, PEAK, RIFT, STORM_REGULATOR, VEIL, TREEHOUSE } from './storm'
+import { BREWING, DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, PEAK, RIFT, SNOW, STORM_REGULATOR, stormReaches, VEIL, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -3969,8 +3969,32 @@ function arrivedWith(g: Game, m: Inst): boolean | undefined {
 	if (m.id + m.side === '04034B') return inPlay(g).some((i) => i.id === RAEMON)
 	return undefined
 }
+/** Localized weather (Storm Brewing): Pristine Snow while you are there; the day's own weather waits, tokens and all. */
+function localWeather(g: Game) {
+	const at = g.inst[g.location].id
+	const now = g.inst[g.weather[0]]
+	const local = missionsUp(g).some((m) => m.id === BREWING && stormReaches(at, daysSince(g, m)))
+	const put = (id: string, side: 'A' | 'B') => {
+		for (const u of g.weather) delete g.inst[u]
+		g.weather = [addInst(g, id, 'surroundings', null, 'weather', side)]
+		return g.inst[g.weather[0]]
+	}
+	if (local && !g.daySky && now && now.id !== SNOW) {
+		g.daySky = { id: now.id, side: now.side, tokens: now.tokens }
+		log(g, `The storm hangs over ${card(at).name}: the weather here is ${nameOf(g, put(SNOW, 'A').uid)}.`)
+	} else if (!local && g.daySky) {
+		const { id, side, tokens } = g.daySky
+		delete g.daySky
+		// (something else may have changed the weather meanwhile: that stays)
+		if (now?.id !== SNOW) return
+		const back = put(id, side)
+		back.tokens = tokens
+		log(g, `Out of the storm, the weather is ${nameOf(g, back.uid)} again.`)
+	}
+}
 /** A mission card was just added by the guide. */
 function missionGained(g: Game, m: Inst) {
+	if (m.id === BREWING) localWeather(g)
 	const act = (a: MissionAct) => addJob(g, { title: nameOf(g, m.uid), eff: { text: '', pre: [], steps: [{ k: 'mission', act: a }], auto: true }, src: m.uid, ranger: g.lead })
 	if (/The attached (being|feature) gains Persistent/i.test(textOf(g, m.uid)) && !isRescue(m)) act('help')
 	if (isRescue(m) || (m.id === '03374' && m.side === 'B')) return act('bringAttach')
@@ -8459,6 +8483,7 @@ function goTo(g: Game, to: string, path: string, camp: boolean) {
 		endDay(g, `You make camp at ${card(to).name}.`, true)
 		return
 	}
+	localWeather(g)
 	fire(g, { e: 'travel', ranger: g.lead })
 	buildPathDeck(g, to, path)
 	arrive(g, to, true)
@@ -8673,6 +8698,7 @@ export function newDay(s0: DaySetup): Game {
 	// Rulebook, Setup step 6: read the entries listed above the current day
 	for (const e of s.entries ?? []) g.queue.push({ kind: 'guide', entry: e, ...(guideOf(e) && s.packs?.includes(guideOf(e)!) ? { pack: guideOf(e) } : {}), why: e === '1' && s.day === 1 ? 'The start of the campaign' : `Listed above day ${s.day} on the campaign tracker${flee && e === '1.129' ? ' (the game adds the mission and leaves the Heart out)' : ''}` })
 	if (flee) gainMission(g, '03372')
+	localWeather(g)
 	buildPathDeck(g, s.location, s.terrain)
 	g.rangers.forEach((_, r) => g.queue.push({ kind: 'mulligan', ranger: r }))
 	return g
@@ -8685,6 +8711,8 @@ function afterMulligans(g: Game) {
 		const sd = P(g, u).startOfDay
 		if (sd) addJob(g, { title: `${nameOf(g, u)}: start of day`, eff: sd, src: u, ranger: g.lead })
 	}
+	const brewing = missionsUp(g).find((i) => i.id === BREWING)
+	if (brewing && daysSince(g, brewing) >= 10) missionEntry(g, '246.2', `${nameOf(g, brewing.uid)}: start of the day (${shortDays(g, brewing)})`, false, 'SoS')
 	legacyMorning(g)
 	// Rescue: "Start of the Day: [guide] 1.47": the person enters play with the mission attached
 	const m = mission(g, '01429B')

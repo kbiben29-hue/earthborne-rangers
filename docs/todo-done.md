@@ -162,3 +162,5 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
 - [x] (2026-12-31) **19b. Its Ranger gear.** Climbing Harness and Extraspatial Veil (04111, 04115) play themselves. Of the other two rewards, Memlev Snowshoes (04112)
   already did; Aspect of the Elk (04114) lost its 2 progress, now fixed. The bot stops 80 times instead of 116 (53 instead of 79 with all Valley boxes), only for
   entries. Details: `docs/storm.md`.
+- [x] (2026-12-31) **20a1. Mission: Storm Brewing** (04104; step 20a was split in three). Its places have Pristine Snow while you are there, more of them as the days pass,
+  and the day's own weather comes back when you leave; entry 246.2 is offered after ten days (still read by hand, step 21b). Our reading of "localized weather": `docs/storm.md`.

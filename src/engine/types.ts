@@ -215,6 +215,8 @@ export interface Game {
 	terrain: string
 	/** Legacy of the Ancestors: today's weather on the Valley map and on the arcology maps (swapped when you cross over). */
 	skies?: { valley: { id: string; side: 'A' | 'B' }; under: { id: string; side: 'A' | 'B' } }
+	/** Shadow of the Storm: the day's own weather, set aside while you are where the weather is localized. */
+	daySky?: { id: string; side: 'A' | 'B'; tokens: number }
 	/** The location the Rangers last travelled from. */
 	from?: string | null
 	/** Notable events on the campaign tracker when the day began. */

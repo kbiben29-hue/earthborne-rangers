@@ -27,6 +27,17 @@ export const ELK = '04098'
 export const VEIL = '04115'
 export const NEW_LINE = 'FIRED A NEW LINE'
 
+/** Storm Brewing: where the weather is localized, by days since the mission was received. */
+export const BREWING = '04104'
+export const SNOW = '04103'
+const BREWING_AT: [days: number, places: string[]][] = [
+	[0, [PEAK, '04080', '04079', '04081']], // Sentinel Peak, The Undergrove, Arbor Mists, Nimbus Facility
+	[2, ['04077', LODGE, OTHERWOODS]], // Crystal Basin, Terra Lodge, The Otherwoods
+	[4, ['01380', '01379']], // Atrox Mountain, Northern Outpost
+	[6, ['01378', '01381', '01382', '01377']], // Lone Tree Station, Golden Shore, Mount Nim, White Sky
+]
+export const stormReaches = (loc: string, days: number) => BREWING_AT.some(([from, places]) => days >= from && places.includes(loc))
+
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
 const self = { r: 'self' } as const
 const w = (...words: string[]): Filter => ({ words })
@@ -192,6 +203,9 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 	'04114A:ab0': built('Ready the attached being or add 2[progress] to it.', [
 		{ k: 'either', a: [{ k: 'ready', to: { r: 'host' } }], b: [{ k: 'addTok', what: 'progress', amt: { n: 2 }, to: { r: 'host' } }], la: 'Ready the attached being', lb: 'Add 2[progress] to it' },
 	]),
+	// Storm Brewing (localWeather() and afterMulligans() in engine.ts)
+	'04104A:morning': built('', []),
+	'04104B:morning': built('', []),
 	// Extraspatial Veil
 	'04115A:ab0': built('', []),
 	'04115A:ab1': built('', []),

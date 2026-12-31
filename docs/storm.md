@@ -27,3 +27,7 @@
   lets "ascent" find the location, as "trail" does. Extraspatial Veil: its shift in `flip()`, cancelling in `guardChallenge()`, also for `weatherChallenges` (Ominous Skies).
 - Our readings there: an option may be chosen again even if it does nothing more; Climb can be tried with no ascent in play, and the piton is spent; the Veil's own Ranger is
   asked before every challenge effect on the weather that would happen, good ones too, but only with a shift on it.
+- **Storm Brewing** (20a1): `stormReaches()` = where the snow is, by days; `localWeather()` in engine.ts swaps the weather as the day begins, as you arrive (before the path deck is
+  built, so the Snowdrift joins it) and as you receive the mission. The day's own weather waits in `g.daySky` with its tokens. Entry 246.2: `afterMulligans()`.
+- Our readings there (the box's rules sheet isn't in the repo): localized weather replaces the day's weather and isn't added to it; it stays the same card from one snowy place to the
+  next; if something else changed the weather meanwhile, that stays; 246.2 comes from the tenth day on, each morning while the mission is still there.
