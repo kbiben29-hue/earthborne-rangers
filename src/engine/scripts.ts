@@ -10,7 +10,7 @@ import { LEGACY_BUILT, LEGACY_REWRITE } from './loamissions'
 import { MISSION_BUILT } from './missions'
 import { CORE_BUILT } from './rangercards'
 import { SPIRE_BUILT } from './spire'
-import { STORM_BUILT } from './storm'
+import { MIST, STORM_BUILT } from './storm'
 import { effect, sentence, type Effect, type StepWhen } from './dsl'
 import type { Parsed, Sym } from './text'
 
@@ -265,6 +265,11 @@ export function scriptFor(id: string, side: 'A' | 'B', p: Parsed) {
 	// "Discard this gear from play to …": something to do with it, like an Exhaust ability
 	const use = CORE_BUILT[`${key}:use`]?.()
 	if (use) p.abilities.push({ kind: 'exhaust', text: use.text, effect: use })
+	// Beyond the Mist: its icon lines belong to its Response (CLEARED_FOG), they aren't challenge effects of the mission
+	if (id === MIST) {
+		p.abilities = []
+		p.challenge = {}
+	}
 	const bc = BY_CHALLENGE[key]
 	if (bc) {
 		const steps = (t: string): StepWhen[] => t.split(/,\s*then\s+|\.\s*/).filter(Boolean).flatMap((x) => sentence(x) ?? [])

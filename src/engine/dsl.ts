@@ -342,6 +342,8 @@ export type Step =
 	| { k: 'travelOn' }
 	/** Transdimensional Rift: look at as many of its facedown challenge cards as your effort, and discard any of them. */
 	| { k: 'studyRift' }
+	/** Beyond the Mist: the Deep Fog being cleared is shuffled into the path deck instead of discarded. */
+	| { k: 'fogBack' }
 	/** Terra Lodge: exhaust an effigy. 'regale' = progress here equal to your effort and its presence; 'soothe' = you may, for 1 fatigue. */
 	| { k: 'effigy'; act: 'regale' | 'soothe' }
 	/** Remi Byrd: another test after this one, with this test's effort added. */

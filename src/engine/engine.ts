@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { BREWING, DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, ON_THE_LINE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, stormReaches, SUMMIT, VEIL, TREEHOUSE } from './storm'
+import { BREWING, CLEARED_FOG, DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, MIST, MIST_AT, ON_THE_LINE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, stormReaches, SUMMIT, VEIL, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -3130,6 +3130,11 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			else if (job.src != null && g.inst[job.src]) addTokens(g, job.src, 'progress', job.effort + presence(g, e.uid))
 			return 'ok'
 		}
+		case 'fogBack': {
+			const i = job.src != null ? g.inst[job.src] : null
+			if (i?.clearing) i.fogBack = true
+			return 'ok'
+		}
 		case 'studyRift': {
 			const i = job.src != null ? g.inst[job.src] : undefined
 			if (!i?.beats?.length) {
@@ -4565,10 +4570,12 @@ function legacySubjectClears(g: Game, m: Inst, i: Inst, how: 'progress' | 'harm'
 	}
 	return null
 }
-function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv' | 'grounds' | 'summit'): number {
+function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv' | 'grounds' | 'summit' | 'fogs'): number {
 	switch (what) {
 		case 'summit':
 			return inPlay(g).some((i) => i.id === SUMMIT && !i.faceDown) ? 1 : 0
+		case 'fogs':
+			return inTheMist(g) ? g.pathDiscard.filter((id) => id === DEEP_FOG).length : 0
 		case 'grounds':
 			return g.rangers.every((R) => R.token != null && g.inst[R.token]?.id === GROUNDS) ? 1 : 0
 		case 'olyv':
@@ -7795,9 +7802,16 @@ function checkClears(g: Game) {
 		if (eff) {
 			addJob(g, { title: `${name} clears`, eff: danceEntry(g, i.uid, p.guide, clearEntry(g, i, p.guide, how, eff.effect)), src: i.uid, ranger: r }, 'front')
 			g.jobs.splice(1, 0, done)
-		} else g.jobs.unshift(done)
+		} else {
+			g.jobs.unshift(done)
+			// Beyond the Mist: "Response: When you clear a Deep Fog …", before it is discarded (it may go back into the path deck instead)
+			const mist = i.id === DEEP_FOG && inTheMist(g) ? missionsUp(g).find((m) => m.id === MIST) : undefined
+			if (mist) addJob(g, { title: nameOf(g, mist.uid), eff: CLEARED_FOG, src: i.uid, ranger: r }, 'front')
+		}
 	}
 }
+/** Beyond the Mist: the Rangers are at one of the locations printed on it. */
+const inTheMist = (g: Game) => MIST_AT.includes(g.inst[g.location]?.id)
 /** Dancer's Round: "After a human with your [ranger] is cleared, move your [ranger] to this feature. Read [guide] 67 instead of that human's standard entry." */
 function dancersRound(g: Game, uid: number): Inst | undefined {
 	if (!g.rangers.some((R) => R.token === uid) || !traitsOf(g, uid).includes('human')) return undefined
@@ -7850,7 +7864,8 @@ function clearDone(g: Game, uid: number) {
 		log(g, `${i.progress} progress moved from ${nameOf(g, uid)} to ${nameOf(g, heir)}.`)
 		i.progress = 0
 	}
-	removeInst(g, uid, i.aside || kept ? 'collection' : 'discard')
+	if (i.fogBack) log(g, `${nameOf(g, uid)} is shuffled into the path deck instead of being discarded.`)
+	removeInst(g, uid, i.aside || kept ? 'collection' : i.fogBack ? 'shuffle' : 'discard')
 	for (const R of dancers) {
 		R.token = round!.uid
 		log(g, `${R.name}'s Ranger token moves to ${nameOf(g, round!.uid)}.`)

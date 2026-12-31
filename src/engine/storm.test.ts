@@ -794,3 +794,68 @@ test("On the Line: the Stanchion's four tests, each after the one above it", () 
 	assert.equal(perform(g, 3, -9).read, false)
 	assert.equal(perform(g, 3).read, true)
 })
+
+// ---------------------------------------------------------------- mission (20a3): Beyond the Mist
+
+/** Two Rangers with Beyond the Mist and this many Deep Fogs in play; the next challenge card has this icon. */
+const mistDay = (loc: string, fogs: number, sym: 'sun' | 'mountain' | 'crest', side: 'A' | 'B' = 'A') => {
+	const g = structuredClone(newDay({ seed: 5, day: 3, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'mountain_pass', weather: SUNNY, missions: [{ id: '04106', side, day: 2 }], packs: ['SoS'] }))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	Object.assign(g, { phase: 'turns', queue: [], jobs: [], pathDiscard: [], pathDeck: g.pathDeck.filter((id) => id !== FOG) })
+	g.challenge.sort((a, b) => Number(CHALLENGE[b].symbol === sym) - Number(CHALLENGE[a].symbol === sym))
+	return { g, fog: Array.from({ length: fogs }, () => put(g, FOG)) }
+}
+const clearFog = (g: Game, u: number) => {
+	g = structuredClone(g)
+	g.inst[u].progress = 4
+	return nudge(g)
+}
+const at = (pile: string[]) => pile.filter((id) => id === FOG).length
+const reads = (g: Game) => g.queue.concat(g.jobs as never[]).filter((q) => q.kind === 'guide' && q.entry === '1.229' && q.pack === 'SoS').length
+
+test("Beyond the Mist: its icon lines aren't challenge effects of the mission", () => {
+	for (const side of ['A', 'B'] as const) assert.deepEqual([parsedOf('04106', side).challenge, parsedOf('04106', side).abilities], [{}, []])
+})
+
+test('Beyond the Mist: a cleared Deep Fog draws a challenge card and does what its icon says', () => {
+	const sun = mistDay(GROVE, 1, 'sun')
+	const s = clearFog(sun.g, sun.fog[0])
+	assert.ok(s.queue[0]?.kind === 'scout' && s.queue[0].deck === 'path' && s.queue[0].cards.length === 2)
+	const top = s.queue[0].cards
+	const seen = apply(reopened(s), { t: 'scouted', top, bottom: [] })
+	assert.deepEqual([at(seen.pathDiscard), !!seen.inst[sun.fog[0]], seen.queue.length], [1, false, 0])
+
+	// the token goes to another fog, never the one that is going
+	const hill = mistDay(MISTS, 2, 'mountain')
+	hill.g.rangers[0].token = hill.fog[0]
+	let m = clearFog(hill.g, hill.fog[0])
+	if (m.queue.length) m = apply(m, { t: 'choose', uids: [hill.fog[1]] })
+	assert.deepEqual([m.rangers[0].token, at(m.pathDiscard)], [hill.fog[1], 1])
+	const alone = mistDay(MISTS, 1, 'mountain')
+	const a = clearFog(alone.g, alone.fog[0])
+	assert.deepEqual([a.queue.length, at(a.pathDiscard)], [0, 1])
+
+	const crest = mistDay(FACILITY, 1, 'crest', 'B')
+	const c = clearFog(crest.g, crest.fog[0])
+	assert.deepEqual([at(c.pathDeck), at(c.pathDiscard), !!c.inst[crest.fog[0]]], [1, 0, false])
+
+	// elsewhere nothing is drawn
+	const away = mistDay(PEAK, 1, 'crest')
+	const w = clearFog(away.g, away.fog[0])
+	assert.deepEqual([w.challenge.length, at(w.pathDiscard)], [away.g.challenge.length, 1])
+})
+
+test('Beyond the Mist: two Deep Fogs in the path discard, at one of its locations, is the goal, once', () => {
+	for (const side of ['A', 'B'] as const) {
+		const { g, fog } = mistDay(FACILITY, 2, 'mountain', side)
+		const one = clearFog(g, fog[0])
+		assert.equal(reads(one), 0)
+		one.queue = []
+		const two = clearFog(one, fog[1])
+		assert.equal(reads(two), 1)
+		assert.equal(reads(nudge(two)), 1)
+	}
+	const away = mistDay(PEAK, 0, 'sun').g
+	away.pathDiscard = [FOG, FOG]
+	assert.equal(reads(nudge(away)), 0)
+})

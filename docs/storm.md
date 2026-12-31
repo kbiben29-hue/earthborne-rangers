@@ -35,3 +35,7 @@
   mission = tests passed, set in `commit()`. `perRanger()` = a test difficulty printed as "n[per_ranger]", for any card.
 - Our readings there: tests passed stay passed for the rest of the day, even if you travel, and start over the next day (the card has no bubbles to check off); a passed test can be
   performed again; "within reach" is of the Ranger performing the test.
+- **Beyond the Mist** (20a3): goal `fogs` in `GOALS`. Its Response is `CLEARED_FOG`, added in `checkClears()` and run from the clearing Deep Fog before it is discarded; step `fogBack` marks
+  it (`Inst.fogBack`) and `clearDone()` shuffles it into the path deck. `scriptFor()` drops the mission's icon lines, which read like challenge effects.
+- Our readings there: the Response isn't optional; the Ranger who cleared the fog scouts or moves their token (from anywhere); with no other Deep Fog in play the mountain does nothing;
+  a fog shuffled back was still cleared, but doesn't count for the goal.

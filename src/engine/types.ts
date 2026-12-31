@@ -37,6 +37,8 @@ export interface Inst {
 	biscuits?: number
 	/** Heart of the Swamp: when it's done clearing it's set aside, not discarded. */
 	aside?: boolean
+	/** Beyond the Mist drew a crest: when it's done clearing it goes back into the path deck. */
+	fogBack?: boolean
 	/** Facedown on the location until the Rangers travel, then it enters play (`to`: only if they go there). */
 	waiting?: { to?: string; draws?: boolean }
 	/** Vine tokens (Trail of Vines) and trail tokens (Search) on a path card; mucus on the location. */

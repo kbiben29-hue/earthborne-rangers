@@ -31,6 +31,10 @@ export const NEW_LINE = 'FIRED A NEW LINE'
 export const ON_THE_LINE = '04105'
 export const STANCHION = '01274'
 
+/** Beyond the Mist, and the locations printed on it: The Undergrove, Arbor Mists, Nimbus Facility. */
+export const MIST = '04106'
+export const MIST_AT = ['04080', '04079', '04081']
+
 /** Storm Brewing: where the weather is localized, by days since the mission was received. */
 export const BREWING = '04104'
 export const SNOW = '04103'
@@ -48,6 +52,13 @@ const w = (...words: string[]): Filter => ({ words })
 const off = (n: number): StepWhen => ({ k: 'remTok', what: 'tokens', amt: { n }, to: self })
 const fogs = w('deep fog')
 const onIt: Cond = { c: 'tokenOnSelf', you: true }
+/** Beyond the Mist's Response, run from the Deep Fog that is clearing (checkClears(), clearDone()). */
+export const CLEARED_FOG: Effect = {
+	text: 'Draw a challenge card. [sun]: scout 2 path cards. [mountain]: move your [ranger] to another Deep Fog in play. [crest]: shuffle this Deep Fog into the path deck instead of discarding it.',
+	pre: [],
+	steps: [{ k: 'byChallenge', sun: [{ k: 'scoutPath', amt: { n: 2 } }], mountain: [{ k: 'rangerToken', to: { r: 'choose', f: { ...fogs, notSelf: true } } }], crest: [{ k: 'fogBack' }] }],
+	auto: true,
+}
 const power = (min: number): Cond => ({ c: 'selfTok', what: 'tokens', min })
 
 /** An expansion location is the same on both sides. */

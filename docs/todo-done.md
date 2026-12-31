@@ -167,3 +167,5 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
 - [x] (2026-12-31) **20a2. Mission: To the Summit / On the Line** (04105). Snow-Capped Summit in play offers entry 1.227; at Sentinel Peak the Spiderline Stanchion has Climb, Spot,
   Visualize and Fire, each once the one above it is passed, and Fire offers entry 1.228A. Both entries are still read by hand, so the mission is flipped by hand too (step 21b).
   The bot's counts didn't move (80 and 53). Our readings: `docs/storm.md`.
+- [x] (2026-12-31) **20a3. Mission: Beyond the Mist** (04106). At The Undergrove, Arbor Mists or Nimbus Facility a cleared Deep Fog draws a challenge card and does what its icon says;
+  2 Deep Fogs in the path discard there offer entry 1.229, still read by hand (step 21b). Our readings: `docs/storm.md`.
