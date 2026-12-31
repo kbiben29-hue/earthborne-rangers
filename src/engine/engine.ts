@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { DEEP_FOG, PEAK, RIFT, STORM_REGULATOR, TREEHOUSE } from './storm'
+import { DEEP_FOG, EFFIGIES, LODGE, PEAK, RIFT, STORM_REGULATOR, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -61,11 +61,12 @@ const VEILED_DARK = parse('')
 /** Facedown, and not a feature either (under another card, waiting…): it can't be interacted with. */
 const hidden = (g: Game, i: Inst) => !!i.faceDown && !veiled(g, i.uid)
 /** Every card that can be counted or chosen: the ones in play, and the Garden's and the Desert's facedown features. */
-const onTable = (g: Game) => Object.values(g.inst).filter((i) => !hidden(g, i))
+const onTable = (g: Game) => Object.values(g.inst).filter((i) => !hidden(g, i) && i.kind !== 'effigy')
 const cloudOn = (g: Game, uid: number) => Object.values(g.inst).find((i) => i.attachedTo === uid && i.id === CLOUD && !i.faceDown)
 export const P = (g: Game, uid: number) => {
 	const v = veiled(g, uid)
 	if (v) return v === 'garden' ? VEILED : VEILED_DARK
+	if (g.inst[uid].kind === 'effigy') return VEILED_DARK
 	const p = parsedOf(g.inst[uid].id, g.inst[uid].side, g.rangers.length)
 	// Spore Cloud: "Replace all challenge effects on the attached card with the following"
 	if (g.inst[uid].kind === 'path' && g.missions.some((m) => g.inst[m]?.id === '03365')) {
@@ -85,6 +86,7 @@ export function nameOf(g: Game, uid: number): string {
 }
 export function traitsOf(g: Game, uid: number): string[] {
 	const i = g.inst[uid]
+	if (i.kind === 'effigy') return []
 	const c = card(i.id)
 	let tr = (veiled(g, uid) ? '' : (i.side === 'B' && c.B?.traits) || c.traits || '')
 		.toLowerCase()
@@ -115,7 +117,7 @@ export function mycelium(g: Game, uid: number): number[] {
 }
 export const textOf = (g: Game, uid: number) => {
 	const i = g.inst[uid]
-	if (veiled(g, uid)) return ''
+	if (veiled(g, uid) || i.kind === 'effigy') return ''
 	const c = card(i.id)
 	return ((i.side === 'B' && c.B ? c.B.text : c.text) || '').replace(/<f>[\s\S]*?<\/f>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
 }
@@ -151,6 +153,7 @@ export const illuminated = (g: Game, uid: number) => !!g.inst[uid] && areaLit(g,
 export function typeOf(g: Game, uid: number): string {
 	const i = g.inst[uid]
 	if (veiled(g, uid)) return 'Feature'
+	if (i.kind === 'effigy') return 'Effigy'
 	const c = card(i.id)
 	// The Slumbering Foreman wakes: "loses feature and gains being"
 	const w = c.pack === 'LoA' ? textOf(g, uid).match(/Powered \[(\d+)\]: This \w+ loses feature and gains being/i) : null
@@ -161,6 +164,7 @@ export function typeOf(g: Game, uid: number): string {
 export function presence(g: Game, uid: number, who: number | null = g.acting ?? (g.rangers.length === 1 ? 0 : null)): number {
 	const i = g.inst[uid]
 	if (!i) return 0
+	if (i.kind === 'effigy') return Number(card(i.id).presence) || 0
 	if (g.zeroPresence?.includes(uid) || (g.calm?.[uid] ?? 0) > 0) return 0
 	const c = card(i.id)
 	const v = veiled(g, uid)
@@ -233,7 +237,7 @@ export const has = (g: Game, uid: number, kw: string) => keywords(g, uid).includ
 const nRangers = (g: Game) => g.rangers.length
 export function threshold(g: Game, uid: number, what: 'prog' | 'harm'): number | 'ranger' | null {
 	const i = g.inst[uid]
-	if (veiled(g, uid)) return null
+	if (veiled(g, uid) || i.kind === 'effigy') return null
 	const c = card(i.id)
 	const t = (i.side === 'B' && c.B?.[what]) || c[what]
 	if (!t) return null
@@ -287,7 +291,7 @@ function addInst(g: Game, id: string, zone: Inst['zone'], owner: number | null, 
 	}
 	return uid
 }
-export const inPlay = (g: Game) => Object.values(g.inst).filter((i) => !i.faceDown)
+export const inPlay = (g: Game) => Object.values(g.inst).filter((i) => !i.faceDown && i.kind !== 'effigy')
 export const zoneCards = (g: Game, zone: Inst['zone'], owner: number | null = null) =>
 	Object.values(g.inst).filter((i) => i.zone === zone && (owner == null || i.owner === owner) && i.attachedTo == null)
 export const attachments = (g: Game, uid: number) => Object.values(g.inst).filter((i) => i.attachedTo === uid)
@@ -3043,6 +3047,27 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		case 'travelOn':
 			travelPhase(g)
 			return 'ok'
+		case 'goOn':
+			goTo(g, s.to, s.path, false)
+			return 'ok'
+		case 'effigy': {
+			const up = standing(g).filter((i) => !i.exhausted)
+			const may = s.act === 'soothe'
+			if (!up.length) {
+				log(g, `${title}: there is no ready effigy.`)
+				return 'ok'
+			}
+			const ask = may ? 'You may exhaust an effigy to soothe 1 fatigue.' : 'Exhaust which effigy? Its presence is added to your effort.'
+			const k = up.length > 1 || may ? askCard(g, job, key, r, ask, up.map((i) => i.id), may) : 0
+			if (k === null) return 'wait'
+			const e = up[k]
+			if (!e) return 'ok'
+			e.exhausted = true
+			log(g, `The effigy of ${nameOf(g, e.uid)} is exhausted.`)
+			if (may) soothe(g, r, 1)
+			else if (job.src != null && g.inst[job.src]) addTokens(g, job.src, 'progress', job.effort + presence(g, e.uid))
+			return 'ok'
+		}
 		case 'studyRift': {
 			const i = job.src != null ? g.inst[job.src] : undefined
 			if (!i?.beats?.length) {
@@ -5317,6 +5342,21 @@ function guideStep(g: Game, d: Do, job: Job, key: string): 'ok' | 'wait' {
 			g.pathDiscard = g.pathDiscard.filter((id) => id !== d.id)
 			log(g, `${card(d.id).name} is out of the Valley set for the rest of the campaign.`)
 			break
+		case 'effigy': {
+			const open = canBeEffigy(g)
+			if (!open.length) {
+				log(g, 'No being from your completed missions can become an effigy now.')
+				break
+			}
+			const k = open.length > 1 ? askCard(g, job, key, g.lead, 'Which being becomes an effigy at Terra Lodge?', open) : 0
+			if (k === null) return 'wait'
+			onTracker(g, `Effigy: ${card(open[k]).name}`)
+			for (const i of Object.values(g.inst)) if (i.id === open[k] && i.kind === 'path') removeInst(g, i.uid, 'collection')
+			g.pathDeck = g.pathDeck.filter((id) => id !== open[k])
+			g.pathDiscard = g.pathDiscard.filter((id) => id !== open[k])
+			raiseEffigies(g)
+			break
+		}
 		case 'helped': {
 			const hands = missionsUp(g).filter((m) => HANDS.includes(m.id))
 			const on = hands.filter((m) => m.attachedTo != null && g.inst[m.attachedTo]?.id === d.id)
@@ -8022,7 +8062,31 @@ function goneForGood(g: Game): string[] {
 	const beaten = wrote.some((e) => e.startsWith(`completed: ${missionTitle('01418', 'B')}`.toLowerCase())) ? ['01265'] : []
 	// Stop the Rampage: Deadfall (1.219, 1.220)
 	const calmed = wrote.some((e) => (['A', 'B'] as const).some((s) => e.startsWith(`completed: ${missionTitle('04035', s)}`.toLowerCase()))) ? [DEADFALL] : []
-	return [...lost, ...dealt, ...beaten, ...calmed]
+	return [...lost, ...dealt, ...beaten, ...calmed, ...effigies(g)]
+}
+const straight = (t: string) => t.toLowerCase().replace(/’/g, "'")
+/** Beings recorded as effigies on the campaign tracker ("Effigy: Umbra"), by the game or by hand. */
+export const effigies = (g: Game): string[] => {
+	const wrote = written(g).map(straight)
+	return EFFIGIES.map((x) => x.id).filter((id) => wrote.some((e) => e.startsWith(`effigy: ${straight(card(id).name)}`)))
+}
+/** Entry 235.1: the subjects of completed missions, not effigies yet. */
+function canBeEffigy(g: Game): string[] {
+	const wrote = written(g).map(straight)
+	const done = (x: (typeof EFFIGIES)[number]) => (['A', 'B'] as const).some((s) => wrote.some((e) => e.startsWith(straight(`Completed: ${missionTitle(x.mission, s, x.subject ? x.id : undefined)}`))))
+	const had = effigies(g)
+	return EFFIGIES.filter((x) => done(x) && !had.includes(x.id)).map((x) => x.id)
+}
+/** The effigies attached to the location. */
+const standing = (g: Game) => attachments(g, g.location).filter((i) => i.kind === 'effigy')
+/** At Terra Lodge, each recorded effigy that isn't there yet is attached to it. */
+function raiseEffigies(g: Game) {
+	if (g.inst[g.location]?.id !== LODGE) return
+	for (const id of effigies(g)) {
+		if (standing(g).some((i) => i.id === id)) continue
+		g.inst[addInst(g, id, 'attached', null, 'effigy')].attachedTo = g.location
+		log(g, `${card(id).name} is attached to ${card(LODGE).name} as an effigy.`)
+	}
 }
 /** Every copy of a set in every pack in play (expansions add cards to The Valley, General, Lone Tree Station…). */
 export function setAll(g: Game, name: string): string[] {
@@ -8184,7 +8248,7 @@ export function buildPathDeck(g: Game, locId: string, terrain: string) {
 	}
 	cards.push(...other.cards, ...other.sure)
 	for (const t of other.manual) g.queue.push({ kind: 'manual', title: 'Path deck assembly', text: t, ranger: g.lead })
-	if (pda && /effigies/i.test(pda)) g.queue.push({ kind: 'manual', title: loc.name, text: `Path deck assembly: ${pda} Attach any effigies you have recorded with the card tools.`, ranger: g.lead })
+	raiseEffigies(g)
 	// cards already on the table (persistent), set aside or attached to a mission aren't in their set
 	const out = [...Object.values(g.inst).filter((i) => i.kind === 'path').map((i) => i.id), ...heldAside(g)]
 	const seen: Record<string, number> = {}
@@ -8258,6 +8322,14 @@ function travel(g: Game, to: string, camp: boolean, path?: string): string | nul
 /** Clear the table (rulebook, Travel), then arrive at the new location. */
 function goTo(g: Game, to: string, path: string, camp: boolean) {
 	to = placeFor(to, g.packs)
+	// Terra Lodge: "Once per day, when you travel, each Ranger chooses and shuffles 1 card from their discard pile into their deck for each effigy"
+	const n = standing(g).length
+	if (n && !camp && !g.onceToday?.includes(LODGE)) {
+		g.onceToday = [...(g.onceToday ?? []), LODGE]
+		addJob(g, { title: card(LODGE).name, eff: { text: '', pre: [], steps: [{ k: 'eachRanger', steps: [{ k: 'recycle', n }] }], auto: true }, src: null, ranger: g.lead })
+		addJob(g, { title: card(LODGE).name, eff: { text: '', pre: [], steps: [{ k: 'goOn', to, path }], auto: true }, src: null, ranger: g.lead })
+		return
+	}
 	// Mount Nim, Evergreen Hall, The Hearty Brew, Cryptic Wayfinder, Decrepit Station Platform: the facedown cards that will enter play over there
 	const waiting = attachments(g, g.location).filter((a) => a.waiting && (!a.waiting.to || a.waiting.to === to)).map((a) => ({ id: a.id, draws: a.waiting!.draws }))
 	g.waiting = waiting.map((w) => w.id)

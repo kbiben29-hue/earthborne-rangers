@@ -413,13 +413,22 @@ export function Board({
 	const tile = (uid: number, small = false) => {
 		const inst = g.inst[uid]
 		if (!inst) return null
-		const att = attachments(g, uid)
+		const all = attachments(g, uid)
+		const effigies = all.filter((a) => a.kind === 'effigy')
+		const att = all.filter((a) => a.kind !== 'effigy')
 		const glow = hint.uids?.includes(uid) && (!choosing || choosing.options.includes(uid)) && (!pick || pick.ok(uid)) ? 'coach' : choosing?.options.includes(uid) ? 'pick' : pick?.ok(uid) ? 'pick' : usable(uid) ? 'use' : ''
 		return (
 			<div className={`stack ${small ? 'small' : ''}`} key={uid}>
 				<div onContextMenu={(e) => inspect(uid, e)} className={`glow-${glow}`}>
 					<CardTile g={g} inst={inst} small={small} onClick={(e) => tap(uid, e)} selected={(sel?.kind === 'inst' && sel.uid === uid) || bubble?.uid === uid || chosen.includes(uid)} pickable={glow === 'pick' && !chosen.includes(uid)} />
 				</div>
+				{effigies.length > 0 && (
+					<div className="effigies">
+						{effigies.map((a) => (
+							<CardTile key={a.uid} g={g} inst={a} small onClick={() => inspect(a.uid)} />
+						))}
+					</div>
+				)}
 				{att.map((a) => (
 					<div className="attached" key={a.uid} onContextMenu={(e) => inspect(a.uid, e)}>
 						<CardTile g={g} inst={a} small onClick={(e) => tap(a.uid, e)} selected={chosen.includes(a.uid)} pickable={(!!choosing?.options.includes(a.uid) && !chosen.includes(a.uid)) || (!!pick && pick.ok(a.uid))} />

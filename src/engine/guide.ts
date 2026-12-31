@@ -155,6 +155,8 @@ export type Do =
 	| { do: 'steps'; steps: Step[]; says: string }
 	/** Out of its set for the rest of the campaign (`goneForGood()` reads it off the tracker). */
 	| { do: 'forGood'; id: string }
+	/** A being of a finished mission, chosen by the players, becomes an effigy at Terra Lodge for good. */
+	| { do: 'effigy' }
 	/** The Helping Hand on this card goes back to the collection. */
 	| { do: 'helped'; id: string }
 	/** Helping Hand is attached to this person. */
@@ -1546,6 +1548,11 @@ export const ENTRIES: Record<string, Record<string, Do[]>> = {
 		'205.1': [ready],
 		'205.2': [{ do: 'if', when: { not: { event: PREPARED } }, then: [{ do: 'event', text: PREPARED }, { do: 'soothe', n: 2 }] }],
 	},
+	// Shadow of the Storm (step 18b: the Glade of Effigies; the rest is still to come)
+	SoS: {
+		'235': [],
+		'235.1': [{ do: 'effigy' }],
+	},
 	LoA: {
 		'1': [{ do: 'weather', id: '01374' }, { do: 'gain', id: DESCENT, side: 'A' }],
 	},
@@ -1681,6 +1688,8 @@ export function guideSays(list: Do[], test: (w: When) => boolean, day: number): 
 				return [d.says]
 			case 'forGood':
 				return [`takes ${card(d.id).name} out of the ${card(d.id).set.replace(/^The /, '')} set for good`]
+			case 'effigy':
+				return ['lets you choose a being from your completed missions, attaches it to Terra Lodge as an effigy and writes it on the campaign tracker']
 			case 'helped':
 				return ['takes back Helping Hand']
 			case 'help':

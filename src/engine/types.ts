@@ -27,7 +27,8 @@ export interface Inst {
 	unseen?: boolean
 	/** Ranger card: whose deck it goes back to. */
 	deckOf?: number
-	kind: 'path' | 'ranger' | 'location' | 'weather' | 'mission' | 'role'
+	/** 'effigy': a being attached to Terra Lodge, with nothing left of its card but its presence. */
+	kind: 'path' | 'ranger' | 'location' | 'weather' | 'mission' | 'role' | 'effigy'
 	/** A path moment that stays (placed in the surroundings) instead of being discarded. */
 	kept?: boolean
 	/** Clearing: its Clear effects are resolving; it's discarded after them if it still has enough tokens. */

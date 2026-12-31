@@ -1,9 +1,20 @@
 // Shadow of the Storm: card parts built step by step, so the engine can run them (same meaning).
 // Keyed like spire.ts: `id+side:part`. Done in engine.ts: Sentinel Peak's Response (addTokens()), Arbor Mists' fogs (putPathInPlay()),
 // The Undergrove's difficulty (easier()), the Storm Regulator's power (presence(), testExtras(), flip()), the Transdimensional Rift's
-// challenge cards (sysJob(), startTest()), Shimmering Eaves' draws (drawPathCard()), Remi's Treehouse (sufferFatigue(), startTest(), startTravelPhase()).
+// challenge cards (sysJob(), startTest()), Shimmering Eaves' draws (drawPathCard()), Remi's Treehouse (sufferFatigue(), startTest(), startTravelPhase()),
+// Terra Lodge's effigies (effigies(), raiseEffigies(), goTo()).
 import type { Cond, Effect, Filter, StepWhen } from './dsl'
 
+export const LODGE = '04075'
+/** The beings that can become effigies, each with the mission it's the subject of (entry 235.1). */
+export const EFFIGIES: { id: string; mission: string; subject?: boolean }[] = [
+	{ id: '01327', mission: '01428', subject: true }, // Quiet
+	{ id: '01326', mission: '01428', subject: true }, // Umbra
+	{ id: '01328', mission: '01428', subject: true }, // Ol' Bloody Clicker
+	{ id: '03314', mission: '03374' }, // Wild Scuttlebus: One Thousand Legs
+	{ id: '04019', mission: '04035' }, // Deadfall: Tracking Destruction
+	{ id: '04098', mission: '04109' }, // Prismatic Elk: True Colors
+]
 export const PEAK = '04078'
 export const DEEP_FOG = '04087'
 export const STORM_REGULATOR = '04095'
@@ -31,6 +42,13 @@ const stormy: Cond = { c: 'exists', f: storms, bind: false }
 const calmIt: StepWhen = { k: 'exhaust', to: { r: 'choose', f: storms } }
 
 export const STORM_BUILT: Record<string, () => Effect> = {
+	// Terra Lodge (its Response: goTo())
+	...both(LODGE, { ab0: built('', []) }),
+	// Oz Terra
+	'04090A:test0': built("Exhaust an effigy attached to the location. If you do, add [progress] to this being equal to your effort plus the exhausted effigy's presence.", [{ k: 'effigy', act: 'regale' }]),
+	// Glade of Effigies
+	'04091A:test0': built('Read [guide] 235.1.', [{ k: 'guide', entry: '235.1' }]),
+	'04091A:sun': built('You may exhaust an effigy attached to the location. If you do, soothe 1 fatigue.', [{ k: 'effigy', act: 'soothe' }]),
 	// Sentinel Peak
 	...both(PEAK, {
 		refresh: built('Discard 1 oxygen from this location. Then, if there is no oxygen on it, each Ranger suffers 2 fatigue.', [

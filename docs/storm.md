@@ -13,3 +13,8 @@
   Eaves' draws were already in `drawPathCard()`. Remi's Treehouse: `inTree()` in `sufferFatigue()`, `startTest()`, `commonTargetOk()` and `startTravelPhase()` (step `travelOn`).
 - Our readings there: the Rift's Response isn't optional, and a card already reshuffled away isn't attached; the treehouse lessens each time you suffer fatigue by 1, not once
   per test; the night is offered whether or not you could travel, and counts as camping (check with entry 245.1); its Traverse ban is about the common test.
+- **Effigies** (18b): an effigy is the event "Effigy: <name>" (`effigies()` reads it, written by entry 235.1 or by hand), so nothing extra is saved and old campaigns load as they
+  are. `EFFIGIES` in `storm.ts` = who can be one and which mission has to be completed; `goneForGood()` keeps them out of their old set; `raiseEffigies()` attaches them (`Inst.kind`
+  'effigy': outside `inPlay()` and `onTable()`, only a presence left). Step `effigy` = Oz's test and the Glade's sun. The Lodge's Response is at the top of `goTo()`, then step `goOn`.
+- Our readings there: the Response isn't optional, happens as you leave the Lodge and not when you make camp; either side of a mission counts; Oz gets nothing without a ready
+  effigy. **Missing:** entry 235.1 also names Strix, Rampha and Sylvas, whose cards aren't in our data.

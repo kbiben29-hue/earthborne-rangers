@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, CHALLENGE, PREBUILT } from '../data/data'
-import { addJob, apply, availableTests, commonTargetOk, newDay, parsedOf, presence, putPathInPlay, testOptions, tryApply } from './engine'
+import { addJob, apply, attachments, availableTests, commonTargetOk, inPlay, migrate, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, textOf, traitsOf, tryApply, typeOf } from './engine'
+import { finishDay, newCampaign } from '../campaign/campaign'
 import { STORM_BUILT } from './storm'
 import type { Effect } from './dsl'
 import type { Game } from './types'
@@ -326,4 +327,103 @@ test("Remi's Treehouse: with everyone up there you may spend the night, whether 
 	const night = apply(x, { t: 'answer', yes: true, pick: 0 })
 	assert.ok(!night.ended && night.queue[0].kind === 'guide' && night.queue[0].entry === '245.1')
 	assert.equal(apply(night, { t: 'guideRead' }).ended?.camp, true)
+})
+
+// ---------------------------------------------------------------- 18b: Terra Lodge and its effigies
+
+const [LODGE, OZ, GLADE, QUIET, UMBRA, DEADFALL, ELK] = ['04075', '04090', '04091', '01327', '01326', '04019', '04098']
+const visit = (events: string[] | undefined, loc = LODGE) => newDay({ seed: 5, day: 4, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'old_growth', weather: '01374', missions: [], packs: ['SiB', 'SoS'], events })
+const effigiesOf = (g: Game) => attachments(g, g.location).filter((i) => i.kind === 'effigy')
+/** The table of a visit, cleared for a turn, with its effigies kept. */
+function lodge(events: string[]): Game {
+	const g = structuredClone(visit(events))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	Object.assign(g, { phase: 'turns', queue: [], jobs: [] })
+	return g
+}
+
+test('Terra Lodge: recorded effigies come back by themselves, and old saves without any still work', () => {
+	const g = visit(['Effigy: Umbra (day 2)', 'effigy: deadfall', 'Something else (day 1)'])
+	assert.deepEqual(effigiesOf(g).map((i) => i.id), [UMBRA, DEADFALL])
+	assert.ok(!g.queue.some((q) => q.kind === 'manual'))
+	assert.ok(![...g.pathDeck, ...g.pathDiscard].some((id) => [UMBRA, DEADFALL].includes(id)))
+	for (const none of [visit([]), visit(undefined)]) assert.deepEqual([effigiesOf(none).length, none.queue.some((q) => q.kind === 'manual')], [0, false])
+	// out of the Valley set everywhere else
+	assert.ok(!setAll(visit(['Effigy: Prismatic Elk'], PEAK), 'The Valley').includes(ELK))
+	assert.ok(setAll(visit([], PEAK), 'The Valley').includes(ELK))
+	// a game saved in the middle of a visit
+	const old = structuredClone(lodge([]))
+	delete old.events
+	migrate(old)
+	assert.ok(nudge(old))
+})
+
+test('An effigy is only a presence: no being, no predator, no challenge effect', () => {
+	const g = lodge(['Effigy: Umbra'])
+	const [e] = effigiesOf(g)
+	assert.deepEqual([presence(g, e.uid), typeOf(g, e.uid), traitsOf(g, e.uid), textOf(g, e.uid)], [3, 'Effigy', [], ''])
+	assert.ok(!inPlay(g).some((i) => i.uid === e.uid))
+	assert.ok(!availableTests(g, 0).some((t) => t.src === e.uid))
+})
+
+test('Glade of Effigies: entry 235.1 records a being from a completed mission, for good', () => {
+	const read = (events: string[]) => {
+		const g = lodge(events)
+		const u = put(g, GLADE)
+		const x = run(g, u, STORM_BUILT['04091A:test0'](), 2)
+		assert.ok(x.queue[0].kind === 'guide' && x.queue[0].entry === '235.1')
+		return apply(x, { t: 'guideRead' })
+	}
+	const two = read(['Completed: Confront (Quiet) (day 1)', 'Completed: Stop the Rampage (day 2)', 'Completed: Confront (Umbra) (day 2)', 'Effigy: Umbra (day 3)'])
+	const q = two.queue[0]
+	assert.ok(q.kind === 'ask')
+	assert.deepEqual(q.cards, [QUIET, DEADFALL])
+	const done = apply(two, { t: 'answer', yes: false, pick: 1 })
+	assert.deepEqual(effigiesOf(done).map((i) => i.id).sort(), [UMBRA, DEADFALL].sort())
+	assert.deepEqual(done.tracker?.events, ['Effigy: Deadfall'])
+	// written on the campaign tracker, and back on the next visit
+	const c = finishDay({ ...newCampaign('x', [], ['SiB', 'SoS']), events: ['Effigy: Umbra (day 3)'] }, { ...done, ended: { reason: 'x', camp: true } })
+	assert.deepEqual(effigiesOf(visit(c.events)).map((i) => i.id), [UMBRA, DEADFALL])
+	// nothing finished yet: nothing to record
+	assert.deepEqual(effigiesOf(read([])), [])
+})
+
+test('Oz Terra and the Glade exhaust an effigy: progress for its presence, or fatigue soothed', () => {
+	const g = lodge(['Effigy: Umbra', 'Effigy: Deadfall'])
+	const oz = put(g, OZ)
+	const x = run(g, oz, STORM_BUILT['04090A:test0'](), 2)
+	assert.ok(x.queue[0].kind === 'ask')
+	const y = apply(x, { t: 'answer', yes: false, pick: 1 })
+	assert.equal(y.inst[oz].progress, 5)
+	assert.deepEqual(effigiesOf(y).map((i) => i.exhausted), [false, true])
+	// none: no progress at all ("if you do")
+	const bare = lodge([])
+	const oz2 = put(bare, OZ)
+	assert.equal(run(bare, oz2, STORM_BUILT['04090A:test0'](), 2).inst[oz2].progress, 0)
+	const glade = put(g, GLADE)
+	g.rangers[0].fatigue.push(...g.rangers[0].deck.splice(0, 2))
+	const n = g.rangers[0].fatigue.length
+	const sun = chal(g, glade, 'sun')
+	const [yes, no] = [apply(sun, { t: 'answer', yes: true, pick: 0 }), apply(sun, { t: 'answer', yes: false, pick: 2 })]
+	assert.deepEqual([yes, no].map((z) => [z.rangers[0].fatigue.length, effigiesOf(z).filter((i) => i.exhausted).length]), [[n - 1, 1], [n, 0]])
+})
+
+test('Terra Lodge: on the way out, each Ranger shuffles a card back for each effigy, once per day', () => {
+	const g = lodge(['Effigy: Umbra', 'Effigy: Deadfall'])
+	g.inst[g.location].progress = 20
+	for (const R of g.rangers) R.discard = R.deck.splice(0, 3)
+	Object.assign(g, { phase: 'travel', queue: [{ kind: 'travel' }] })
+	let x = apply(g, { t: 'travel', to: PEAK, camp: false })
+	const asked: number[] = []
+	while (x.queue[0]?.kind === 'pickHand' && x.inst[x.location].id === LODGE) {
+		asked.push(x.queue[0].ranger)
+		x = apply(x, { t: 'pickHand', index: 0 })
+	}
+	assert.deepEqual(asked, [0, 0, 1, 1])
+	assert.equal(x.inst[x.location].id, PEAK)
+	assert.deepEqual(x.rangers.map((R) => R.discard.length), [1, 1])
+	assert.equal(Object.values(x.inst).filter((i) => i.kind === 'effigy').length, 0)
+	assert.ok(!x.pathDiscard.includes(UMBRA))
+	const again = apply({ ...g, onceToday: [LODGE] }, { t: 'travel', to: PEAK, camp: false })
+	assert.deepEqual([again.inst[again.location].id, again.rangers[0].discard.length], [PEAK, 3])
 })

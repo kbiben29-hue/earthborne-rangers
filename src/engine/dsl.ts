@@ -342,6 +342,10 @@ export type Step =
 	| { k: 'travelOn' }
 	/** Transdimensional Rift: look at as many of its facedown challenge cards as your effort, and discard any of them. */
 	| { k: 'studyRift' }
+	/** Terra Lodge: exhaust an effigy. 'regale' = progress here equal to your effort and its presence; 'soothe' = you may, for 1 fatigue. */
+	| { k: 'effigy'; act: 'regale' | 'soothe' }
+	/** Terra Lodge's Response is done: on with the travel it interrupted. */
+	| { k: 'goOn'; to: string; path: string }
 	/** What core missions do (missions.ts); carried out by missionStep() in engine.ts. */
 	| { k: 'mission'; act: MissionAct }
 	/** Something a campaign guide entry has you do (guide.ts) / what was waiting behind that entry comes back. */
