@@ -2,7 +2,7 @@
 // Keyed like spire.ts: `id+side:part`. Done in engine.ts: Sentinel Peak's Response (addTokens()), Arbor Mists' fogs (putPathInPlay()),
 // The Undergrove's difficulty (easier()), the Storm Regulator's power (presence(), testExtras(), flip()), the Transdimensional Rift's
 // challenge cards (sysJob(), startTest()), Shimmering Eaves' draws (drawPathCard()), Remi's Treehouse (sufferFatigue(), startTest(), startTravelPhase()),
-// Terra Lodge's effigies (effigies(), raiseEffigies(), goTo()).
+// Terra Lodge's effigies (effigies(), raiseEffigies(), goTo()), the Prismatic Elk's Response (commit()).
 import type { Cond, Effect, Filter, StepWhen } from './dsl'
 
 export const LODGE = '04075'
@@ -23,6 +23,7 @@ export const OTHERWOODS = '04076'
 export const RIFT = '04092'
 export const EAVES = '04094'
 export const TREEHOUSE = '04101'
+export const ELK = '04098'
 export const NEW_LINE = 'FIRED A NEW LINE'
 
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
@@ -40,6 +41,31 @@ const both = (id: string, parts: Record<string, () => Effect>) =>
 const storms: Filter = { ...w('snow feature', 'funnel feature', 'mist feature', 'electricity feature'), ready: true }
 const stormy: Cond = { c: 'exists', f: storms, bind: false }
 const calmIt: StepWhen = { k: 'exhaust', to: { r: 'choose', f: storms } }
+
+const predators: Filter = { words: ['predator'], active: true }
+/** Prismatic Elk's Response, unless the Elk has left play meanwhile. */
+export const elkResponse = (): Effect => ({
+	text: 'Either move this being or it fatigues you.',
+	pre: [],
+	steps: [{ k: 'either', a: [{ k: 'move', to: self }], b: [{ k: 'fatiguesYou', from: self }], la: 'Move it', lb: 'It fatigues you', when: { c: 'exists', f: w('prismatic elk'), bind: false } }],
+	auto: true,
+})
+/** Nimbus Spirit, on the path and as a reward. */
+const calmer = built(
+	'You may exhaust this spirit and discard 3[progress] from him to add 1 token to or discard 1 token from the weather.',
+	[
+		{
+			k: 'pickOne',
+			text: 'You may exhaust Nimbus Spirit and discard 3 progress from him:',
+			from: ([['Add 1 token', 'addTok'], ['Discard 1 token', 'remTok']] as const).map(([la, k]) => ({
+				la,
+				on: 'weather' as const,
+				steps: [{ k: 'exhaust', to: self }, { k: 'remTok', what: 'progress', amt: { n: 3 }, to: self }, { k, what: 'tokens', amt: { n: 1 }, to: { r: 'weather' } }] as StepWhen[],
+			})).concat({ la: 'Not now', steps: [] } as never),
+		},
+	],
+	{ c: 'selfTok', what: 'progress', min: 3 },
+)
 
 export const STORM_BUILT: Record<string, () => Effect> = {
 	// Terra Lodge (its Response: goTo())
@@ -116,6 +142,49 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 	'04095A:ab0': built('', []),
 	// Observation Deck
 	'04096A:test0': built('Once per day, soothe fatigue equal to your effort.', [{ k: 'onceToday', steps: [{ k: 'soothe', amt: { effort: true } }] }]),
+	// Snowtrodding Hare
+	'04083A:test0': built('Add 1[progress] to this being for every 2 effort. Then you may move your [ranger] to a feature or to your role.', [
+		{ k: 'addTok', what: 'progress', amt: { effort: true, mult: 1, per: 2 }, to: self },
+		{
+			k: 'pickOne',
+			text: 'You may move your Ranger token:',
+			from: [
+				{ la: 'Move it to a feature', steps: [{ k: 'rangerToken', to: { r: 'choose', f: w('feature') } }], when: { c: 'exists', f: w('feature'), bind: false } },
+				{ la: 'Move it to your role', on: 'role', steps: [{ k: 'rangerToken', to: { r: 'roleToken' } }] },
+				{ la: 'Not now', steps: [] },
+			],
+		},
+	]),
+	// Viv Terra
+	'04089A:test0': built('Return a card from your hand to your collection to choose a starting spirit that you meet the aspect requirement for and add it to your hand.', [{ k: 'swapCard', type: 'Being', any: true, trait: 'spirit', from: 'hand', to: 'hand' }]),
+	'04089A:crest': built(
+		"If there are 2 or more active predators, exhaust 1 of them. ⏩ Add [harm] to this being equal to that predator's presence.",
+		[{ k: 'addTok', what: 'harm', amt: { presence: 'that' }, to: self }],
+		{ c: 'exists', f: predators, atLeast: 2, bind: false },
+		[{ k: 'exhaust', to: { r: 'choose', f: predators } }],
+	),
+	// Nimbus Spirit
+	'04097A:sun': calmer,
+	'04113A:sun': calmer,
+	// Prismatic Elk (its Response: commit())
+	'04098A:mountain': built(
+		"If there is an active predator, exhaust it. ⏩ Add 3[harm] to that predator and [harm] to this being equal to that predator's presence.",
+		[
+			{ k: 'addTok', what: 'harm', amt: { n: 3 }, to: { r: 'that' } },
+			{ k: 'addTok', what: 'harm', amt: { presence: 'that' }, to: self },
+		],
+		{ c: 'exists', f: predators, bind: true },
+		[{ k: 'exhaust', to: { r: 'that' } }],
+	),
+	'04098A:crest': built(
+		'If this being has any [harm] on it, or if your [ranger] is on it, exhaust it. ⏩ Suffer 1 injury.',
+		[{ k: 'injury', amt: { n: 1 }, who: 'you' }],
+		{ c: 'or', any: [{ c: 'selfTok', what: 'harm', min: 1 }, onIt] },
+		[{ k: 'exhaust', to: self }],
+	),
+	'04098A:ab0': built('', []),
+	// Remi Byrd
+	'04099A:test0': built('Perform another test after this one. Commit additional effort to that test equal to your effort on this test.', [{ k: 'cooperate' }]),
 	// Snow-Capped Summit
 	'04100A:test0': built('Once per day, add 2 tokens to or discard 2 tokens from the weather.', [
 		{

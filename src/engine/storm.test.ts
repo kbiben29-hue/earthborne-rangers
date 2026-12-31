@@ -427,3 +427,126 @@ test('Terra Lodge: on the way out, each Ranger shuffles a card back for each eff
 	const again = apply({ ...g, onceToday: [LODGE] }, { t: 'travel', to: PEAK, camp: false })
 	assert.deepEqual([again.inst[again.location].id, again.rangers[0].discard.length], [PEAK, 3])
 })
+
+// ---------------------------------------------------------------- the beings (step 19a)
+const [HARE, VIV, NIMBUS, REMI, NIMBUS_REWARD] = ['04083', '04089', '04097', '04099', '04113']
+const PREDATOR = Object.values(CARDS).find((c) => c.type === 'Being' && c.back === 'path' && /Predator/.test(c.traits ?? '') && typeof c.presence === 'number' && !(c.kw ?? []).length)!.id
+const pickCard = (g: Game, k: number) => {
+	assert.equal(g.queue[0]?.kind, 'ask')
+	return apply(g, { t: 'answer', yes: k === 0, pick: k })
+}
+/** Takes the test on that card with 1 energy. */
+const takeTest = (g: Game, u: number) => {
+	g = structuredClone(g)
+	for (const a of ['AWA', 'FIT', 'FOC', 'SPI'] as const) g.rangers[0].energy[a] = 3
+	const t = apply(g, { t: 'test', ranger: 0, test: 0, src: u, target: u } as never)
+	assert.ok(t.queue[0]?.kind === 'test')
+	return { asked: t.queue[0], options: testOptions(t, t.queue[0]), after: apply(t, { t: 'commit', energy: 1, icons: [], discards: [] } as never) }
+}
+
+test('none of the beings is by hand any more', () => {
+	for (const c of [HARE, VIV, NIMBUS, ELK, REMI, NIMBUS_REWARD]) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c))), CARDS[c].name)
+})
+
+test('Snowtrodding Hare: 1 progress for every 2 effort, then your token goes to a feature, to your role, or stays', () => {
+	const g = table(GROVE)
+	const hare = put(g, HARE)
+	g.rangers[0].token = hare
+	const alone = succeed(g, hare, 3)
+	assert.equal(alone.inst[hare].progress, 1)
+	assert.ok(alone.queue[0]?.kind === 'ask' && alone.queue[0].options?.length === 2)
+	assert.deepEqual([pickCard(alone, 0).rangers[0].token, pickCard(alone, 1).rangers[0].token], [null, hare])
+	const ice = put(g, ICE)
+	assert.equal(pickCard(succeed(g, hare, 2), 0).rangers[0].token, ice)
+})
+
+test('Viv Terra: a card from hand for a starting spirit, for good; exhausts one of two predators', () => {
+	const g = table(GROVE)
+	const viv = put(g, VIV)
+	const R = g.rangers[0]
+	R.hand = [R.deckList[0]]
+	// without Stewards of the Valley there is no starting spirit: nothing is asked
+	const none = succeed(g, viv)
+	assert.deepEqual([none.queue.length, none.rangers[0].hand], [0, R.hand])
+	g.packs = ['SoS', 'SoV']
+	R.aspects = { AWA: 3, FIT: 3, FOC: 3, SPI: 3 }
+	const which = apply(succeed(g, viv), { t: 'pickHand', index: 0 })
+	const q = which.queue[0]
+	assert.ok(q?.kind === 'pickHand' && q.cards!.length > 0 && q.cards!.every((id) => /Spirit/.test(CARDS[id].traits!) && CARDS[id].type === 'Being'))
+	const done = apply(which, { t: 'pickHand', index: 0 })
+	assert.deepEqual(done.rangers[0].hand, [q.cards![0]])
+	assert.deepEqual(done.gone?.map((x) => [x.id, !!x.gain]), [[R.hand[0], false], [q.cards![0], true]])
+
+	const p1 = put(g, PREDATOR)
+	assert.equal(chal(g, viv, 'crest').inst[p1].exhausted, false)
+	const p2 = put(g, PREDATOR)
+	const two = chal(g, viv, 'crest')
+	assert.equal(two.queue[0]?.kind, 'choose')
+	const hit = apply(two, { t: 'choose', uids: [p2] })
+	assert.deepEqual([hit.inst[p1].exhausted, hit.inst[p2].exhausted], [false, true])
+	assert.ok(!hit.inst[viv] || hit.inst[viv].harm === CARDS[PREDATOR].presence)
+})
+
+test('Nimbus Spirit: 3 progress from him add or discard a weather token, from the path or as a reward', () => {
+	for (const id of [NIMBUS, NIMBUS_REWARD]) {
+		const g = table(GROVE)
+		const u = put(g, id)
+		const sky = g.inst[g.weather[0]]
+		sky.tokens = 2
+		g.inst[u].progress = 2
+		assert.equal(chal(g, u, 'sun').queue.length, 0)
+		g.inst[u].progress = 3
+		const x = chal(g, u, 'sun')
+		assert.ok(x.queue[0]?.kind === 'ask' && x.queue[0].options?.[0].startsWith(CARDS[sky.id].name))
+		const after = [0, 1, 2].map((k) => pickCard(x, k)).map((y) => [y.inst[sky.uid].tokens, y.inst[u].progress, y.inst[u].exhausted])
+		assert.deepEqual(after, [[3, 0, true], [1, 0, true], [2, 3, false]])
+	}
+})
+
+test('Prismatic Elk: hunts back, hurts whoever is on it, and answers every test on it', () => {
+	const g = table(GROVE)
+	const elk = put(g, ELK)
+	const crest = (h: Game) => {
+		const x = chal(h, elk, 'crest')
+		return [x.rangers[0].injuries, x.inst[elk].exhausted]
+	}
+	assert.deepEqual(crest(g), [0, false])
+	assert.deepEqual(crest({ ...structuredClone(g), rangers: g.rangers.map((R, k) => ({ ...structuredClone(R), token: k ? elk : null })) }), [0, false])
+	const on = structuredClone(g)
+	on.rangers[0].token = elk
+	assert.deepEqual(crest(on), [1, true])
+	const hurt = structuredClone(g)
+	hurt.inst[elk].harm = 1
+	assert.deepEqual(crest(hurt), [1, true])
+
+	const wolf = put(g, PREDATOR)
+	const fight = chal(g, elk, 'mountain')
+	assert.equal(fight.inst[elk].harm, CARDS[PREDATOR].presence)
+	assert.ok(!fight.inst[wolf] || (fight.inst[wolf].exhausted && fight.inst[wolf].harm === 3))
+
+	// the Response, whether the test succeeds or not
+	const lone = table(GROVE)
+	const e2 = put(lone, ELK)
+	let x = takeTest(lone, e2).after
+	for (let k = 0; k < 9 && !(x.queue[0]?.kind === 'ask' && x.queue[0].yes === 'Move it'); k++) {
+		assert.ok(x.queue[0], 'the Elk never answered')
+		x = x.queue[0].kind === 'ask' ? answer(x, false) : apply(x, { t: 'choose', uids: (x.queue[0] as { options: number[] }).options.slice(0, 1) })
+	}
+	const zone = x.inst[e2].zone
+	assert.notEqual(answer(x, true).inst[e2].zone, zone)
+	const tired = answer(x, false)
+	assert.deepEqual([tired.inst[e2].zone, tired.rangers[0].fatigue.length - x.rangers[0].fatigue.length], [zone, x.inst[e2].exhausted ? 0 : 3])
+})
+
+test('Remi Byrd: another test after this one, with its effort added and nothing dodged', () => {
+	const g = table(GROVE)
+	const remi = put(g, REMI)
+	const x = succeed(g, remi, 3)
+	assert.deepEqual(x.bonus, { ranger: 0, boost: 3 })
+	const next = takeTest(x, remi)
+	assert.deepEqual([next.asked.kind === 'test' && next.asked.again, next.asked.kind === 'test' && next.asked.boost], [undefined, 3])
+	assert.deepEqual(next.options.mods.map((m) => m.effort), [3])
+	assert.equal(next.after.lastTest?.base, 4)
+	// the test after that starts afresh, unless Remi helps again
+	assert.notEqual(next.after.bonus?.boost, 3)
+})

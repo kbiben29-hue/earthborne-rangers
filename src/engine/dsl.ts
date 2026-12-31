@@ -118,7 +118,7 @@ export type Amount =
 	| { less: number }
 export type Who = 'you' | 'each' | 'that' | 'onSelf' | 'choose'
 
-type SwapType = 'Moment' | 'Gear' | 'Attachment'
+type SwapType = 'Moment' | 'Gear' | 'Attachment' | 'Being'
 export type Step =
 	| { k: 'addTok' | 'remTok'; what: 'progress' | 'harm' | 'tokens'; amt: Amount; to: Ref }
 	| { k: 'exhaust' | 'ready' | 'discard' | 'flip' | 'shuffleIn' | 'topOfPath' | 'bottomOfPath' | 'faceDown'; to: Ref }
@@ -276,7 +276,7 @@ export type Step =
 	/** Draw n path cards, put 1 into play (one with ambush if there is one) and discard the rest. */
 	| { k: 'drawChoose'; n: number }
 	/** Trade a card of your deck (`any`: of any type) for a starting card of these types you meet the requirement of, for good. */
-	| { k: 'swapCard'; type: SwapType | SwapType[]; any?: boolean; from: 'hand' | 'hand+discard'; to: 'hand' | 'play'; /** fatigue soothed if you don't trade */ or?: number }
+	| { k: 'swapCard'; type: SwapType | SwapType[]; any?: boolean; /** The starting card has this trait. */ trait?: string; from: 'hand' | 'hand+discard'; to: 'hand' | 'play'; /** fatigue soothed if you don't trade */ or?: number }
 	/** Take another test after this one, dodging every path card (1 injury if it fails). */
 	| { k: 'again' }
 	/** The Whispering Fields: put 1 of n random facedown cards into play, without ambush / a random one, whose ambush injures. */
@@ -344,6 +344,10 @@ export type Step =
 	| { k: 'studyRift' }
 	/** Terra Lodge: exhaust an effigy. 'regale' = progress here equal to your effort and its presence; 'soothe' = you may, for 1 fatigue. */
 	| { k: 'effigy'; act: 'regale' | 'soothe' }
+	/** Remi Byrd: another test after this one, with this test's effort added. */
+	| { k: 'cooperate' }
+	/** One of several choices, each a card to tap (`on`: the weather's or your role's; default: the card asking). Those whose `when` isn't true aren't offered. */
+	| { k: 'pickOne'; text: string; from: { la: string; steps: StepWhen[]; on?: 'weather' | 'role'; when?: Cond }[] }
 	/** Terra Lodge's Response is done: on with the travel it interrupted. */
 	| { k: 'goOn'; to: string; path: string }
 	/** What core missions do (missions.ts); carried out by missionStep() in engine.ts. */

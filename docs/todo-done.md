@@ -157,3 +157,5 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   Not done: "Dangerous" on Icy Path (noted in TODO.md). Our readings: `docs/storm.md`.
 - [x] (2026-12-31) **18b. Effigies.** Terra Lodge, Glade of Effigies and Oz Terra's test (04075, 04091, 04090), entries 235 and 235.1. An effigy is a notable event on the
   campaign tracker ("Effigy: Umbra") and is back at the Lodge on every visit. Details: `docs/storm.md`.
+- [x] (2026-12-31) **19a. Beings.** Prismatic Elk, Snowtrodding Hare, Viv Terra, Nimbus Spirit (04097 and the reward 04113) and Remi Byrd play themselves. The bot stops
+  116 times instead of 279 (79 instead of 185 with all Valley boxes). Entries 233, 241, 242 and 243 are still read by hand (step 21). Details: `docs/storm.md`.

@@ -18,3 +18,8 @@
   'effigy': outside `inPlay()` and `onTable()`, only a presence left). Step `effigy` = Oz's test and the Glade's sun. The Lodge's Response is at the top of `goTo()`, then step `goOn`.
 - Our readings there: the Response isn't optional, happens as you leave the Lodge and not when you make camp; either side of a mission counts; Oz gets nothing without a ready
   effigy. **Missing:** entry 235.1 also names Strix, Rampha and Sylvas, whose cards aren't in our data.
+- **Beings** (19a): step `pickOne` = several choices, each a card to tap (`on`: the weather's or your role's). Step `cooperate` = Remi Byrd: `g.bonus.boost`, then `boost` on the test
+  prompt, shown as "Cooperate: +n effort"; unlike Dace's second test nothing is dodged and failing doesn't injure. `swapCard` has `trait` (Viv Terra: starting spirits, which only
+  Stewards of the Valley has; without that box nothing is asked). The Elk's Response is `elkResponse()`, added at the end of `commit()`.
+- Our readings there: the Elk answers any test on it, failed or not, after the challenge effects; Nimbus Spirit is only offered with 3 progress on him; the Elk's crest looks
+  at your own token.

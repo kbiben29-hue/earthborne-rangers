@@ -168,6 +168,8 @@ export type Prompt =
 			card?: string
 			/** Dace: every path card is dodged, and failing it injures you. */
 			again?: boolean
+			/** Remi Byrd: effort committed from the test before. */
+			boost?: number
 			/** Go Forth, Fearless Ranger: who played it, and the difficulty before it was doubled. */
 			bold?: { by: number; n: number }
 			/** Group test: every Ranger may commit energy and icons. */
@@ -286,7 +288,8 @@ export interface Game {
 	/** A test is waiting on what to do with its revealed challenge card: what was committed, and the answers so far. */
 	reveal?: { it: Extract<Intent, { t: 'commit' }>; picks: number[] }
 	/** This Ranger may take a test right away: Dace's second one, or Go Forth, Fearless Ranger's (`bold`: who played it). */
-	bonus?: { ranger: number; bold?: number }
+	/** `boost`: effort Remi Byrd adds to it (an ordinary test then: nothing is dodged, failing doesn't injure). */
+	bonus?: { ranger: number; bold?: number; boost?: number }
 	/** Heart of the Swamp was set aside: the next travel may go to the Marsh of Rebirth. */
 	marsh?: boolean
 	/** Cards that enter play once this travel is done. */

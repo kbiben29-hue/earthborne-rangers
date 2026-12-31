@@ -560,7 +560,7 @@ export function Board({
 		g.phase === 'turns' && !head
 			? g.rangers.every((r) => r.rested)
 				? ''
-				: `${R.name}${again ? (g.bonus?.bold != null ? ': ×2 difficulty test' : ' may take another test (dodging every path card)') : `'s turn${useRole ? ' (exhausts role)' : ''}`}`
+				: `${R.name}${again ? (g.bonus?.bold != null ? ': ×2 difficulty test' : g.bonus?.boost != null ? ` may take another test (+${g.bonus.boost} effort)` : ' may take another test (dodging every path card)') : `'s turn${useRole ? ' (exhausts role)' : ''}`}`
 			: PHASE[g.phase]
 	const lastPath = g.pathDiscard[g.pathDiscard.length - 1]
 

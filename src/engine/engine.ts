@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { DEEP_FOG, EFFIGIES, LODGE, PEAK, RIFT, STORM_REGULATOR, TREEHOUSE } from './storm'
+import { DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, PEAK, RIFT, STORM_REGULATOR, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -2558,7 +2558,13 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				return 'ok' as const
 			}
 			const types = [s.type].flat()
-			const want = types.map((t) => t.toLowerCase()).join(' or ')
+			const want = s.trait ?? types.map((t) => t.toLowerCase()).join(' or ')
+			const offered = (not: string) => startingCards(g, r, types, not).filter((id) => !s.trait || (card(id).traits ?? '').toLowerCase().includes(s.trait))
+			// a trait may have no cards left for you at all (its box isn't in the campaign): don't ask for nothing
+			if (s.trait && !offered('').length) {
+				log(g, `${title}: no starting ${want} in the collection for ${R.name}.`)
+				return no()
+			}
 			const kind = s.any ? 'card' : want
 			const mine = [...new Set([...R.hand, ...(s.from === 'hand' ? [] : R.discard)])].filter((id) => s.any || types.some((t) => t === card(id).type))
 			if (!mine.length) {
@@ -2572,7 +2578,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			}
 			if (p[0] < 0) return no()
 			const back = mine[p[0]]
-			const cards = startingCards(g, r, types, back)
+			const cards = offered(back)
 			if (!cards.length) {
 				log(g, `${title}: no starting ${want} in the collection to trade for.`)
 				return no()
@@ -2597,6 +2603,27 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 				g.inst[uid].deckOf = r
 				inline(g, () => gearPlayed(g, r, uid))
 			}
+			return 'ok'
+		}
+		case 'cooperate':
+			g.bonus = { ranger: r, boost: job.effort }
+			log(g, `${rangerName(g, r)} may take another test right after this one, with +${job.effort} effort.`)
+			return 'ok'
+		case 'pickOne': {
+			const from = s.from.filter((o) => !o.when || evalCond(g, o.when, job))
+			if (!job.picks[key]) {
+				job.option = undefined
+				job.asked = undefined
+				const name = (on?: 'weather' | 'role') => (on === 'weather' ? g.weather[0] : on === 'role' ? g.rangers[r].roleUid : null)
+				const options = from.map((o) => (name(o.on) != null ? `${nameOf(g, name(o.on)!)}: ${o.la}` : o.la))
+				g.queue.unshift({ kind: 'ask', title: job.title, text: s.text, ranger: r, yes: options[0], options })
+				job.picks[key] = [-1]
+				return 'wait'
+			}
+			const got = from[job.option ?? (job.asked === false ? 1 : 0)]
+			job.option = undefined
+			job.asked = undefined
+			if (got?.steps.length) g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: got.steps, auto: true }, stage: 'pre', i: 0, picks: {} })
 			return 'ok'
 		}
 		case 'again':
@@ -6572,7 +6599,7 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	g.progressTo = null
 	const n = Math.max(0, (diff === 'X' ? x : diff) + mist(g) - less)
 	const by = g.bonus?.bold
-	g.queue.unshift({ kind: 'test', ranger: r, src: it.src, test: it.test, target, aspect, approach, name, diff: by != null ? 2 * n : n, fatigued: 0, ...(by != null ? { bold: { by, n } } : g.bonus ? { again: true } : {}) })
+	g.queue.unshift({ kind: 'test', ranger: r, src: it.src, test: it.test, target, aspect, approach, name, diff: by != null ? 2 * n : n, fatigued: 0, ...(by != null ? { bold: { by, n } } : g.bonus?.boost != null ? { boost: g.bonus.boost } : g.bonus ? { again: true } : {}) })
 	return null
 }
 
@@ -6663,6 +6690,7 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	const r = pr.ranger
 	const extras: TestOptions['extras'] = []
 	const mods: TestOptions['mods'] = []
+	if (pr.boost) mods.push({ label: 'Cooperate', effort: pr.boost })
 	const tArea = pr.target != null && g.inst[pr.target] ? areaOf(g, pr.target) : null
 	// Aid of the Ancestors: "Commit 1 effort to all tests that interact with this being."
 	if (pr.target != null) for (const a of attachments(g, pr.target)) if (/Commit 1 effort to all tests that interact with this being/i.test(flat(a.id))) mods.push({ label: nameOf(g, a.uid), effort: 1 })
@@ -7308,6 +7336,8 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 		addJob(g, { title: card(GO_FORTH).name, eff: effectOf('Soothe 2 fatigue.'), src: null, ...base0 })
 		if (pr.bold.n) addJob(g, { title: card(GO_FORTH).name, eff: { text: '', pre: [], steps: [{ k: 'record', what: 'feat', n: pr.bold.n }], auto: true }, src: null, ...base0, ranger: pr.bold.by })
 	}
+	// Prismatic Elk: "After you interact with this being, either move it or it fatigues you." (on success or failure, once the test is resolved)
+	if (pr.target != null && g.inst[pr.target]?.id === ELK) addJob(g, { title: nameOf(g, pr.target), eff: elkResponse(), src: pr.target, ...base0 })
 	addJob(g, SYS('finishTest', r, { challenge: ci, testOf: pr.src, noTurn: pr.mt != null, bold: !!pr.bold }))
 	// A path moment's test resolves right away, before the rest of the moment.
 	if (pr.mt != null) g.jobs.unshift(...g.jobs.splice(jobs0))
