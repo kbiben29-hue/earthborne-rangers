@@ -140,3 +140,6 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
 - [x] (2026-12-30) **31. Move and back up campaigns.** Home saves one campaign or all of them to a file and loads them from one, with the Rangers' decks and the
   day in progress; a campaign already here is only replaced after asking. Details: `docs/campaign.md`. Tested between two Chrome browsers; not checked: the
   share sheet and the file picker on a real iPhone and iPad.
+- [x] (2026-12-30) **17f. The bot plays every box.** `BOXES` in `campaign.test.ts`: seven mixes of boxes, the Legacy story begun above and below ground, with reward
+  cards in each deck; the bot also uses "Exhaust:" abilities. Core and Spire in Bloom stop 0 times, also in 60 campaigns each. The count of `manual` steps
+  in `spirits.test.ts` is gone. Moments in the Valley are played with both Valley boxes, as they only come up at those boxes' places. Details: `docs/campaign.md`.

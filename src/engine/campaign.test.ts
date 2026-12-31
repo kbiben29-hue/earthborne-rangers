@@ -1,9 +1,9 @@
 // Whole campaigns, day after day, played by a simple bot: nothing may be left to do by hand, and the story comes to its end.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { card, CARDS } from '../data/data'
-import { daySetup, endingNow, endingsOf, finishDay, newCampaign, prebuiltRanger, readAtCamp, startChoices, storyTold, type Campaign } from '../campaign/campaign'
-import { apply, availableTests, blockedBy, canTakeTurn, canTravel, commonTargetOk, newDay, parsedOf, testOptions, threshold, travelWays, tryApply, typeOf, zoneCards } from './engine'
+import { card, CARDS, CHIMNEY } from '../data/data'
+import { daySetup, endingNow, endingsOf, finishDay, newCampaign, prebuiltRanger, readAtCamp, rewardCards, startChoices, storyTold, type Campaign } from '../campaign/campaign'
+import { apply, availableTests, barred, blockedBy, canTakeTurn, canTravel, commonTargetOk, newDay, parsedOf, testOptions, threshold, travelWays, tryApply, typeOf, zoneCards } from './engine'
 import { entryDoes } from './guide'
 import type { Game, ManualOp } from './types'
 
@@ -21,6 +21,8 @@ interface Tale {
 	read: Set<string>
 	/** Steps the game left to do by hand, and entries it didn't know. */
 	left: string[]
+	/** Also uses the "Exhaust:" abilities of the Rangers' own cards. */
+	uses?: boolean
 }
 /** The next step of the shortest way to one of these places. */
 function wayTo(g: Game, goals: string[]) {
@@ -98,6 +100,9 @@ function playDay(t: Tale, seed: number, help: boolean) {
 			if (!x.needsTarget && x.src != null) tries.push({ t: 'test', ranger: r, src: x.src, test: x.test })
 		}
 		R.hand.forEach((id, i) => ['Gear', 'Moment', 'Attachment', 'Being', 'Feature'].includes(card(id).type) && tries.push({ t: 'play', ranger: r, hand: i, target: near[roll(near.length)] }))
+		if (t.uses)
+			for (const i of zoneCards(g, 'player', r))
+				if (!i.exhausted && barred(g, r, i.uid) == null) parsedOf(i.id, i.side).abilities.forEach((a, line) => a.kind === 'exhaust' && !a.timing && !/^Exhaust[^:]*: When /i.test(a.text) && tries.push({ t: 'ability', ranger: r, uid: i.uid, line }))
 		// the way on first, as soon as nothing is in the way
 		const on = canTravel(g) && blockedBy(g, r, g.location) == null ? tries.findIndex((x) => x.t === 'test' && (threshold(g, g.location, 'prog') === 'ranger' && R.token !== g.location ? x.src === g.location : x.test === 'traverse' && x.target === g.location)) : -1
 		const at = R.fatigue.length > 12 ? -1 : on >= 0 && roll(3) ? on : roll(tries.length + 1)
@@ -140,6 +145,43 @@ test('whole campaigns: every day to day 30 and past it leaves nothing to do by h
 	if (process.env.TALES) console.log(`${home} came home, ${read.size} entries read`)
 	assert.ok(home >= 3 && read.size > 120, `${home} came home, ${read.size} entries read`)
 })
+/** Every box: how often the game may stop in 8 campaigns of 35 days for something done by hand, or an entry it doesn't know. Only ever lower a number (docs/campaign.md). */
+const BOXES: { name: string; packs: string[]; story?: string; from?: string; stops: number }[] = [
+	{ name: 'Core, with rewards', packs: [], stops: 0 },
+	{ name: 'Core + Spire in Bloom', packs: ['SiB'], stops: 0 },
+	{ name: 'Core + Shadow of the Storm', packs: ['SoS'], stops: 321 },
+	{ name: 'Core + Moments on the Path', packs: ['MoP'], stops: 113 },
+	{ name: 'Core + Bloom + Storm + Moments in the Valley', packs: ['SiB', 'SoS', 'MoV'], stops: 187 },
+	{ name: 'Legacy, above ground', packs: [], story: 'LoA', stops: 877 },
+	{ name: 'Legacy, begun below ground, + Moments', packs: ['MoP', 'MoV'], story: 'LoA', from: CHIMNEY, stops: 2629 },
+]
+/** A few of the box's rewards (its own, or Stewards' and Legacy's) and two of the core box take the place of other cards in each deck. */
+function rewarded(c: Campaign, packs: string[], seed: number): Campaign {
+	const of = (own: string[]) => rewardCards().filter((x) => own.includes(x.pack)).map((x) => x.id)
+	const [box, core] = [of(packs), of(['Core'])]
+	c.rangers.forEach((R, k) => {
+		const some = [...new Set([...[0, 1, 2, 3, 4].map((n) => box[(seed * 5 + k * 3 + n) % box.length]), ...[0, 1].map((n) => core[(seed * 2 + k * 7 + n) % core.length])])].filter(Boolean)
+		some.forEach((id, n) => (R.deck[n * 4] = id))
+		c.rewards = [...new Set([...c.rewards, ...some])]
+	})
+	return c
+}
+for (const box of BOXES)
+	test(`the bot plays ${box.name}: it stops for something by hand no more often than before`, () => {
+		const left: string[] = []
+		for (let seed = 1; seed <= Number(process.env.TALES ?? 8); seed++) {
+			let c = newCampaign('Test', begin(seed).c.rangers, box.packs, box.story)
+			c = rewarded(readAtCamp(c, '1', seed % startChoices(c).length), box.story ? ['LoA', 'SoV'] : box.packs, seed)
+			if (box.from) c.location = box.from
+			left.push(...tell({ c, read: new Set(), left: [], uses: true }, seed, seed % 5 !== 0, (x) => x.day > 35).left)
+		}
+		if (process.env.TALES) {
+			const n = new Map<string, number>()
+			for (const x of left.map((x) => x.replace(/^day \d+: /, '').slice(0, 160))) n.set(x, (n.get(x) ?? 0) + 1)
+			console.log([`${box.name}: ${left.length} stops`, ...[...n].sort((a, b) => b[1] - a[1]).map(([x, k]) => `  ${k} × ${x}`)].join('\n'))
+		} else assert.ok(left.length <= box.stops, `${left.length} stops, ${box.stops} before. TALES=8 prints the list.`)
+	})
+
 test('the three ways the story can end all lead home to its ending', () => {
 	for (const [id, location, terrain, event] of [['01424', '01380', 'woods', 'RECLAIMERS WASHED AWAY'], ['01425', '01408', 'swamp', 'RECLAIMERS CONSUMED'], ['01427', '01385', 'woods', 'SPIRE FALLEN']] as const) {
 		const t = begin(id === '01424' ? 3 : 4)

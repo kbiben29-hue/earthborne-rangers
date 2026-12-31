@@ -1,20 +1,10 @@
-// Stewards of the Valley: what the seven spirits do on the path; and how many steps are still done by hand, box by box.
+// Stewards of the Valley: what the seven spirits do on the path.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { card, CARDS, PREBUILT } from '../data/data'
 import { addJob, apply, newDay, parsedOf, presence, putPathInPlay, travelWays } from './engine'
 import type { Sym } from './text'
 import type { Game, Inst } from './types'
-
-/** `manual` steps left in the cards' texts (some of them the engine does elsewhere, so a player meets fewer). Lower the number when a card starts to work; never raise it. */
-const BY_HAND: Record<string, number> = { Core: 87, SoV: 38, LoA: 67, MoP: 40, MoV: 44, SiB: 0, SoS: 86, 'One-Day': 0 }
-
-test('steps done by hand only go down, in every box', () => {
-	const n: Record<string, number> = {}
-	for (const c of Object.values(CARDS))
-		for (const side of c.B ? (['A', 'B'] as const) : (['A'] as const)) n[c.pack] = (n[c.pack] ?? 0) + (JSON.stringify(parsedOf(c.id, side)).match(/"k":"manual"/g)?.length ?? 0)
-	assert.deepEqual(n, BY_HAND)
-})
 
 /** A clean table on day 1, with no path cards. */
 function table(): Game {

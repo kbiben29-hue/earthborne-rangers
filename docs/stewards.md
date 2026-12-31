@@ -10,7 +10,6 @@ Moved from CLAUDE.md (index there).
   Spirits' Responses are `spiritPays()` in engine.ts (ambush, travel, `staysPut()` for moves; moves by hand from the menu are never stopped).
   `g.dim`: presence lowered until the end of the turn (Verdessa). `g.hush`: challenge effects off for this test (Silverfin; not checked
   when Sitka Spirit is asked about a Sitka Buck).
-- `BY_HAND` in `spirits.test.ts` counts `manual` steps in every box: lower it in the same commit when a card starts to work.
 - Gear and features (`CORE_BUILT`, tests in `sov.test.ts`): Superior Trail is the `eachFeature` step (tap the features to move, then those for progress; the
   rest soothe). Needle Moss leaves play with its flora, so `offerJob()` notes the harm and the area first (`Filter.area`). Brightfruit Tree's
   Response is in `addTokens()`, for harm a Ranger adds (`harmedBy()`). Power Cell Recycler: `ability()` refuses it when it can't pay.
