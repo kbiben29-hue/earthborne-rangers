@@ -17,6 +17,8 @@ export const OLYV = '04018'
 export const GROUNDS = '04014'
 export const DEADFALL = '04019'
 export const BOND = '04020'
+export const SHARD = '04201'
+export const CLOAK = '04203'
 /** Entry 211: whose young you meet, by the terrain you're on. */
 export const FAMILIES: Record<string, { parent: string; young: string }> = {
 	woods: { parent: '01262', young: '04021' },
@@ -195,6 +197,25 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	'04029A:test0': built('Move your [ranger] to, or remove it from, this feature.', [
 		{ k: 'either', a: [{ k: 'rangerToken', to: self }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Move your Ranger token to this feature', lb: 'Return it to your role', when: { c: 'tokenOn', f: w('backalley shortcut') } },
 		{ k: 'rangerToken', to: self, when: { c: 'not', x: { c: 'tokenOn', f: w('backalley shortcut') } } },
+	]),
+	// Adaptive Glass Shard (taking an injury's place: offerPrevention(); its Response: addTokens())
+	'04201A:ab0': built('Add 2 [harm] to a feature or being and 1 crack to this gear.', [{ k: 'addTok', what: 'harm', amt: { n: 2 }, to: { r: 'choose', f: { ...w('feature', 'being'), notFriendly: true } } }, { k: 'addTok', what: 'tokens', amt: { n: 1 }, to: self }]),
+	'04201A:ab1': built('add 2 cracks to this gear instead.', [{ k: 'addTok', what: 'tokens', amt: { n: 2 }, to: self }]),
+	'04201A:ab2': built('Discard a challenge card for each crack on this gear. With 2 or more [crest], it explodes.', [{ k: 'shatter' }]),
+	// True Friendship
+	'04202A:play': built('If there is a human in play, add 3 [progress] to that human or to the location (a human with Helping Hand: both).', [
+		{ k: 'chooseSome', f: w('human', 'location'), amt: { n: 1 }, min: 1, text: 'Add 3 progress to which human, or to the location? (A human with Helping Hand: both.)' },
+		{ k: 'addTok', what: 'progress', amt: { n: 3 }, to: that },
+		{ k: 'addTok', what: 'progress', amt: { n: 3 }, to: { r: 'location' }, when: { c: 'thatIs', f: { ...w('human'), helped: true } } },
+	], { c: 'exists', f: w('human'), bind: false }),
+	// Floral Cloak (dodging: testExtras())
+	'04203A:ab0': byEngine,
+	'04203A:test0': built('Move your [ranger] to a flora.', [{ k: 'rangerToken', to: { r: 'choose', f: { trait: 'flora' } } }]),
+	// Growth Serum
+	'04204A:ab0': built('Discard 1 [harm] from a flora and either exhaust it or resolve its [mountain] effect.', [
+		{ k: 'chooseSome', f: { trait: 'flora' }, amt: { n: 1 }, min: 1, text: 'Discard 1 harm from which flora? Then exhaust it or resolve its mountain effect.' },
+		{ k: 'remTok', what: 'harm', amt: { upTo: 1 }, to: that },
+		{ k: 'either', la: 'Exhaust it', lb: 'Resolve its mountain effect', a: [{ k: 'exhaust', to: that }], b: [{ k: 'resolveChallenge', sym: 'mountain' }] },
 	]),
 	// Rousing Speech
 	'04205A:play': built('Each Ranger may spend any amount of energy of one aspect to gain that much energy of another aspect.', [{ k: 'eachRanger', steps: [{ k: 'tradeEnergy' }] }]),

@@ -15,7 +15,7 @@ Moved from CLAUDE.md (index there).
    `expansions`, `g.packs`, `setAll()` merges sets across packs, `buildPathDeck` reads the location's `pda`
    (path deck assembly from earthborne.build data: extra cards, side decks `g.decks` — Spire, Otherworld,
    detritus — "Use the X terrain", "no Valley cards"), links both ways, Thoroughfare / Nimbus terrains;
-   Spire in Bloom done except its reward cards; Shadow of the Storm's one-off effects, effigies, missions and entries still by hand: `TODO.md` part 4) →
+   Spire in Bloom done; Shadow of the Storm's one-off effects, effigies, missions and entries still by hand: `TODO.md` part 4) →
    Moments on the Path / Valley (done: `parseMoment()` in text.ts, `MOMENT_TEXT` rewrites in scripts.ts,
    moments shuffled in after Arrival Setup by `addMoments()`, group tests via `commit.others`; still by hand:
    `TODO.md` part 5; Moments in the Valley only come up at places of a box in play, `momentSet()`) → Legacy of the Ancestors

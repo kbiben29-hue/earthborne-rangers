@@ -59,3 +59,7 @@
   Missions' subjects, entries and the tracker keep saying `SPIRE` (01385); compare a location with `homeOf()`. `newDay()`, `goTo()`, `finishDay()` and `withBox()` use `placeFor()`.
 - Our readings: a day begun at the old Spire is finished there, and the next starts at the new one; from the places around it, Spire is reached only through the Crossing, the Docks or
   Brookside; prompts saved with both Spires in them keep their list (`job.picks['…:map']`).
+- Reward cards (step 17e), 04201–04205 in `SPIRE_BUILT`: the shard's injury is offered in `offerPrevention()`, its Response starts in `addTokens()`, step `shatter` discards the challenge
+  cards; exploding = `leaveDeck` + `g.tracker.lost` (`finishDay()` takes it off the rewards). Floral Cloak's dodge is in `testExtras()`. Filter `helped` = has Helping Hand attached.
+- Our readings: the reward is one checkmark, so after exploding no more copies can be put in, but a second copy already in a deck stays; the last card set aside takes its place in the
+  deck; the shard is a weapon, so not for friendly cards; Growth Serum may choose a flora without harm; the cloak works while exhausted and never dodges friendly cards (they don't fatigue).

@@ -128,6 +128,8 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   entry 5; 1 and 216 are only headings. A test lists every entry of the box. Tests in `spire.test.ts`, readings in `docs/spire.md`.
 - [x] (2026-12-29) **17d. Spire in Bloom: one Spire, not two.** With the box, 04004 takes the place of 01385 on the map; missions, entries and old saves follow.
   Tests in `spire.test.ts`, readings in `docs/spire.md`.
+- [x] (2026-12-30) **17e. Spire in Bloom: its reward cards.** Adaptive Glass Shard (cracks, taking an injury's place, exploding), True Friendship with Helping
+  Hand, Floral Cloak's dodge and Growth Serum. Tests in `spire.test.ts`, readings in `docs/spire.md`.
 
 ## Part 7: extras
 

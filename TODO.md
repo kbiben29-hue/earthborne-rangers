@@ -18,13 +18,13 @@ choices; the game does the rest.
    stays short) and update README.md if it changed. If part of the step is left over, keep it here and write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (checked 2026-12-30):** all 518 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
-guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17d), online play and Ask. To see what is left, the bot of `campaign.test.ts` played 8
+**Where it stands (checked 2026-12-30):** all 525 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
+guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17e), online play and Ask. To see what is left, the bot of `campaign.test.ts` played 8
 campaigns of 35 days with each box, counting each time the game stopped for something done by hand or an entry it doesn't know:
 
 | Boxes | Stops in 280 days | What stops it most |
 |---|---|---|
-| Core, or core + Spire in Bloom | 0 | (the bot never owned Spire's rewards: step 17e) |
+| Core, or core + Spire in Bloom | 0 | (the bot never owned Spire's rewards: step 17f) |
 | Core + Shadow of the Storm | 195 | entries 243 and 242, Prismatic Elk, Sentinel Peak |
 | Core + Moments on the Path | 147 | Campfire Remains, Distant Howls, Lightning Strike! |
 | Legacy campaign, above ground | 576 | the core entries its guide rewrites |
@@ -34,9 +34,6 @@ The bot can't tell Kris everything: a card it never drew isn't counted. No Legac
 
 ## Do first
 
-- [ ] **17e. Spire in Bloom: its reward cards.** Missed when the box was finished: Adaptive Glass Shard (04201: cracks, taking an injury's place, exploding
-  and leaving the campaign's rewards) and Floral Cloak's dodge (04203) are by hand. Growth Serum (04204) is misread: "either exhaust it" ended up in the
-  filter for which flora to choose. *Check first:* True Friendship (04202) with Helping Hand. Tests in `spire.test.ts`.
 - [ ] **17f. The bot plays every box.** Let the bot of `campaign.test.ts` play with the expansions and the Legacy story (some campaigns begun below ground), and
   give its Rangers a few of each box's reward cards. Its test keeps the number of stops per box, which may only go down, and prints the list when asked
   (`TALES=8`). Core + Spire in Bloom must stay at 0. Later steps use it for "done". The count of `manual` steps in `spirits.test.ts` can go then: it counts

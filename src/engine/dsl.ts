@@ -61,6 +61,8 @@ export interface Filter {
 	discardable?: boolean
 	/** Has Parental Bond attached. */
 	bonded?: boolean
+	/** Has Helping Hand attached. */
+	helped?: boolean
 	/** Doesn't have this trait ("a non-human being"). */
 	not?: string
 }
@@ -173,7 +175,7 @@ export type Step =
 	/** Pay for a Response moment from hand and discard it. */
 	| { k: 'payMoment'; id: string; ranger?: number; /** played with Perfect Recall / from a Reverb Locket */ via?: 'recall' | number }
 	/** Fatigue / injury that can no longer be prevented. */
-	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string }
+	| { k: 'hurt'; what: 'fatigue' | 'injury'; n: number; why: string; /** Turned down (Adaptive Glass Shard): what else could prevent it is still offered. */ noShard?: boolean }
 	| { k: 'note'; text: string }
 	| { k: 'record'; what: string; n: number }
 	/** Move a card from your discard (matching words) to the top of your fatigue stack / your hand. */
@@ -263,6 +265,8 @@ export type Step =
 	| { k: 'resolveAll' }
 	/** This card goes back to the collection for good. */
 	| { k: 'leaveDeck' }
+	/** Adaptive Glass Shard: a challenge card discarded per crack; 2 or more crests and it explodes. */
+	| { k: 'shatter' }
 	// ---- Core path cards and locations (rangercards.ts)
 	/** Heart of the Swamp: it's set aside when it clears, and opens a way when you next travel. */
 	| { k: 'setAside' }

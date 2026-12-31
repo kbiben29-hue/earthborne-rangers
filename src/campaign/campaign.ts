@@ -334,6 +334,9 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		}
 		const k = d?.indexOf(id) ?? -1
 		if (k >= 0) d.splice(k, 1)
+		// The Adaptive Glass Shard exploded: a card set aside for a reward takes its place (the last one; it can be changed on the deck page)
+		const back = k >= 0 && g.tracker?.lost?.includes(id) ? n.rangers[ranger].setAside?.pop() : undefined
+		if (back) d.push(back)
 	}
 	n.history.push({ day: n.day, summary: `${g.ended?.reason ?? 'Day ended.'} (${card(n.location).name})` })
 	n.day += 1
@@ -356,6 +359,7 @@ export function finishDay(c: Campaign, g: Game): Campaign {
 		if (T.erase?.length) n.events = n.events.filter((e) => !T.erase!.some((x) => sameEvent(e, x)))
 		n.events.push(...T.events.map((e) => `${e} (day ${n.day - 1})`))
 		if (T.cross.length) for (const d of Object.keys(n.dayEntries ?? {})) n.dayEntries![Number(d)] = n.dayEntries![Number(d)].filter((e) => !T.cross.some((x) => e.startsWith(x)))
+		if (T.lost?.length) n.rewards = n.rewards.filter((x) => !T.lost!.includes(x))
 		if (T.rewards?.length) n.rewards = [...new Set([...n.rewards, ...T.rewards])]
 		// (an entry already waiting above a day still to come isn't written twice)
 		for (const { day, entry } of T.above ?? []) if (!Object.entries(n.dayEntries ?? {}).some(([d, l]) => Number(d) >= n.day && l.includes(entry))) n.dayEntries = { ...n.dayEntries, [day]: [...(n.dayEntries?.[day] ?? []), entry] }

@@ -1,7 +1,7 @@
 // Spire in Bloom: the townsfolk, places and features of the festival (spire.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CARDS, coreLocations, onMap, PREBUILT } from '../data/data'
+import { CARDS, CHALLENGE, coreLocations, onMap, PREBUILT } from '../data/data'
 import { addJob, apply, availableTests, barred, blockedBy, canTravel, has, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, threshold, traitsOf, travelWays, tryApply } from './engine'
 import { entryDoes } from './guide'
 import { dailyWeather, daySetup, finishDay, newCampaign, prebuiltRanger, withBox, type Campaign } from '../campaign/campaign'
@@ -1557,4 +1557,124 @@ test('a Backalley Shortcut prompt saved with both Spires still goes where you ta
 		const y = apply(pickCard(old, tap), { t: 'answer', yes: true, pick: 0 })
 		assert.equal(y.inst[y.location].id, there, tap)
 	}
+})
+
+// ---- step 17e: the reward cards
+const SHARD = '04201'
+const gear = (g: Game, id: string, tokens = CARDS[id].tokens?.n ?? 0) => {
+	const uid = g.next++
+	g.inst[uid] = { uid, id, side: 'A', exhausted: false, progress: 0, harm: 0, tokens, zone: 'player', owner: 0, attachedTo: null, kind: 'ranger', deckOf: 0 }
+	return uid
+}
+/** The challenge deck, with these icons on top. */
+const icons = (g: Game, ...syms: ('sun' | 'mountain' | 'crest')[]) => {
+	const top = syms.map((s) => g.challenge.splice(g.challenge.findIndex((c) => CHALLENGE[c].symbol === s), 1)[0])
+	g.challenge.unshift(...top)
+}
+const hurt = (g: Game) => run(g, g.rangers[0].roleUid, { text: '', pre: [], steps: [{ k: 'injury', amt: { n: 1 } }], auto: true })
+const pick = (g: Game, u: number) => {
+	const h = g.queue[0]
+	// (the only card it could be is chosen by the game)
+	if (h?.kind !== 'choose') return g
+	assert.ok(h.options.includes(u))
+	return apply(g, { t: 'choose', uids: [u] })
+}
+
+test('none of the reward cards is by hand', () => {
+	for (const c of ['04201', '04202', '04203', '04204', '04205']) assert.ok(!JSON.stringify(parsedOf(c)).includes('"manual"'), c)
+})
+test('Adaptive Glass Shard: 2 harm and a crack, and a challenge card discarded for each crack', () => {
+	const g = table()
+	const u = gear(g, SHARD)
+	const f = put(g, 'Broken Sculpture')
+	icons(g, 'crest', 'sun')
+	const [n, d] = [g.challenge.length, g.challengeDiscard.length]
+	const x = pick(apply(g, { t: 'ability', uid: u, line: 0, ranger: 0 }), f)
+	assert.deepEqual([x.inst[f].harm, x.inst[u].tokens, x.inst[u].exhausted, n - x.challenge.length, x.challengeDiscard.length - d], [2, 1, true, 1, 1])
+})
+test('Adaptive Glass Shard takes the place of an injury, or not', () => {
+	const g = table()
+	const u = gear(g, SHARD)
+	icons(g, 'crest', 'mountain')
+	const asked = hurt(g)
+	assert.equal(asked.queue[0]?.kind, 'ask')
+	const yes = apply(asked, { t: 'answer', yes: true })
+	assert.deepEqual([yes.rangers[0].injuries, yes.inst[u].tokens, yes.inst[u].exhausted], [0, 2, true])
+	const no = apply(asked, { t: 'answer', yes: false })
+	assert.deepEqual([no.rangers[0].injuries, no.inst[u].tokens, no.inst[u].exhausted, no.queue.length], [1, 0, false, 0])
+	// exhausted: nothing to offer
+	g.inst[u].exhausted = true
+	assert.deepEqual([hurt(g).rangers[0].injuries, hurt(g).queue.length], [1, 0])
+})
+test('Adaptive Glass Shard explodes: an injury, and it leaves the deck and the rewards', () => {
+	const base = PREBUILT.UndauntedSeeker
+	const c = newCampaign('x', [{ ...ranger('UndauntedSeeker', 'Ash'), deck: [...base.deck.slice(1), SHARD], setAside: [base.deck[0]] }])
+	c.rewards = [SHARD, '04204']
+	const g = structuredClone(settle(newDay({ ...daySetup(c, 5), rewards: c.rewards })))
+	g.rangers[0].injuries = 0
+	const u = gear(g, SHARD)
+	icons(g, 'crest', 'crest')
+	const x = apply(hurt(g), { t: 'answer', yes: true })
+	assert.deepEqual([x.inst[u], x.rangers[0].injuries, x.rewards], [undefined, 1, ['04204']])
+	x.ended = { reason: 'x', camp: true }
+	const n = finishDay({ ...c, game: x }, x)
+	assert.deepEqual([n.rewards, n.rangers[0].deck.includes(SHARD), n.rangers[0].deck.length, n.rangers[0].setAside], [['04204'], false, 30, []])
+})
+test('True Friendship: a human or the location; both with Helping Hand; not without a human', () => {
+	const g = table()
+	const play = (g: Game) => {
+		g = structuredClone(g)
+		g.rangers[0].energy.SPI = 3
+		g.rangers[0].hand.push('04202')
+		return apply(g, { t: 'play', ranger: 0, hand: g.rangers[0].hand.length - 1 })
+	}
+	assert.equal(play(g).inst[g.location].progress, g.inst[g.location].progress)
+	const h = put(g, 'Raemon, Caravaneer')
+	const loc = g.inst[g.location].progress
+	const got = (x: Game) => [x.inst[h].progress, x.inst[g.location].progress - loc]
+	assert.deepEqual(got(pick(play(g), h)), [3, 0])
+	assert.deepEqual(got(pick(play(g), g.location)), [0, 3])
+	const m = g.next++
+	g.inst[m] = { uid: m, id: '01415', side: 'A', exhausted: false, progress: 0, harm: 0, tokens: 0, zone: 'player', owner: 0, attachedTo: h, kind: 'mission' }
+	g.missions.push(m)
+	assert.deepEqual(got(pick(play(g), h)), [3, 3])
+})
+test('Floral Cloak: dodges the area of the flora you are on; Blend moves you to a flora', () => {
+	const g = table()
+	const u = gear(g, '04203')
+	const f = put(g, 'Sitka Buck', 'Core')
+	const flora = Object.values(CARDS).find((c) => c.back === 'path' && c.pack === 'Core' && /Flora/.test(c.traits ?? '') && !/Friendly/.test(c.text ?? ''))!
+	const p = put(g, flora.name, 'Core')
+	const opts = (g: Game) => {
+		const x = apply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location })
+		const q = x.queue[0]
+		assert.ok(q.kind === 'test')
+		return testOptions(x, q)
+	}
+	const mine = (g: Game) => opts(g).extras.find((e) => /Floral Cloak/.test(e.label))
+	assert.equal(mine(g), undefined)
+	g.rangers[0].token = f
+	assert.equal(mine(g), undefined)
+	g.rangers[0].token = p
+	assert.ok(mine(g)!.among!.includes(f))
+	g.inst[f].zone = 'along'
+	g.inst[f].owner = null
+	assert.ok(!mine(g)?.among?.includes(f))
+	const x = run(g, u, parsedOf('04203').tests[0].success)
+	const h = x.queue[0]
+	assert.ok(h ? h.kind === 'choose' && !h.options.includes(u) : x.rangers[0].token === p)
+})
+test('Growth Serum: 1 harm off a flora, then exhaust it or resolve its mountain effect', () => {
+	const g = table()
+	const u = gear(g, '04204')
+	const p = put(g, 'Rotting Dolewood', 'Core') // its mountain effect: 1 harm on itself
+	const other = put(g, 'Raemon, Caravaneer')
+	g.inst[p].harm = 1
+	let x = apply(g, { t: 'ability', uid: u, line: 0, ranger: 0 })
+	if (x.queue[0]?.kind === 'choose') assert.ok(!x.queue[0].options.includes(other) && !x.queue[0].options.includes(u))
+	x = pick(x, p)
+	assert.deepEqual([x.inst[p].harm, x.inst[u].tokens, x.inst[u].exhausted, x.queue[0]?.kind], [0, 2, true, 'ask'])
+	assert.equal(apply(x, { t: 'answer', yes: true }).inst[p].exhausted, true)
+	const m = apply(x, { t: 'answer', yes: false })
+	assert.deepEqual([m.inst[p].exhausted, m.inst[p].harm], [false, 1])
 })

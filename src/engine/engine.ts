@@ -8,7 +8,7 @@ import { effect as effectOf } from './dsl'
 import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
-import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, WILD_GROWTH } from './spire'
+import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -401,10 +401,10 @@ export function soothe(g: Game, r: number, n: number) {
 	R.hand.push(...R.fatigue.splice(R.fatigue.length - k, k))
 	log(g, `${R.name} soothes ${k} fatigue.`)
 }
-export function injure(g: Game, r: number, n = 1, raw = false) {
+export function injure(g: Game, r: number, n = 1, raw = false, noShard = false) {
 	const R = g.rangers[r]
 	for (let k = 0; k < n; k++) {
-		if (!raw && offerPrevention(g, { e: 'wouldInjury', ranger: r }, { k: 'hurt', what: 'injury', n: 1, why: '' })) continue
+		if (!raw && offerPrevention(g, { e: 'wouldInjury', ranger: r }, { k: 'hurt', what: 'injury', n: 1, why: '' }, noShard)) continue
 		R.injuries++
 		log(g, `${R.name} suffers an injury (${R.injuries}).`)
 		// Letter from Bo: "After you suffer an injury, discard 1 seal from this card."
@@ -783,6 +783,7 @@ export function matches(g: Game, uid: number, f: Filter, job: Pick<Job, 'src' | 
 	if (f.hasTokens && !(i.side === 'B' ? card(i.id).B?.tokens : card(i.id).tokens)) return false
 	if (f.discardable && cannotLose(g, i)) return false
 	if (f.hasProg && !i.progress) return false
+	if (f.helped && !missionsUp(g).some((m) => HANDS.includes(m.id) && m.attachedTo === uid)) return false
 	if (f.bonded && !attachments(g, uid).some((a) => a.id === BOND && !a.faceDown)) return false
 	if (f.trait && !traitsOf(g, uid).includes(f.trait)) return false
 	if (f.tale && typeOf(g, uid) !== 'Attachment' && !attachments(g, uid).some((a) => !a.faceDown && traitsOf(g, a.uid).includes('tale'))) return false
@@ -1810,7 +1811,7 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		}
 		case 'hurt':
 			if (s.what === 'fatigue') sufferFatigue(g, r, s.n, s.why, true)
-			else injure(g, r, s.n, true)
+			else injure(g, r, s.n, !s.noShard, s.noShard)
 			return 'ok'
 		case 'note':
 			log(g, s.text)
@@ -2427,6 +2428,22 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			g.gone = [...(g.gone ?? []), { ranger: i.deckOf, id: i.id }]
 			log(g, `${nameOf(g, i.uid)} returns to the collection.`)
 			removeInst(g, i.uid, 'collection')
+			return 'ok'
+		}
+		case 'shatter': {
+			const i = job.src != null ? g.inst[job.src] : null
+			if (!i || i.tokens <= 0) return 'ok'
+			const drawn = Array.from({ length: i.tokens }, () => drawChallenge(g))
+			const crests = drawn.filter((c) => CHALLENGE[c].symbol === 'crest').length
+			log(g, `${nameOf(g, i.uid)}: ${drawn.length} challenge card${drawn.length > 1 ? 's' : ''} discarded (${drawn.map((c) => SYM_LABEL[CHALLENGE[c].symbol]).join(', ')}).`)
+			if (crests < 2) return 'ok'
+			log(g, `${nameOf(g, i.uid)} explodes into thousands of pieces!`)
+			injure(g, r)
+			g.rewards = (g.rewards ?? []).filter((x) => x !== i.id)
+			const t = (g.tracker ??= { events: [], next: [], cross: [] })
+			t.lost = [...new Set([...(t.lost ?? []), i.id])]
+			if (t.rewards) t.rewards = t.rewards.filter((x) => x !== i.id)
+			g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: [{ k: 'leaveDeck' }], auto: true }, stage: 'pre', i: 0, picks: {} })
 			return 'ok'
 		}
 		case 'setAside': {
@@ -6219,7 +6236,13 @@ function spireResponds(g: Game, ev: Ev) {
 		for (const i of inPlay(g)) if (i.id === OLYV && !i.faceDown && i.uid !== ev.uid) addTokens(g, i.uid, 'tokens', ev.presence)
 }
 /** "When you would suffer …, … to prevent it": offer the prevention before it happens. */
-function offerPrevention(g: Game, ev: Ev, hurt: Step): boolean {
+function offerPrevention(g: Game, ev: Ev, hurt: Step, noShard = false): boolean {
+	// Adaptive Glass Shard: "When you would suffer an injury, add 2 cracks to this gear instead."
+	const shard = ev.e === 'wouldInjury' && !noShard && hurt.k === 'hurt' ? offers(g, ev).find((o) => o.id === SHARD) : undefined
+	if (shard) {
+		addJob(g, offerJob(g, shard, ev, [], [{ ...hurt, noShard: true } as Step]), 'front')
+		return true
+	}
 	if (ev.e === 'wouldFatigue') {
 		const R = g.rangers[ev.ranger]
 		for (const o of offers(g, ev)) {
@@ -6602,6 +6625,14 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 		if (g.rangers[r].token === i.uid && /if your \[ranger\] is on this feature, add 1 ?\[harm\] to it to dodge each card in the same area/i.test(t)) {
 			const among = inWay.filter((u) => areaOf(g, u) === areaOf(g, i.uid))
 			if (among.length) extras.push({ key, label: `${nm}: add 1 harm to it to dodge each card in its area`, effort: 0, dodge: among.length, among, pay: (g) => addTokens(g, i.uid, 'harm', 1) })
+		}
+		// Floral Cloak
+		if (i.id === CLOAK && i.owner === r && i.zone === 'player') {
+			const on = g.rangers[r].token
+			if (on != null && g.inst[on] && traitsOf(g, on).includes('flora')) {
+				const among = inWay.filter((u) => areaOf(g, u) === areaOf(g, on) && !has(g, u, 'Friendly') && presence(g, u) > 0)
+				if (among.length) extras.push({ key, label: `${nm}: dodge each card in the same area as ${nameOf(g, on)}`, effort: 0, dodge: among.length, among, pay: () => {} })
+			}
 		}
 		// Rod of the Clouds
 		if (i.owner === r && i.zone === 'player' && /Before you draw a challenge card, name a challenge icon; if that icon is on the drawn card, add 1 vision/i.test(t))
@@ -7271,6 +7302,7 @@ function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n
 	if (full && i.tokens >= Number(full[1]) && i.tokens - n < Number(full[1])) g.queue.push({ kind: 'guide', entry: full[3], why: `${full[1]} ${full[2]} on ${nameOf(g, uid)}`, pack: card(i.id).pack })
 	const label = what === 'tokens' ? ((!i.faceDown && (card(i.id).tokens?.name || MISSION_TOKENS[i.id + i.side])) || 'token').toLowerCase() : what
 	log(g, `${n} ${label} added to ${nameOf(g, uid)}.`)
+	if (what === 'tokens' && i.id === SHARD && i.owner != null) addJob(g, { title: nameOf(g, uid), eff: parsedOf(SHARD).abilities[2].effect, src: uid, ranger: i.owner })
 	// Cloudhive: "After adding 1 or more [harm] to this feature, add 1 bee to each Cloudhive Swarm in play."
 	if (what === 'harm' && i.kind === 'path' && !i.faceDown && /After adding 1 or more \[harm\] to this feature, add 1 bee to each Cloudhive Swarm/i.test(flat(i.id)))
 		for (const s of inPlay(g)) if (nameOf(g, s.uid) === 'Cloudhive Swarm') addTokens(g, s.uid, 'tokens', 1)
