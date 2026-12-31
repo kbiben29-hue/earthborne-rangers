@@ -35,6 +35,12 @@ export const STANCHION = '01274'
 export const MIST = '04106'
 export const MIST_AT = ['04080', '04079', '04081']
 
+/** Ghost of a Chance / Silence the Storm, and the Nimbus Spirit on the path. */
+export const GHOST = '04107'
+export const NIMBUS_SPIRIT = '04097'
+/** The traits both sides of the storm's machinery watch for. */
+export const STORM_TRAITS = ['snow', 'funnel', 'mist', 'electricity']
+
 /** Storm Brewing: where the weather is localized, by days since the mission was received. */
 export const BREWING = '04104'
 export const SNOW = '04103'
@@ -226,6 +232,24 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 	'04105B:test1': built('Visualize, the test below it, can be performed.', []),
 	'04105B:test2': built('Fire, the test below it, can be performed.', []),
 	'04105B:test3': built('Read [guide] 1.228A.', [{ k: 'guide', entry: '1.228A' }]),
+	// Ghost of a Chance (its test belongs to Nimbus Spirit: givesTest(), testExtras(); he can't be cleared: clearsBy())
+	'04107A:test0': built('Move your [ranger] to this spirit.', [{ k: 'rangerToken', to: { r: 'target' } }]),
+	'04107A:mountain': built('If your [ranger] is on Nimbus Spirit, move it to an active Deep Fog.', [{ k: 'rangerToken', to: { r: 'choose', f: { ...fogs, active: true } } }], { c: 'youOn', f: w('nimbus spirit') }),
+	// Silence the Storm (its Response: removeInst(); its two objectives: missionGoals())
+	'04107B:ab0': built('', []),
+	'04107B:sun': built(
+		'If there are no active snow, funnel, mist, or electricity features, search the path deck for the next one and put it into play.',
+		[{ k: 'searchPath', f: w(...STORM_TRAITS.map((t) => `${t} feature`)), then: 'play' }],
+		{ c: 'exists', f: { ...w(...STORM_TRAITS.map((t) => `${t} feature`)), active: true }, negate: true, bind: false },
+	),
+	'04107B:crest': built(
+		'If Storm Regulator has 5 or more power: suffer 1 injury unless you spend 1 AWA.',
+		[
+			{ k: 'injury', amt: { n: 1 }, who: 'you', when: { c: 'not', x: { c: 'energy', aspect: 'AWA' } } },
+			{ k: 'either', a: [{ k: 'discardEnergy', aspect: 'AWA', n: 1 }], b: [{ k: 'injury', amt: { n: 1 }, who: 'you' }], la: 'Spend 1 AWA', lb: 'Suffer 1 injury', when: { c: 'energy', aspect: 'AWA' } },
+		],
+		{ c: 'exists', f: { ...w('storm regulator'), hasTok: 5 }, bind: false },
+	),
 	// Extraspatial Veil
 	'04115A:ab0': built('', []),
 	'04115A:ab1': built('', []),

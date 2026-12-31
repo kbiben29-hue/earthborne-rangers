@@ -169,3 +169,5 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   The bot's counts didn't move (80 and 53). Our readings: `docs/storm.md`.
 - [x] (2026-12-31) **20a3. Mission: Beyond the Mist** (04106). At The Undergrove, Arbor Mists or Nimbus Facility a cleared Deep Fog draws a challenge card and does what its icon says;
   2 Deep Fogs in the path discard there offer entry 1.229, still read by hand (step 21b). Our readings: `docs/storm.md`.
+- [x] (2026-12-31) **20b1. Mission: Ghost of a Chance / Silence the Storm** (04107). Nimbus Spirit can't be cleared and gains Expand at his threshold, with the weather's tokens as effort;
+  storm features leaving play charge the Storm Regulator; both sides' icons play themselves. Entries 1.230, 1.231A and 1.231B are offered, still read by hand (step 21b).

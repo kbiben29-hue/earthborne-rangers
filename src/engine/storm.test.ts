@@ -859,3 +859,123 @@ test('Beyond the Mist: two Deep Fogs in the path discard, at one of its location
 	away.pathDiscard = [FOG, FOG]
 	assert.equal(reads(nudge(away)), 0)
 })
+
+// ---------------------------------------------------------------- mission (20b1): Ghost of a Chance / Silence the Storm
+
+const [SPIRIT, CYCLONE, BALL] = ['04097', '01329', '01337']
+/** Two Rangers with this side of the mission and an empty table. */
+const ghostDay = (loc: string, side: 'A' | 'B') => {
+	const g = structuredClone(newDay({ seed: 5, day: 3, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'nimbus', weather: SUNNY, missions: [{ id: '04107', side, day: 2 }], packs: ['SoS'] }))
+	const built = g.pathDeck.concat(Object.values(g.inst).filter((i) => i.kind === 'path').map((i) => i.id))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	Object.assign(g, { phase: 'turns', queue: [], jobs: [], pathDiscard: [] })
+	return { g, m: g.missions[0], built }
+}
+const entries = (g: Game) => g.queue.concat(g.jobs as never[]).flatMap((q) => (q.kind === 'guide' && q.pack === 'SoS' ? [q.entry] : []))
+const chalOf = (g: Game, m: number, sym: 'sun' | 'mountain' | 'crest') => run(g, m, parsedOf(g.inst[m].id, g.inst[m].side).challenge[sym])
+const discardIt = (g: Game, u: number) => run(g, u, { text: '', pre: [], steps: [{ k: 'discard', to: { r: 'self' } }], auto: true })
+
+test('Ghost of a Chance and Silence the Storm: nothing by hand', () => {
+	for (const side of ['A', 'B'] as const) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf('04107', side))))
+})
+
+test("Ghost of a Chance: Nimbus Spirit isn't cleared and gains Expand at his threshold, helped by the weather", () => {
+	const { g, m } = ghostDay(MISTS, 'A')
+	const s = put(g, SPIRIT)
+	const expand = (x: Game) => availableTests(x, 0).filter((t) => t.name === 'Expand')
+	g.inst[s].progress = 7
+	assert.equal(expand(g).length, 0)
+	assert.match(String(tryApply(g, { t: 'test', ranger: 0, src: s, test: `m${m}.0` } as never).err), /no longer has this test/)
+	g.inst[s].progress = 8
+	let x = structuredClone(nudge(g))
+	assert.equal(x.inst[s]?.progress, 8)
+	assert.deepEqual(expand(x).map((t) => [t.src, t.diff]), [[s, 5]])
+	x.inst[x.weather[0]].tokens = 3
+	x.rangers[0].energy.SPI = 3
+	x = reopened(x)
+	const t = apply(x, { t: 'test', ranger: 0, src: s, test: `m${m}.0` } as never)
+	const q = t.queue[0]
+	assert.ok(q.kind === 'test')
+	assert.deepEqual(testOptions(t, q).mods.filter((o) => /weather/.test(o.label)).map((o) => o.effort), [3])
+	const done = apply(t, { t: 'commit', energy: 1, discards: [], extra: 9 } as never)
+	assert.equal(done.rangers[0].token, s)
+	// without the mission he clears as usual
+	const plain = structuredClone(g)
+	plain.missions = []
+	delete plain.inst[m]
+	const gone = nudge(plain)
+	assert.ok(!gone.inst[s] || gone.inst[s].clearing)
+})
+
+test('Ghost of a Chance: every Ranger token on him is the goal, once; the mountain moves yours to a fog', () => {
+	const { g, m } = ghostDay(MISTS, 'A')
+	const s = put(g, SPIRIT)
+	const fog = put(g, FOG)
+	g.rangers[0].token = s
+	assert.deepEqual(entries(nudge(g)), [])
+	let c = chalOf(g, m, 'mountain')
+	if (c.queue.length) c = apply(c, { t: 'choose', uids: [fog] })
+	assert.equal(c.rangers[0].token, fog)
+	const off = structuredClone(g)
+	off.rangers[0].token = null
+	assert.equal(chalOf(off, m, 'mountain').rangers[0].token, null)
+	const tired = structuredClone(g)
+	tired.inst[fog].exhausted = true
+	assert.equal(chalOf(tired, m, 'mountain').rangers[0].token, s)
+	g.rangers[1].token = s
+	const met = nudge(g)
+	assert.deepEqual(entries(met), ['1.230'])
+	assert.deepEqual(entries(nudge(met)), ['1.230'])
+})
+
+test('Silence the Storm: its two cards join the path deck in the Nimbus terrain only', () => {
+	const has = (l: string[], id: string) => l.filter((x) => x === id).length
+	const { built } = ghostDay(FACILITY, 'B')
+	assert.deepEqual([has(built, BALL), has(built, CYCLONE)], [1, 1])
+	const hill = newDay({ seed: 5, day: 3, rangers: [ranger('UndauntedSeeker', 'Ash')], location: FACILITY, terrain: 'mountain_pass', weather: SUNNY, missions: [{ id: '04107', side: 'B', day: 2 }], packs: ['SoS'] })
+	assert.equal(has(hill.pathDeck, BALL), 0)
+})
+
+test('Silence the Storm: a storm feature leaving play powers the Regulator; 0 or 6+[per_ranger] is the goal', () => {
+	const { g } = ghostDay(FACILITY, 'B')
+	const reg = put(g, REGULATOR)
+	assert.equal(g.inst[reg].tokens, 4)
+	for (const [id, n] of [[FOG, 5], [LILACS, 5], [CYCLONE, 5], [DRIFT, 5], [BALL, 5], [GENERATOR, 4]] as const) {
+		const h = structuredClone(g)
+		const x = discardIt(h, put(h, id))
+		assert.deepEqual([x.inst[reg].tokens, entries(x)], [n, []], CARDS[id].name)
+	}
+	const calm = structuredClone(g)
+	calm.inst[reg].tokens = 0
+	assert.deepEqual(entries(nudge(calm)), ['1.231A'])
+	const hot = structuredClone(g)
+	hot.inst[reg].tokens = 7
+	assert.deepEqual(entries(nudge(hot)), [])
+	const over = discardIt(hot, put(hot, FOG))
+	assert.deepEqual([over.inst[reg].tokens, entries(over), entries(nudge(over))], [8, ['1.231B'], ['1.231B']])
+	delete calm.inst[reg]
+	assert.deepEqual(entries(nudge(calm)), [])
+})
+
+test('Silence the Storm: the sun finds the next storm feature, the crest costs 1 AWA or an injury', () => {
+	const { g, m } = ghostDay(FACILITY, 'B')
+	g.pathDeck = [GENERATOR, CYCLONE, FOG]
+	const x = chalOf(g, m, 'sun')
+	assert.deepEqual([x.pathDeck.slice().sort(), Object.values(x.inst).some((i) => i.id === CYCLONE)], [[FOG, GENERATOR].sort(), true])
+	const there = structuredClone(g)
+	const f = put(there, FOG)
+	assert.equal(chalOf(there, m, 'sun').pathDeck.length, 3)
+	there.inst[f].exhausted = true
+	assert.equal(chalOf(there, m, 'sun').pathDeck.length, 2)
+
+	const reg = put(g, REGULATOR)
+	g.rangers[0].energy.AWA = 2
+	assert.equal(chalOf(g, m, 'crest').queue.length, 0)
+	g.inst[reg].tokens = 5
+	const asked = chalOf(g, m, 'crest')
+	const paid = answer(asked, true)
+	assert.deepEqual([paid.rangers[0].energy.AWA, paid.rangers[0].injuries], [1, 0])
+	assert.equal(answer(asked, false).rangers[0].injuries, 1)
+	g.rangers[0].energy.AWA = 0
+	assert.equal(chalOf(g, m, 'crest').rangers[0].injuries, 1)
+})

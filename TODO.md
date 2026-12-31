@@ -18,8 +18,8 @@ choices; the game does the rest.
    stays short) and update README.md if it changed. If part of the step is left over, keep it here and write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (checked 2026-12-31):** all 573 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
-guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17g), Shadow of the Storm (18a1, 18a2, 18b, 19a, 19b, 20a1, 20a2, 20a3), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
+**Where it stands (checked 2026-12-31):** all 579 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
+guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17g), Shadow of the Storm (18a1, 18a2, 18b, 19a, 19b, 20a1, 20a2, 20a3, 20b1), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
 campaigns of 35 days with each box, with a few reward cards in each deck, and counts each time the game stops for something done by hand or an entry it
 doesn't know. `npm test` fails if a number goes up; how to see the list and lower a number: `docs/campaign.md`.
 
@@ -41,7 +41,8 @@ seven chats, so this box's 94 are split up.
 
 Left open (no step can finish it from the repo alone): what the keyword "Dangerous" on Icy Path does; it needs this box's rules sheet.
 
-- [ ] **20b. Missions: Ghost of a Chance / Silence the Storm, The Other Side / Crossing Over, True Colors / Battle of Wills** (04107–04109). Done as in step 18a1.
+- [ ] **20b2. Mission: The Other Side / Crossing Over** (04108). Done as in steps 18a1 and 20b1 (split from 20b, one mission per step).
+- [ ] **20b3. Mission: True Colors / Battle of Wills** (04109). Done as in steps 18a1 and 20b1.
 - [ ] **21a. Guide entries: people and places.** 226–235 and 242–245 with their parts (245.1, the night in the treehouse: check that it counts as camping; 243, Remi Byrd, and 242, the Elk, come up most; 235 and 235.1 are in already; *check first:* some places may also have localized
   weather after NIMBUS FIXED: `localWeather()`). Done when each is in the
   table with a test and none asks Kris to add anything.

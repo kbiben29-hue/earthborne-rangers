@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { BREWING, CLEARED_FOG, DEEP_FOG, EFFIGIES, ELK, elkResponse, LODGE, MIST, MIST_AT, ON_THE_LINE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, stormReaches, SUMMIT, VEIL, TREEHOUSE } from './storm'
+import { BREWING, CLEARED_FOG, DEEP_FOG, EFFIGIES, ELK, elkResponse, GHOST, LODGE, MIST, MIST_AT, NIMBUS_SPIRIT, ON_THE_LINE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, STORM_TRAITS, stormReaches, SUMMIT, VEIL, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -318,7 +318,10 @@ function removeInst(g: Game, uid: number, to: 'discard' | 'collection' | 'hand' 
 	if (held && /When this card becomes unattached, discard 3 tokens from the attached gear/i.test(flat(i.id))) held.tokens = Math.max(0, held.tokens - 3)
 	const freed = to !== 'collection' && card(i.id).name === MULCHER ? mission(g, '01418A') : undefined
 	for (const r of g.rangers) if (r.token === uid) r.token = freed?.uid ?? null
+	const calmed = to !== 'collection' && i.kind === 'path' && !i.faceDown && mission(g, GHOST + 'B') && typeOf(g, uid) === 'Feature' && traitsOf(g, uid).some((t) => STORM_TRAITS.includes(t))
 	delete g.inst[uid]
+	// Silence the Storm: "Response: After a snow, funnel, mist, or electricity feature leaves play, add 1 power to Storm Regulator."
+	if (calmed) for (const s of inPlay(g)) if (s.id === STORM_REGULATOR && !s.faceDown) addTokens(g, s.uid, 'tokens', 1)
 	if (i.kind === 'path') {
 		if (to === 'pathTop') g.pathDeck.unshift(i.id)
 		else if (to === 'shuffle') g.pathDeck = shuffle([...g.pathDeck, i.id], g.rng)
@@ -3901,6 +3904,12 @@ function missionGoals(g: Game) {
 			m.told = true
 			missionEntry(g, '1.211A', `${nameOf(g, m.uid)}: there is no mirth left in play`, false, 'SiB')
 		}
+		// Silence the Storm: no power on Storm Regulator, or 6+[per_ranger]
+		const dial = m.id + m.side === GHOST + 'B' && !m.told ? inPlay(g).find((i) => i.id === STORM_REGULATOR && !i.faceDown) : undefined
+		if (dial && (dial.tokens <= 0 || dial.tokens >= 6 + nRangers(g))) {
+			m.told = true
+			missionEntry(g, dial.tokens <= 0 ? '1.231A' : '1.231B', `${nameOf(g, m.uid)}: ${dial.tokens <= 0 ? 'there is no power left' : `there is ${dial.tokens} power`} on ${nameOf(g, dial.uid)} (${shortDays(g, m)})`, false, 'SoS')
+		}
 		const goal = GOALS[m.id + m.side]
 		if (!goal || m.told) continue
 		const need = goal.n * (goal.per ? nRangers(g) : 1) + (goal.plus ?? 0)
@@ -4360,7 +4369,7 @@ const mirthful = (g: Game) => Object.values(g.inst).filter((i) => (i.marks?.mirt
 /** Fun and Games: "[progress] cannot be added or moved to humans with mirth on them." */
 const merry = (g: Game, uid: number) => mark(g, uid, 'mirth') > 0 && !!mission(g, '04031B') && traitsOf(g, uid).includes('human')
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK, ON_THE_LINE + 'B']
+const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK, ON_THE_LINE + 'B', GHOST + 'A']
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
 		// The Festivities Begin: "While Festival Grounds has no tasks remaining on it, it gains the following test"
@@ -4371,6 +4380,11 @@ function givesTest(g: Game, m: Inst, uid: number): boolean {
 		// On the Line: "While you are at Sentinel Peak, Spiderline Stanchion gains the following tests"
 		case ON_THE_LINE + 'B':
 			return g.inst[uid].id === STANCHION && !g.inst[uid].faceDown && g.inst[g.location].id === PEAK
+		// Ghost of a Chance: "While Nimbus Spirit has [progress] equal to or greater than his threshold, he gains the following test"
+		case GHOST + 'A': {
+			const need = g.inst[uid].id === NIMBUS_SPIRIT && !g.inst[uid].faceDown ? threshold(g, uid, 'prog') : null
+			return typeof need === 'number' && g.inst[uid].progress >= need
+		}
 		case '04033B':
 			return pollenOn(g.inst[uid]) > 0
 		case '04035B':
@@ -4570,10 +4584,12 @@ function legacySubjectClears(g: Game, m: Inst, i: Inst, how: 'progress' | 'harm'
 	}
 	return null
 }
-function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv' | 'grounds' | 'summit' | 'fogs'): number {
+function goalCount(g: Game, m: Inst, what: 'progress' | 'tokens' | 'boxes' | 'power' | 'fungi' | 'prey' | 'rangers' | 'sabotage' | 'bare' | 'notes' | 'olyv' | 'grounds' | 'summit' | 'fogs' | 'spirit'): number {
 	switch (what) {
 		case 'summit':
 			return inPlay(g).some((i) => i.id === SUMMIT && !i.faceDown) ? 1 : 0
+		case 'spirit':
+			return g.rangers.every((R) => R.token != null && g.inst[R.token]?.id === NIMBUS_SPIRIT) ? 1 : 0
 		case 'fogs':
 			return inTheMist(g) ? g.pathDiscard.filter((id) => id === DEEP_FOG).length : 0
 		case 'grounds':
@@ -6804,6 +6820,9 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	if (worn) mods.push({ label: nameOf(g, shard!.uid), effort: worn })
 	// Storm Regulator: "Commit X additional effort to this test."
 	if (shard?.id === STORM_REGULATOR && typeof pr.test === 'number' && shard.tokens) mods.push({ label: nameOf(g, shard.uid), effort: shard.tokens })
+	// Ghost of a Chance: "Commit additional effort to this test equal to the number of tokens on the weather."
+	const sky = shard && shard.id + shard.side === GHOST + 'A' ? g.weather.reduce((n, u) => n + (g.inst[u]?.tokens ?? 0), 0) : 0
+	if (sky) mods.push({ label: 'Tokens on the weather', effort: sky })
 	const lt = g.inst[g.location] ? textOf(g, g.location) : ''
 	// Drenching Chamber: 1 energy of any type for 1 effort; Inverted Forest: 1 effort while your token is up there
 	if (pr.name === 'Traverse' && pr.target === g.location && /may spend 1 energy of any type/i.test(lt))
@@ -7730,6 +7749,8 @@ function moveCard(g: Game, uid: number, zone: 'along' | 'reach' | 'surroundings'
 
 /** Which token type clears this card now (null: it doesn't). */
 function clearsBy(g: Game, i: Inst): 'progress' | 'harm' | 'ranger' | null {
+	// Ghost of a Chance: "Nimbus Spirit cannot be cleared."
+	if (i.id === NIMBUS_SPIRIT && mission(g, GHOST + 'A')) return null
 	const pt = threshold(g, i.uid, 'prog')
 	const ht = threshold(g, i.uid, 'harm')
 	if ((pt === 'ranger' || i.id === SCULPTURE) && g.rangers.every((r) => r.token === i.uid)) return 'ranger'

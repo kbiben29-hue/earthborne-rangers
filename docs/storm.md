@@ -39,3 +39,7 @@
   it (`Inst.fogBack`) and `clearDone()` shuffles it into the path deck. `scriptFor()` drops the mission's icon lines, which read like challenge effects.
 - Our readings there: the Response isn't optional; the Ranger who cleared the fog scouts or moves their token (from anywhere); with no other Deep Fog in play the mountain does nothing;
   a fog shuffled back was still cleared, but doesn't count for the goal.
+- **Ghost of a Chance / Silence the Storm** (20b1): goal `spirit` in `GOALS`; Expand comes through `givesTest()`, its extra effort through `testExtras()`; `clearsBy()` keeps Nimbus Spirit
+  in play. Side B: its Response is in `removeInst()` (`STORM_TRAITS`), its two objectives in `missionGoals()`.
+- Our readings there: only the Nimbus Spirit on the path counts, not the reward; the Response isn't optional and does nothing when the table is cleared to travel or a card goes back to
+  the collection; the objectives need a faceup Storm Regulator in play; after the first is met the other isn't offered.

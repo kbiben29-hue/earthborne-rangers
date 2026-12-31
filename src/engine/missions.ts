@@ -80,7 +80,7 @@ export const MISSION_BUILT: Record<string, () => Effect> = {
 
 export interface Goal {
 	/** boxes: bubbles checked off; power: on the location; fungi: in play; sabotage: on the Heart; bare: 1 when the Prototype has no vines left; prey: cards set aside with it; notes: SECRETS written on the tracker; olyv: 1 while Olyv is in play. */
-	what: 'progress' | 'tokens' | 'rangers' | 'grounds' | 'summit' | 'fogs' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare' | 'notes' | 'olyv'
+	what: 'progress' | 'tokens' | 'rangers' | 'grounds' | 'summit' | 'fogs' | 'spirit' | 'boxes' | 'power' | 'fungi' | 'prey' | 'sabotage' | 'bare' | 'notes' | 'olyv'
 	/** Needed: n × Rangers (per), plus `plus`. */
 	n: number
 	per?: boolean
@@ -124,6 +124,7 @@ export const GOALS: Record<string, Goal> = {
 	'04105A': { what: 'summit', n: 1, entry: '1.227', pack: 'SoS' }, // To the Summit: Snow-Capped Summit in play
 	'04106A': { what: 'fogs', n: 2, entry: '1.229', pack: 'SoS' }, // Beyond the Mist: Deep Fogs in the path discard, at one of its locations
 	'04106B': { what: 'fogs', n: 2, entry: '1.229', pack: 'SoS' },
+	'04107A': { what: 'spirit', n: 1, entry: '1.230', pack: 'SoS' }, // Ghost of a Chance: every Ranger token on Nimbus Spirit (its other side, with two objectives: missionGoals())
 }
 /** The Valley's Secrets: the thirteen things to have written on the campaign tracker, in capitals without punctuation. */
 export const SECRETS = [
