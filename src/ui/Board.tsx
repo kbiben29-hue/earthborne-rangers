@@ -1334,7 +1334,14 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 							</div>
 						</>
 					)}
-					{opt.extras.filter((x) => !x.card && x.hand == null).map((x) => (
+					{opt.extras.some((x) => x.face) && (
+						<div className="choices">
+							{opt.extras.filter((x) => x.face).map((x) => (
+								<Choice key={x.key} face={{ id: x.face!.id }} title={x.face!.does} on={xs.includes(x.key)} onClick={() => toggleX(x)} />
+							))}
+						</div>
+					)}
+					{opt.extras.filter((x) => !x.card && !x.face && x.hand == null).map((x) => (
 						<label className="check" key={x.key}>
 							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => toggleX(x)} /> {x.label}
 						</label>

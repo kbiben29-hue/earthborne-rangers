@@ -215,7 +215,7 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	'04204A:ab0': built('Discard 1 [harm] from a flora and either exhaust it or resolve its [mountain] effect.', [
 		{ k: 'chooseSome', f: { trait: 'flora' }, amt: { n: 1 }, min: 1, text: 'Discard 1 harm from which flora? Then exhaust it or resolve its mountain effect.' },
 		{ k: 'remTok', what: 'harm', amt: { upTo: 1 }, to: that },
-		{ k: 'either', la: 'Exhaust it', lb: 'Resolve its mountain effect', a: [{ k: 'exhaust', to: that }], b: [{ k: 'resolveChallenge', sym: 'mountain' }] },
+		{ k: 'either', onThat: true, la: 'Exhaust it', lb: 'Resolve its mountain effect', a: [{ k: 'exhaust', to: that }], b: [{ k: 'resolveChallenge', sym: 'mountain' }] },
 	]),
 	// Rousing Speech
 	'04205A:play': built('Each Ranger may spend any amount of energy of one aspect to gain that much energy of another aspect.', [{ k: 'eachRanger', steps: [{ k: 'tradeEnergy' }] }]),

@@ -138,7 +138,7 @@ export type Step =
 	| { k: 'endDay'; reason: string; /** you count as having camped there */ camp?: { id: string; terrain: string }; /** a night's rest before a mission just given: it hasn't failed */ rest?: boolean }
 	| { k: 'manual'; text: string }
 	| { k: 'byChallenge'; sun: StepWhen[]; mountain: StepWhen[]; crest: StepWhen[] }
-	| { k: 'either'; a: StepWhen[]; b: StepWhen[]; la: string; lb: string }
+	| { k: 'either'; a: StepWhen[]; b: StepWhen[]; la: string; lb: string; /** What the question says (default: Choose one). */ text?: string; /** Both choices are about the card just chosen: it is shown on them. */ onThat?: boolean }
 	/** Moments on the Path: "YOU CHOOSE / RANGERS CHOOSE / EACH RANGER CHOOSES" A) B) C). */
 	| { k: 'options'; opts: { label: string; steps: StepWhen[] }[]; each?: boolean }
 	/** A path moment's test (Parsed.momentTests[i]); group tests take effort from every Ranger. */

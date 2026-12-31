@@ -39,6 +39,10 @@ The bot can't tell Kris everything: a card it never drew isn't counted. No Legac
   (`TALES=8`). Core + Spire in Bloom must stay at 0. Later steps use it for "done". The count of `manual` steps in `spirits.test.ts` can go then: it counts
   many that the engine already does elsewhere.
 
+- [ ] **17g. The rest of the test screen's checkboxes as cards.** Floral Cloak's dodge is a card to tap (`TestExtra.face`); still words with a checkbox: exhausting your role to
+  dodge, moments played from hand (`opt.responses`), and the other extras of `testExtras()` (Quisi's Lantern, Root Snare, Scuttler Tunnel and the like). Also: `either`
+  questions about a card just chosen show the asking card, unless the step has `onThat` (Growth Serum); Bursting with Life is one that could have it.
+
 ## Part 4: Shadow of the Storm
 
 New effects go in their own file (`storm.ts`), as `spire.ts` does for Spire in Bloom, with `storm.test.ts` and `docs/storm.md`. Spire in Bloom's 111 entries took

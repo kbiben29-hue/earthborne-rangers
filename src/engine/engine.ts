@@ -1618,7 +1618,9 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			const ans = job.picks[key]
 			if (!ans) {
 				job.asked = undefined
-				g.queue.unshift({ kind: 'ask', title: job.title, text: 'Choose one:', ranger: r, yes: s.la, no: s.lb })
+				const on = s.onThat && job.that?.length ? g.inst[job.that[0]] : undefined
+				const shown = on && !on.faceDown ? on.id : null
+				g.queue.unshift({ kind: 'ask', title: job.title, text: s.text ?? (shown ? `${nameOf(g, on!.uid)}: choose one.` : 'Choose one:'), ranger: r, yes: s.la, no: s.lb, ...(shown ? { cards: [shown, shown] } : {}) })
 				job.picks[key] = [-1]
 				return 'wait'
 			}
@@ -6240,7 +6242,9 @@ function offerPrevention(g: Game, ev: Ev, hurt: Step, noShard = false): boolean 
 	// Adaptive Glass Shard: "When you would suffer an injury, add 2 cracks to this gear instead."
 	const shard = ev.e === 'wouldInjury' && !noShard && hurt.k === 'hurt' ? offers(g, ev).find((o) => o.id === SHARD) : undefined
 	if (shard) {
-		addJob(g, offerJob(g, shard, ev, [], [{ ...hurt, noShard: true } as Step]), 'front')
+		const job = offerJob(g, shard, ev, [], [{ ...hurt, noShard: true } as Step])
+		for (const s of job.eff.steps) if (s.k === 'either') Object.assign(s, { text: `${rangerName(g, ev.ranger)} would suffer an injury.`, lb: 'Take the injury' })
+		addJob(g, job, 'front')
 		return true
 	}
 	if (ev.e === 'wouldFatigue') {
@@ -6466,6 +6470,8 @@ export interface TestExtra {
 	pay: (g: Game) => void
 	/** The card being committed: it is shown instead of a checkbox (Alloy Recycler). */
 	card?: string
+	/** The card whose effect it is, tapped instead of a checkbox (Floral Cloak), and the few words under it. */
+	face?: { id: string; does: string }
 	/** Its place in the hand: tapped there instead of a checkbox (Conductor). */
 	hand?: number
 	/** Conductor: the energy committed to the test counts double. */
@@ -6631,7 +6637,7 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 			const on = g.rangers[r].token
 			if (on != null && g.inst[on] && traitsOf(g, on).includes('flora')) {
 				const among = inWay.filter((u) => areaOf(g, u) === areaOf(g, on) && !has(g, u, 'Friendly') && presence(g, u) > 0)
-				if (among.length) extras.push({ key, label: `${nm}: dodge each card in the same area as ${nameOf(g, on)}`, effort: 0, dodge: among.length, among, pay: () => {} })
+				if (among.length) extras.push({ key, label: `${nm}: dodge each card in the same area as ${nameOf(g, on)}`, face: { id: i.id, does: `Dodge ${among.map((u) => nameOf(g, u)).join(', ')}` }, effort: 0, dodge: among.length, among, pay: () => {} })
 			}
 		}
 		// Rod of the Clouds

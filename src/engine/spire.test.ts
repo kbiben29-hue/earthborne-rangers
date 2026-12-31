@@ -1597,7 +1597,8 @@ test('Adaptive Glass Shard takes the place of an injury, or not', () => {
 	const u = gear(g, SHARD)
 	icons(g, 'crest', 'mountain')
 	const asked = hurt(g)
-	assert.equal(asked.queue[0]?.kind, 'ask')
+	const q = asked.queue[0]
+	assert.ok(q?.kind === 'ask' && /would suffer an injury/.test(q.text) && q.no === 'Take the injury' && /Adaptive Glass Shard/.test(q.yes!))
 	const yes = apply(asked, { t: 'answer', yes: true })
 	assert.deepEqual([yes.rangers[0].injuries, yes.inst[u].tokens, yes.inst[u].exhausted], [0, 2, true])
 	const no = apply(asked, { t: 'answer', yes: false })
@@ -1657,6 +1658,7 @@ test('Floral Cloak: dodges the area of the flora you are on; Blend moves you to 
 	assert.equal(mine(g), undefined)
 	g.rangers[0].token = p
 	assert.ok(mine(g)!.among!.includes(f))
+	assert.ok(mine(g)!.face!.id === '04203' && /^Dodge .*Sitka Buck/.test(mine(g)!.face!.does))
 	g.inst[f].zone = 'along'
 	g.inst[f].owner = null
 	assert.ok(!mine(g)?.among?.includes(f))
@@ -1674,7 +1676,17 @@ test('Growth Serum: 1 harm off a flora, then exhaust it or resolve its mountain 
 	if (x.queue[0]?.kind === 'choose') assert.ok(!x.queue[0].options.includes(other) && !x.queue[0].options.includes(u))
 	x = pick(x, p)
 	assert.deepEqual([x.inst[p].harm, x.inst[u].tokens, x.inst[u].exhausted, x.queue[0]?.kind], [0, 2, true, 'ask'])
+	// both choices show the flora, not the serum
+	const q = x.queue[0]
+	assert.ok(q.kind === 'ask')
+	assert.deepEqual(q.cards, [x.inst[p].id, x.inst[p].id])
 	assert.equal(apply(x, { t: 'answer', yes: true }).inst[p].exhausted, true)
+	// a game saved with this question open before it showed cards
+	const old = structuredClone(x)
+	const oq = old.queue[0]
+	if (oq.kind === 'ask') delete oq.cards
+	for (const s of old.jobs[0].eff.steps) if (s.k === 'either') delete s.onThat
+	assert.equal(apply(JSON.parse(JSON.stringify(old)), { t: 'answer', yes: false }).inst[p].harm, 1)
 	const m = apply(x, { t: 'answer', yes: false })
 	assert.deepEqual([m.inst[p].exhausted, m.inst[p].harm], [false, 1])
 })

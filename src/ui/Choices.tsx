@@ -14,11 +14,11 @@ interface Face {
 }
 
 /** One choice: a card to tap, with what it does written under it. */
-export function Choice({ face, img, land, title, note, camp, disabled, className = '', onClick }: { face?: Face; img?: string; land?: boolean; title: string; note?: React.ReactNode; camp?: boolean; disabled?: boolean; className?: string; onClick: () => void }) {
+export function Choice({ face, img, land, title, note, camp, disabled, className = '', on, onClick }: { face?: Face; img?: string; land?: boolean; title: string; note?: React.ReactNode; camp?: boolean; disabled?: boolean; className?: string; /** One that stays chosen until the prompt is confirmed. */ on?: boolean; onClick: () => void }) {
 	const src = img ?? cardImg(face!.id, face!.side)
 	const wide = land ?? (!!face && card(face.id).type === 'Location')
 	return (
-		<button className={`choice ${wide ? 'land' : ''} ${camp ? 'camp' : ''} ${className}`} disabled={disabled} onClick={onClick} data-look={!img ? face!.id : undefined}>
+		<button className={`choice ${wide ? 'land' : ''} ${camp ? 'camp' : ''} ${on ? 'on' : ''} ${className}`} aria-pressed={on} disabled={disabled} onClick={onClick} data-look={!img ? face!.id : undefined}>
 			<span className="choice-pic">
 				<img src={src} alt="" draggable={false} />
 				{camp && <span className="choice-camp">⛺</span>}
@@ -51,7 +51,7 @@ function askedBy(g: Game, title: string): Face | undefined {
 	return i && !i.faceDown ? { id: i.id, side: i.side } : cardNamed(g, title)
 }
 /** Answers no card stands for: they stay as words. */
-const PLAIN = /^(yes|no|no thanks|ok|done|stop|stay|not now|play on|leave it|let it (happen|resolve)|(scout )?\d+)$/i
+const PLAIN = /^(yes|no|no thanks|ok|done|stop|stay|not now|play on|leave it|take (it|the injury)|let it (happen|resolve)|(scout )?\d+)$/i
 
 export function Ask({ g, head, dispatch }: { g: Game; head: Extract<Prompt, { kind: 'ask' }>; dispatch: Dispatch }) {
 	const labels = head.options?.length ? head.options : [head.yes ?? 'Yes', head.no ?? 'No']
