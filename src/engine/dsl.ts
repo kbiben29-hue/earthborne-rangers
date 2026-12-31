@@ -290,6 +290,8 @@ export type Step =
 	| { k: 'dance' }
 	/** Busy Marketplace: shuffle any number of cards from your hand into your deck, then draw that many. */
 	| { k: 'swapHand' }
+	/** "Once per day, …": what this card does the first time only (`g.onceToday`) */
+	| { k: 'onceToday'; steps: StepWhen[] }
 	/** Wild Growth: 1 pollen on that flora. */
 	| { k: 'pollen'; to: Ref }
 	/** Deadfall: move this being to another area with such a card, which becomes "that". */
@@ -363,7 +365,11 @@ export type Cond =
 	| { c: 'selfTok'; what: 'harm' | 'progress' | 'tokens'; min?: number; max?: number; odd?: boolean; /** min is per Ranger */ per?: boolean }
 	| { c: 'youFatigue'; min: number }
 	| { c: 'injured' }
-	| { c: 'tokenOnSelf'; negate?: boolean }
+	| { c: 'tokenOnSelf'; negate?: boolean; /** Your own token, not just any Ranger's. */ you?: boolean }
+	/** Every Ranger's token is on such a card. */
+	| { c: 'allOn'; f: Filter }
+	/** Written on the campaign tracker. */
+	| { c: 'happened'; text: string }
 	| { c: 'selfAttached'; negate?: boolean }
 	| { c: 'and'; all: Cond[] }
 	| { c: 'or'; any: Cond[] }

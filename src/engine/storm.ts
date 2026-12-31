@@ -1,0 +1,102 @@
+// Shadow of the Storm: card parts built step by step, so the engine can run them (same meaning).
+// Keyed like spire.ts: `id+side:part`. Done in engine.ts: Sentinel Peak's Response (addTokens()), Arbor Mists' fogs (putPathInPlay()),
+// The Undergrove's difficulty (easier()), the Storm Regulator's power (presence(), testExtras(), flip()).
+import type { Cond, Effect, Filter, StepWhen } from './dsl'
+
+export const PEAK = '04078'
+export const DEEP_FOG = '04087'
+export const STORM_REGULATOR = '04095'
+export const SUMMIT = '04100'
+export const NEW_LINE = 'FIRED A NEW LINE'
+
+const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
+const self = { r: 'self' } as const
+const w = (...words: string[]): Filter => ({ words })
+const off = (n: number): StepWhen => ({ k: 'remTok', what: 'tokens', amt: { n }, to: self })
+const fogs = w('deep fog')
+const onIt: Cond = { c: 'tokenOnSelf', you: true }
+const power = (min: number): Cond => ({ c: 'selfTok', what: 'tokens', min })
+
+/** An expansion location is the same on both sides. */
+const both = (id: string, parts: Record<string, () => Effect>) =>
+	Object.fromEntries(['A', 'B'].flatMap((s) => Object.entries(parts).map(([k, e]) => [`${id}${s}:${k}`, e])))
+
+const storms: Filter = { ...w('snow feature', 'funnel feature', 'mist feature', 'electricity feature'), ready: true }
+const stormy: Cond = { c: 'exists', f: storms, bind: false }
+const calmIt: StepWhen = { k: 'exhaust', to: { r: 'choose', f: storms } }
+
+export const STORM_BUILT: Record<string, () => Effect> = {
+	// Sentinel Peak
+	...both(PEAK, {
+		refresh: built('Discard 1 oxygen from this location. Then, if there is no oxygen on it, each Ranger suffers 2 fatigue.', [
+			off(1),
+			{ k: 'fatigue', amt: { n: 2 }, who: 'each', when: { c: 'selfTok', what: 'tokens', max: 0 } },
+		]),
+		ab0: built(
+			'You may search the General set for Snow-Capped Summit and put it into play.',
+			[{ k: 'either', a: [{ k: 'searchSet', set: 'General', f: w('snow-capped summit'), then: 'play' }], b: [], la: 'Put Snow-Capped Summit into play', lb: 'Not now' }],
+			{ c: 'exists', f: w('snow-capped summit'), negate: true, bind: false },
+		),
+	}),
+	// The Undergrove (its difficulty: easier(); progress for effort: testExtras())
+	...both('04080', {
+		test0: built('Move your [ranger] to this location.', [{ k: 'rangerToken', to: self }]),
+		crest: built('If you failed this test: move your [ranger] from this location to a Deep Fog in play.', [{ k: 'rangerToken', to: { r: 'choose', f: fogs } }], { c: 'and', all: [{ c: 'failedTest' }, onIt] }),
+	}),
+	// Nimbus Facility
+	...both('04081', {
+		mountain: built('Add 1 power to this location. Then if there is 4 or more power on it, flip the weather and discard all power from it.', [
+			{ k: 'addTok', what: 'tokens', amt: { n: 1 }, to: self },
+			{ k: 'flip', to: { r: 'weather' }, when: power(4) },
+			{ k: 'remTok', what: 'tokens', amt: { all: true }, to: self, when: power(4) },
+		]),
+	}),
+	// Haze Lilacs
+	'04084A:test0': built('Add 1[harm] to this feature, soothe 1 fatigue, and gain 1 energy of any type.', [
+		{ k: 'addTok', what: 'harm', amt: { n: 1 }, to: self },
+		{ k: 'soothe', amt: { n: 1 } },
+		{ k: 'energy', n: 1, gain: true },
+	]),
+	'04084A:sun': built('If there is [harm] on this feature: move your [ranger] to an active Deep Fog.', [{ k: 'rangerToken', to: { r: 'choose', f: { ...fogs, active: true } } }], { c: 'selfTok', what: 'harm', min: 1 }),
+	// Icy Path
+	'04086A:crest': built(
+		'If your [ranger] is on this feature: return your [ranger] to your role unless you spend 1 FIT.',
+		[
+			{ k: 'rangerToken', to: { r: 'roleToken' }, when: { c: 'not', x: { c: 'energy', aspect: 'FIT' } } },
+			{ k: 'either', a: [{ k: 'discardEnergy', aspect: 'FIT', n: 1 }], b: [{ k: 'rangerToken', to: { r: 'roleToken' } }], la: 'Spend 1 FIT: your Ranger token stays', lb: 'Return it to your role', when: { c: 'energy', aspect: 'FIT' } },
+		],
+		onIt,
+	),
+	// Deep Fog
+	'04087A:crest': built('If your [ranger] is on this feature, it fatigues you.', [{ k: 'fatiguesYou', from: self }], onIt),
+	// Cloud Generator
+	'04088A:test0': built('Exhaust this feature and each Deep Fog in play.', [{ k: 'exhaust', to: self }, { k: 'exhaustAll', f: fogs }]),
+	// Storm Regulator
+	'04095A:test0': built('Either discard 1 power from this feature or exhaust a snow, funnel, mist, or electricity feature.', [
+		{ k: 'either', a: [off(1)], b: [calmIt], la: 'Discard 1 power from this feature', lb: 'Exhaust a snow, funnel, mist or electricity feature', when: { c: 'and', all: [power(1), stormy] } },
+		{ ...calmIt, when: { c: 'not', x: power(1) } },
+		{ ...off(1), when: { c: 'not', x: stormy } },
+	]),
+	'04095A:ab0': built('', []),
+	// Observation Deck
+	'04096A:test0': built('Once per day, soothe fatigue equal to your effort.', [{ k: 'onceToday', steps: [{ k: 'soothe', amt: { effort: true } }] }]),
+	// Snow-Capped Summit
+	'04100A:test0': built('Once per day, add 2 tokens to or discard 2 tokens from the weather.', [
+		{
+			k: 'onceToday',
+			steps: [
+				{
+					k: 'either',
+					a: [{ k: 'addTok', what: 'tokens', amt: { n: 2 }, to: { r: 'weather' } }],
+					b: [{ k: 'remTok', what: 'tokens', amt: { n: 2 }, to: { r: 'weather' } }],
+					la: 'Add 2 tokens to the weather',
+					lb: 'Discard 2 tokens from the weather',
+				},
+			],
+		},
+	]),
+	'04100A:clear': built('If all [ranger] are on a Spiderline Stanchion and you FIRED A NEW LINE: [guide] 244.1', [{ k: 'guide', entry: '244.1' }], {
+		c: 'and',
+		all: [{ c: 'allOn', f: w('spiderline stanchion') }, { c: 'happened', text: NEW_LINE }],
+	}),
+}

@@ -9,6 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
+import { DEEP_FOG, PEAK, STORM_REGULATOR } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -168,6 +169,7 @@ export function presence(g: Game, uid: number, who: number | null = g.acting ?? 
 	// The Whispering Fields; Cloudhive Swarm
 	if (p === 'X' && /twice the number of facedown cards attached to this/i.test(c.text || '')) n = 2 * attachments(g, uid).filter((a) => a.faceDown).length
 	else if (p === 'X' && c.pack === 'Core' && /X is equal to the (?:number|amount) of \w+ on this/i.test(c.text || '')) n = i.tokens
+	if (i.id === STORM_REGULATOR) n = i.tokens
 	if (c.pack === 'LoA') {
 		const t = textOf(g, uid)
 		if (p === 'X' && /X is equal to the (?:number|amount) of \w+ on this/i.test(t)) n = i.tokens
@@ -649,7 +651,9 @@ export function putPathInPlay(g: Game, id: string, r: number, why = 'draws', are
 		addJob(g, SYS('momentDone', r, { target: uid }))
 		return uid
 	}
-	const zone = area ?? c.area ?? 'along'
+	// Arbor Mists: "Each Deep Fog enters play along the way instead of within reach."
+	const mists = id === DEEP_FOG && g.inst[g.location] && /Each Deep Fog enters play along the way/i.test(textOf(g, g.location))
+	const zone = mists ? 'along' : (area ?? c.area ?? 'along')
 	const uid = addInst(g, id, zone === 'reach' ? 'reach' : 'along', zone === 'reach' ? r : null, 'path')
 	log(g, `${rangerName(g, r)} ${why} ${c.name} (${zone === 'reach' ? 'within reach' : 'along the way'}).`)
 	if (/This \w+ enters play exhausted/i.test(c.text ?? '')) g.inst[uid].exhausted = true
@@ -963,9 +967,13 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 		case 'injured':
 			return g.rangers.some((r) => r.injuries > 0)
 		case 'tokenOnSelf': {
-			const on = g.rangers.some((r) => r.token === job.src)
+			const on = c.you ? job.src != null && g.rangers[job.ranger].token === job.src : g.rangers.some((r) => r.token === job.src)
 			return c.negate ? !on : on
 		}
+		case 'allOn':
+			return g.rangers.every((R) => R.token != null && matches(g, R.token, c.f, job))
+		case 'happened':
+			return happened(g, c.text)
 		case 'selfAttached': {
 			const on = job.src != null && g.inst[job.src]?.attachedTo != null
 			return c.negate ? !on : on
@@ -2207,6 +2215,17 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 		case 'dropFacedown':
 			if (job.src != null) for (const a of attachments(g, job.src)) if (a.faceDown) removeInst(g, a.uid, 'discard')
 			return 'ok'
+		case 'onceToday': {
+			const id = job.src != null ? g.inst[job.src]?.id : undefined
+			if (!id) return 'ok'
+			if (g.onceToday?.includes(id)) {
+				log(g, `${title}: once per day only, and it was used today.`)
+				return 'ok'
+			}
+			g.onceToday = [...(g.onceToday ?? []), id]
+			g.jobs.splice(1, 0, { ...job, eff: { text: '', pre: [], steps: s.steps, auto: true }, stage: 'pre', i: 0, picks: {} })
+			return 'ok'
+		}
 		case 'exhaustAll': {
 			const c = candidates(g, s.f, job)
 			for (const u of c) g.inst[u].exhausted = true
@@ -6391,7 +6410,9 @@ const mist = (g: Game) => (g.weather.some((u) => g.inst[u] && /Increase the diff
 /** "Reduce the difficulty of this test by 1 for each flora in play." */
 function easier(g: Game, raw: string): number {
 	const m = raw.match(/Reduce the difficulty of this test by 1 for each (\w+) in play/i)
-	return m ? onTable(g).filter((i) => matches(g, i.uid, { words: [m[1].toLowerCase()] }, null)).length : 0
+	// The Undergrove
+	const fog = /Increase the difficulty by 1 for each Deep Fog in play/i.test(raw) ? inPlay(g).filter((i) => i.id === DEEP_FOG && !i.faceDown).length : 0
+	return (m ? onTable(g).filter((i) => matches(g, i.uid, { words: [m[1].toLowerCase()] }, null)).length : 0) - fog
 }
 function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 	const r = it.ranger
@@ -6555,6 +6576,8 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 	const bear = shard && shard.id + shard.side === '04035B' && pr.target != null ? g.inst[pr.target] : undefined
 	const worn = bear ? Math.floor((bear.harm + bear.progress) / nRangers(g)) : 0
 	if (worn) mods.push({ label: nameOf(g, shard!.uid), effort: worn })
+	// Storm Regulator: "Commit X additional effort to this test."
+	if (shard?.id === STORM_REGULATOR && typeof pr.test === 'number' && shard.tokens) mods.push({ label: nameOf(g, shard.uid), effort: shard.tokens })
 	const lt = g.inst[g.location] ? textOf(g, g.location) : ''
 	// Drenching Chamber: 1 energy of any type for 1 effort; Inverted Forest: 1 effort while your token is up there
 	if (pr.name === 'Traverse' && pr.target === g.location && /may spend 1 energy of any type/i.test(lt))
@@ -7314,6 +7337,8 @@ function addTokens(g: Game, uid: number, what: 'progress' | 'harm' | 'tokens', n
 	}
 	i[what] += n
 	if (what === 'progress') g.progressTo = uid
+	const peak = what === 'progress' && i.id === PEAK && i.kind === 'location' ? threshold(g, uid, 'prog') : null
+	if (typeof peak === 'number' && i.progress >= peak) addJob(g, { title: nameOf(g, uid), eff: P(g, uid).abilities[0].effect, src: uid, ranger: g.acting ?? g.lead })
 	if (what === 'harm' && i.kind === 'path') harmed(g, uid)
 	// "After a Ranger adds 1 or more [harm] to this flora, they gain 1 energy of any type."
 	const giver = what === 'harm' && i.id === BRIGHTFRUIT && !i.faceDown ? harmedBy(g) : null
@@ -7385,6 +7410,8 @@ function flip(g: Game, uid: number) {
 	i.side = i.side === 'A' ? 'B' : 'A'
 	log(g, `${c.name} flips to ${i.side === 'B' ? c.B.name : c.name}.`)
 	if (i.kind === 'mission') missionFlipped(g, i)
+	// Storm Regulator: "After the weather flips, add 1 power to this feature."
+	if (i.kind === 'weather') for (const s of inPlay(g)) if (s.id === STORM_REGULATOR && !s.faceDown) addTokens(g, s.uid, 'tokens', 1)
 	if (i.id in FLIPS_AT) heartFlipped(g, uid)
 	// Biscuit Basket: the mission becomes a gear; "choose a Ranger to equip it"
 	if (i.kind === 'mission' && c.B.type === 'Gear') {

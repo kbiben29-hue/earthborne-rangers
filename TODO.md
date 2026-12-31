@@ -18,17 +18,17 @@ choices; the game does the rest.
    stays short) and update README.md if it changed. If part of the step is left over, keep it here and write what is left under it.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
-**Where it stands (checked 2026-12-30):** all 531 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
-guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17g), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
+**Where it stands (checked 2026-12-30):** all 542 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
+guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17g), Shadow of the Storm (18a1), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
 campaigns of 35 days with each box, with a few reward cards in each deck, and counts each time the game stops for something done by hand or an entry it
 doesn't know. `npm test` fails if a number goes up; how to see the list and lower a number: `docs/campaign.md`.
 
 | Boxes | Stops in 280 days | What stops it most |
 |---|---|---|
 | Core, or core + Spire in Bloom | 0 | |
-| Core + Shadow of the Storm | 321 | Nimbus Spirit, entries 243 and 242, Prismatic Elk |
+| Core + Shadow of the Storm | 279 | Nimbus Spirit, entries 243 and 242, Prismatic Elk |
 | Core + Moments on the Path | 113 | Lightning Strike!, Distant Howls, Campfire Remains |
-| Core + Bloom + Storm + Moments in the Valley | 187 | the Storm's cards; of the Moments, only Market Sale stopped it |
+| Core + Bloom + Storm + Moments in the Valley | 185 | the Storm's cards; of the Moments, only Market Sale stopped it |
 | Legacy campaign, above ground | 877 | entries 120, 78, 85, 2 |
 | Legacy campaign, begun below ground (+ Moments) | 2629 | its own entries (120, 100, 1.101…) |
 
@@ -39,14 +39,14 @@ The bot can't tell Kris everything: a card it never drew isn't counted. No Legac
 New effects go in their own file (`storm.ts`), as `spire.ts` does for Spire in Bloom, with `storm.test.ts` and `docs/storm.md`. Spire in Bloom's 111 entries took
 seven chats, so this box's 94 are split up.
 
-- [ ] **18a. Places and features.** The Otherwoods, Sentinel Peak, The Undergrove, Nimbus Facility, Haze Lilacs, Icy Path, Cloud Generator, Transdimensional
-  Rift, Shimmering Eaves, Storm Regulator, Snow-Capped Summit, Remi's Treehouse (04076–04101). Done when none is by hand.
+- [ ] **18a2. The Otherwoods and the treehouse.** The Otherwoods, Transdimensional Rift, Shimmering Eaves, Remi's Treehouse (04076, 04092, 04094, 04101). Done when
+  none is by hand. Left from 18a1: what the keyword "Dangerous" on Icy Path does (not in the core rulebook; needs this box's rules sheet).
 - [ ] **18b. Effigies.** Terra Lodge (its path deck and its "once per day"), Glade of Effigies, and Oz Terra's test. The effigies you have must be kept on the
   campaign tracker: today Kris has to remember and attach them himself. Done when they come back by themselves on the next visit.
 - [ ] **19. Beings, and its Ranger cards.** Prismatic Elk (the one that stops the game most), Snowtrodding Hare, Viv Terra, Nimbus Spirit (04097 and the reward
-  04113), Remi Byrd, Climbing Harness, Extraspatial Veil (04115: cancelling a weather effect). *Check first:* the other two rewards, 04112 and 04114. Done as in step 18a.
-- [ ] **20a. Missions: Storm Brewing, To the Summit / On the Line, Beyond the Mist** (04104–04106). Done as in step 18a.
-- [ ] **20b. Missions: Ghost of a Chance / Silence the Storm, The Other Side / Crossing Over, True Colors / Battle of Wills** (04107–04109). Done as in step 18a.
+  04113), Remi Byrd, Climbing Harness, Extraspatial Veil (04115: cancelling a weather effect). *Check first:* the other two rewards, 04112 and 04114. Done as in step 18a1.
+- [ ] **20a. Missions: Storm Brewing, To the Summit / On the Line, Beyond the Mist** (04104–04106). Done as in step 18a1.
+- [ ] **20b. Missions: Ghost of a Chance / Silence the Storm, The Other Side / Crossing Over, True Colors / Battle of Wills** (04107–04109). Done as in step 18a1.
 - [ ] **21a. Guide entries: people and places.** 226–235 and 242–245 with their parts (243, Remi Byrd, and 242, the Elk, come up most). Done when each is in the
   table with a test and none asks Kris to add anything.
 - [ ] **21b. Guide entries: the missions, the storm and the Otherworld.** 1.226–1.238, 236–241 and 246 with their parts (246.1 is printed above day 24). Done when a test

@@ -1,0 +1,210 @@
+// Shadow of the Storm: places and features of the snow and mist (storm.ts).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { CARDS, PREBUILT } from '../data/data'
+import { addJob, apply, newDay, parsedOf, presence, putPathInPlay, testOptions } from './engine'
+import { STORM_BUILT } from './storm'
+import type { Effect } from './dsl'
+import type { Game } from './types'
+
+const ranger = (k: string, name: string) => ({ name, role: PREBUILT[k].role, aspect: PREBUILT[k].aspect, deck: PREBUILT[k].deck })
+const [PEAK, MISTS, GROVE, FACILITY] = ['04078', '04079', '04080', '04081']
+const [LILACS, ICE, FOG, GENERATOR, REGULATOR, DECK, SUMMIT, DRIFT, STANCHION] = ['04084', '04086', '04087', '04088', '04095', '04096', '04100', '04102', '01274']
+
+/** Two Rangers at a location, with nothing else on the table. */
+function table(loc: string): Game {
+	const g = structuredClone(newDay({ seed: 5, day: 1, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'mountain_pass', weather: '04103', missions: [], packs: ['SoS'] }))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	g.phase = 'turns'
+	g.queue = []
+	g.jobs = []
+	for (const R of g.rangers) {
+		R.deck.push(...R.fatigue.splice(0))
+		R.injuries = 0
+		R.token = null
+	}
+	return g
+}
+const put = (g: Game, id: string) => {
+	const u = putPathInPlay(g, id, 0, 'draws')
+	g.queue = []
+	g.jobs = []
+	return u
+}
+const nudge = (g: Game) => apply(g, { t: 'manual', op: { op: 'note', text: 'x' } })
+const run = (g: Game, src: number, eff: Effect | undefined, effort = 0) => {
+	g = structuredClone(g)
+	addJob(g, { title: 'x', eff: eff!, src, ranger: 0, effort })
+	return nudge(g)
+}
+const chal = (g: Game, u: number, sym: 'sun' | 'mountain' | 'crest') => run(g, u, parsedOf(g.inst[u].id).challenge[sym])
+const succeed = (g: Game, u: number, effort = 0) => run(g, u, parsedOf(g.inst[u].id).tests[0].success, effort)
+const answer = (g: Game, yes: boolean) => {
+	assert.equal(g.queue[0]?.kind, 'ask')
+	return apply(g, { t: 'answer', yes })
+}
+
+test('none of these cards is by hand any more', () => {
+	for (const c of [PEAK, MISTS, GROVE, FACILITY, LILACS, ICE, FOG, GENERATOR, REGULATOR, DECK, SUMMIT])
+		for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
+	for (const k of Object.keys(STORM_BUILT)) assert.ok(CARDS[k.slice(0, 5)], k)
+})
+
+test('Sentinel Peak: the last oxygen gone tires everyone; its threshold offers Snow-Capped Summit', () => {
+	const g = table(PEAK)
+	const here = g.inst[g.location]
+	assert.equal(here.tokens, 5)
+	const refresh = parsedOf(PEAK).refresh
+	assert.deepEqual(run(g, g.location, refresh).rangers.map((R) => R.fatigue.length), [0, 0])
+	here.tokens = 1
+	const x = run(g, g.location, refresh)
+	assert.deepEqual([x.inst[x.location].tokens, ...x.rangers.map((R) => R.fatigue.length)], [0, 2, 2])
+
+	const add = (n: number) => run(g, g.location, { text: '', pre: [], steps: [{ k: 'addTok', what: 'progress', amt: { n }, to: { r: 'location' } }], auto: true })
+	assert.equal(add(5).queue.length, 0)
+	const offered = add(6)
+	const summit = (g: Game) => Object.values(g.inst).filter((i) => i.id === SUMMIT).length
+	assert.equal(summit(answer(offered, false)), 0)
+	const there = answer(offered, true)
+	assert.equal(summit(there), 1)
+	there.queue = []
+	const more = run(there, there.location, { text: '', pre: [], steps: [{ k: 'addTok', what: 'progress', amt: { n: 1 }, to: { r: 'location' } }], auto: true })
+	assert.deepEqual([summit(more), more.queue.length], [1, 0])
+})
+
+test('Arbor Mists: a Deep Fog stands along the way; elsewhere it is within reach', () => {
+	const at = (loc: string) => {
+		const g = table(loc)
+		return g.inst[put(g, FOG)].zone
+	}
+	assert.deepEqual([at(MISTS), at(GROVE)], ['along', 'reach'])
+})
+
+test('The Undergrove: harder for each Deep Fog, progress for effort, and the fog takes you if you fail', () => {
+	const g = table(GROVE)
+	g.rangers[0].energy.FOC = 3
+	g.inst[g.location].progress = 2
+	const cross = (g: Game) => {
+		const x = apply(g, { t: 'test', ranger: 0, test: 0, src: g.location, target: g.location } as never)
+		const p = x.queue[0]
+		assert.ok(p?.kind === 'test')
+		return { diff: p.diff, steps: testOptions(x, p).extras.filter((e) => e.group === 'steps').length }
+	}
+	assert.deepEqual(cross(g), { diff: 4, steps: 2 })
+	const fog = put(g, FOG)
+	g.inst[fog].exhausted = true
+	assert.equal(cross(g).diff, 5)
+	const crest = (on: boolean, success: boolean) => {
+		const h = structuredClone(g)
+		h.rangers[0].token = on ? h.location : null
+		h.rangers[1].token = h.location
+		h.lastTest = { success } as Game['lastTest']
+		let x = run(h, h.location, parsedOf(GROVE).challenge.crest)
+		if (x.queue[0]?.kind === 'choose') x = apply(x, { t: 'choose', uids: [fog] })
+		return x.rangers[0].token
+	}
+	assert.deepEqual([crest(true, false), crest(true, true), crest(false, false)], [fog, g.location, null])
+})
+
+test('Nimbus Facility: the fourth power flips the weather, which charges the Storm Regulator', () => {
+	const g = table(FACILITY)
+	const reg = put(g, REGULATOR)
+	assert.deepEqual([g.inst[reg].tokens, presence(g, reg)], [4, 4])
+	const sky = g.weather[0]
+	const mountain = parsedOf(FACILITY).challenge.mountain
+	g.inst[g.location].tokens = 2
+	const three = run(g, g.location, mountain)
+	assert.deepEqual([three.inst[g.location].tokens, three.inst[sky].side], [3, 'A'])
+	const four = run(three, g.location, mountain)
+	assert.deepEqual([four.inst[g.location].tokens, four.inst[sky].side, presence(four, reg)], [0, 'B', 5])
+})
+
+test('Storm Regulator: its power helps the test; discard 1 power or exhaust a storm feature', () => {
+	const g = table(FACILITY)
+	const reg = put(g, REGULATOR)
+	g.rangers[0].energy.FOC = 3
+	const x = apply(g, { t: 'test', ranger: 0, test: 0, src: reg, target: reg } as never)
+	const p = x.queue[0]
+	assert.ok(p?.kind === 'test')
+	assert.deepEqual(testOptions(x, p).mods.map((m) => m.effort), [4])
+	// nothing to exhaust: 1 power goes
+	assert.equal(succeed(g, reg).inst[reg].tokens, 3)
+	const drift = put(g, DRIFT)
+	const ask = succeed(g, reg)
+	assert.deepEqual([answer(ask, true).inst[reg].tokens, answer(ask, true).inst[drift].exhausted], [3, false])
+	let b = answer(ask, false)
+	if (b.queue[0]?.kind === 'choose') b = apply(b, { t: 'choose', uids: [drift] })
+	assert.deepEqual([b.inst[reg].tokens, b.inst[drift].exhausted], [4, true])
+})
+
+test('Haze Lilacs: Crush soothes and gives energy; broken branches send you into the fog', () => {
+	const g = table(GROVE)
+	const [lilacs, fog] = [put(g, LILACS), put(g, FOG)]
+	g.rangers[0].fatigue.push(g.rangers[0].deck.pop()!)
+	const x = succeed(g, lilacs)
+	assert.deepEqual([x.inst[lilacs].harm, x.rangers[0].fatigue.length, x.queue[0]?.kind], [1, 0, 'aspect'])
+	const sun = (g: Game) => {
+		let x = chal(g, lilacs, 'sun')
+		if (x.queue[0]?.kind === 'choose') x = apply(x, { t: 'choose', uids: [fog] })
+		return x.rangers[0].token
+	}
+	assert.equal(sun(g), null)
+	g.inst[lilacs].harm = 1
+	assert.equal(sun(g), fog)
+})
+
+test('Icy Path and Deep Fog: their crests are only for the Ranger standing there', () => {
+	const g = table(GROVE)
+	const [ice, fog] = [put(g, ICE), put(g, FOG)]
+	g.rangers[1].token = ice
+	g.rangers[0].energy.FIT = 1
+	assert.equal(chal(g, ice, 'crest').queue.length, 0)
+	g.rangers[0].token = ice
+	const ask = chal(g, ice, 'crest')
+	assert.deepEqual([answer(ask, true).rangers[0].token, answer(ask, true).rangers[0].energy.FIT], [ice, 0])
+	assert.deepEqual([answer(ask, false).rangers[0].token, answer(ask, false).rangers[0].energy.FIT], [null, 1])
+	g.rangers[0].energy.FIT = 0
+	assert.equal(chal(g, ice, 'crest').rangers[0].token, null)
+	assert.equal(chal(g, fog, 'crest').rangers[0].fatigue.length, 0)
+	g.rangers[0].token = fog
+	assert.equal(chal(g, fog, 'crest').rangers[0].fatigue.length, 2)
+})
+
+test('Cloud Generator: Operate exhausts it and every Deep Fog', () => {
+	const g = table(GROVE)
+	const us = [put(g, GENERATOR), put(g, FOG), put(g, FOG)]
+	const other = put(g, LILACS)
+	const x = succeed(g, us[0])
+	assert.deepEqual([...us, other].map((u) => x.inst[u].exhausted), [true, true, true, false])
+})
+
+test('once per day: Snow-Capped Summit changes the weather, the Observation Deck soothes; a new day starts afresh', () => {
+	const g = table(PEAK)
+	const [summit, deck] = [put(g, SUMMIT), put(g, DECK)]
+	const sky = g.weather[0]
+	const ask = succeed(g, summit)
+	assert.equal(answer(ask, false).inst[sky].tokens, 2)
+	const x = answer(ask, true)
+	assert.equal(x.inst[sky].tokens, 6)
+	assert.equal(succeed(x, summit).queue.length, 0)
+	x.rangers[0].fatigue.push(...x.rangers[0].deck.splice(0, 3))
+	const once = succeed(x, deck, 2)
+	assert.equal(once.rangers[0].fatigue.length, 1)
+	assert.equal(succeed(once, deck, 2).rangers[0].fatigue.length, 1)
+	assert.equal(table(PEAK).onceToday, undefined)
+})
+
+test('Snow-Capped Summit cleared: 244.1 only if a new line was fired and every Ranger is on a Stanchion', () => {
+	const g = table(PEAK)
+	const [summit, st] = [put(g, SUMMIT), put(g, STANCHION)]
+	const reads = (events: string[], tokens: (number | null)[]) => {
+		const h = structuredClone(g)
+		h.tracker = { ...h.tracker!, events }
+		h.rangers.forEach((R, k) => (R.token = tokens[k]))
+		const q = run(h, summit, parsedOf(SUMMIT).clear[0].effect).queue[0]
+		return q?.kind === 'guide' ? q.entry : null
+	}
+	assert.equal(reads(['FIRED A NEW LINE'], [st, st]), '244.1')
+	assert.equal(reads(['FIRED A NEW LINE'], [st, null]), null)
+	assert.equal(reads([], [st, st]), null)
+})

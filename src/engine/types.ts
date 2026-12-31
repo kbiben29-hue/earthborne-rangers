@@ -255,6 +255,8 @@ export interface Game {
 	/** Cards dodged / at presence 0 during the current test. */
 	dodge?: number[]
 	zeroPresence?: number[]
+	/** Cards whose "once per day" effect was used today. */
+	onceToday?: string[]
 	fatiguedThisTest?: number
 	/** Fatigue suffered during the current test, by Ranger. */
 	testFatigue?: Record<number, number>
