@@ -1232,6 +1232,10 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 	const fat = hurting.slice(dodges).reduce((n, u) => n + Math.max(0, presence(g, u) - buffers), 0)
 	const toggle = (list: number[], set: (x: number[]) => void, v: number) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 	const respIdx = new Set(resp)
+	const faceOf = (uid: number) => ({ id: g.inst[uid].id, side: g.inst[uid].side })
+	const canDodge = opt.dodgeRole != null && hurting.length > 0
+	const canDodgeMore = (canDodge && !dodgeRole) || opt.extras.some((x) => x.dodge && !xs.includes(x.key)) || opt.responses.some((x) => x.kind === 'dodge' && !resp.includes(x.hand) && R.energy[x.aspect] >= x.cost)
+	const aids = canDodge || !!opt.swap || opt.boosts.length > 0 || opt.responses.length > 0 || opt.extras.some((x) => x.face)
 	return (
 		<div className="panel prompt">
 			<h3>
@@ -1244,29 +1248,15 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 			{head.target != null && g.inst[head.target] && <p className="sub">Interacting with {nameOf(g, head.target)}.</p>}
 			{hurting.length > 0 && (
 				<p className={fat ? 'warn' : 'sub'} data-tut="in-way">
-					In the way: {hurting.map((u) => `${nameOf(g, u)} (${presence(g, u)})`).join(', ')} → you suffer {fat} fatigue.
+					In the way: {hurting.map((u) => `${nameOf(g, u)} (${presence(g, u)})`).join(', ')} → you suffer {fat} fatigue.{fat > 0 && canDodgeMore ? ' You can dodge: see the cards below.' : ''}
 				</p>
 			)}
-			{(opt.dodgeRole != null || opt.greaves || opt.swap) && (
-				<div className="checks">
-					{opt.dodgeRole != null && hurting.length > 0 && (
-						<label className="check" data-tut="dodge">
-							<input type="checkbox" checked={dodgeRole} onChange={(e) => setDodgeRole(e.target.checked)} /> Exhaust {nameOf(g, opt.dodgeRole)}: dodge 1 card
-						</label>
-					)}
-					{opt.swap && (
-						<label className="check">
-							<input type="checkbox" checked={swap} onChange={(e) => setSwap(e.target.checked)} /> Use {nameOf(g, opt.swap.uid)}: {opt.swap.to} instead of {head.aspect}
-						</label>
-					)}
-					{opt.greaves && hurting.length > 0 && (
-						<div className="stepper">
-							<span>{nameOf(g, opt.greaves.uid)}: buffers to use</span>
-							<button onClick={() => setBuffers(Math.max(0, buffers - 1))}>−</button>
-							<b>{buffers}</b>
-							<button onClick={() => setBuffers(Math.min(opt.greaves!.max, buffers + 1))}>+</button>
-						</div>
-					)}
+			{opt.greaves && hurting.length > 0 && (
+				<div className="stepper">
+					<span>{nameOf(g, opt.greaves.uid)}: buffers to use</span>
+					<button onClick={() => setBuffers(Math.max(0, buffers - 1))}>−</button>
+					<b>{buffers}</b>
+					<button onClick={() => setBuffers(Math.min(opt.greaves!.max, buffers + 1))}>+</button>
 				</div>
 			)}
 			<div className="stepper" data-tut="energy">
@@ -1307,16 +1297,7 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 			</div>
 			{times > 1 && <p className="sub">Conductor: your energy counts double. It costs 1 token from a conduit and 1 fatigue each.</p>}
 			{vers.length > 0 && <p className="sub">Versatile: you suffer 1 fatigue for each one you commit this way.</p>}
-			{opt.boosts.length > 0 && (
-				<div className="checks" data-tut="boosts">
-					{opt.boosts.map((b) => (
-						<label className="check" key={b.uid}>
-							<input type="checkbox" checked={boosts.includes(b.uid)} onChange={() => toggle(boosts, setBoosts, b.uid)} /> {b.label}
-						</label>
-					))}
-				</div>
-			)}
-			{(opt.extras.some((x) => x.hand == null) || opt.mods.length > 0) && (
+			{(opt.extras.some((x) => x.card) || opt.mods.length > 0) && (
 				<div className="checks">
 					{opt.mods.map((m, k) => (
 						<p className="sub" key={k}>
@@ -1334,31 +1315,25 @@ function Commit({ g, head, dispatch, coachEnergy }: { g: Game; head: Extract<Pro
 							</div>
 						</>
 					)}
-					{opt.extras.some((x) => x.face) && (
-						<div className="choices">
-							{opt.extras.filter((x) => x.face).map((x) => (
-								<Choice key={x.key} face={{ id: x.face!.id }} title={x.face!.does} on={xs.includes(x.key)} onClick={() => toggleX(x)} />
-							))}
-						</div>
-					)}
-					{opt.extras.filter((x) => !x.card && !x.face && x.hand == null).map((x) => (
-						<label className="check" key={x.key}>
-							<input type="checkbox" checked={xs.includes(x.key)} onChange={() => toggleX(x)} /> {x.label}
-						</label>
-					))}
 				</div>
 			)}
-			{opt.responses.length > 0 && (
-				<div className="checks" data-tut="responses">
-					{opt.responses.map((rs) => (
-						<label className="check" key={rs.hand}>
-							<input type="checkbox" checked={resp.includes(rs.hand)} onChange={() => toggle(resp, setResp, rs.hand)} disabled={R.energy[rs.aspect] < rs.cost} /> Play {rs.label}{' '}
-							<small>
-								({rs.cost} {rs.aspect})
-							</small>
-						</label>
-					))}
-				</div>
+			{aids && (
+				<>
+					<p className="sub">Tap a card to use it in this test:</p>
+					<div className="choices">
+						{canDodge && <Choice face={faceOf(opt.dodgeRole!)} title="Dodge 1 card (exhaust your role)" on={dodgeRole} tut="dodge" onClick={() => setDodgeRole(!dodgeRole)} />}
+						{opt.swap && <Choice face={faceOf(opt.swap.uid)} title={`Use ${opt.swap.to} instead of ${head.aspect}`} on={swap} onClick={() => setSwap(!swap)} />}
+						{opt.boosts.map((b) => (
+							<Choice key={b.uid} face={faceOf(b.uid)} title={b.does} on={boosts.includes(b.uid)} tut="boosts" onClick={() => toggle(boosts, setBoosts, b.uid)} />
+						))}
+						{opt.extras.filter((x) => x.face).map((x) => (
+							<Choice key={x.key} face={x.face} title={x.face!.does} on={xs.includes(x.key)} onClick={() => toggleX(x)} />
+						))}
+						{opt.responses.map((rs) => (
+							<Choice key={`r${rs.hand}`} face={{ id: rs.id }} title={`Play ${rs.label}`} note={<small>({rs.cost} {rs.aspect})</small>} on={resp.includes(rs.hand)} disabled={R.energy[rs.aspect] < rs.cost} tut="responses" onClick={() => toggle(resp, setResp, rs.hand)} />
+						))}
+					</div>
+				</>
 			)}
 			{helpers.map((k) => {
 				const H = g.rangers[k]

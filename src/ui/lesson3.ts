@@ -129,7 +129,7 @@ export const RANGER_CARDS: LessonStep[] = [
 	{
 		key: 'dodge',
 		title: 'Use your role',
-		body: 'The doe and the bramble are both in your way: 2 fatigue. Tick your role here to dodge one of them, and it is only 1.',
+		body: 'The doe and the bramble are both in your way: 2 fatigue. Tap your role card here to dodge one of them, and it is only 1.',
 		target: () => '[data-tut="dodge"]',
 		next: true,
 		back: during('Traverse'),
@@ -147,7 +147,7 @@ export const RANGER_CARDS: LessonStep[] = [
 	{
 		key: 'boost',
 		title: 'Use your gear',
-		body: 'Gear that can help this test is listed here. Tick Boundary Sensor: it uses up 1 of its 4 sensors and adds 1 effort.',
+		body: 'Gear that can help this test is shown here. Tap Boundary Sensor: it uses up 1 of its 4 sensors and adds 1 effort.',
 		target: () => '[data-tut="boosts"]',
 		next: true,
 		back: during('Traverse'),
@@ -156,7 +156,7 @@ export const RANGER_CARDS: LessonStep[] = [
 	{
 		key: 'response',
 		title: 'A moment that waits',
-		body: 'Walk With Me says “Response”: you can’t play it whenever you like, the game offers it when its time comes. Tick it (1 SPI): if you succeed, a being gets progress equal to your effort too.',
+		body: 'Walk With Me says “Response”: you can’t play it whenever you like, the game offers it when its time comes. Tap it (1 SPI): if you succeed, a being gets progress equal to your effort too.',
 		target: () => '[data-tut="responses"]',
 		next: true,
 		back: during('Traverse'),

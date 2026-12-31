@@ -22,7 +22,7 @@ Moved from CLAUDE.md (index there).
   Traverse test")` → `On`; the engine `fire()`s events (success, fatigue, clear, exhaustRole, travel, arrive,
   rest, play, enters, conduit) and offers matching gear / attachment / role / Response-moment abilities;
   "When you would suffer …" prevention via `offerPrevention`. Test-time extras (spirits, Deployed gear,
-  "When a Ranger performs a test" moments) are in `testExtras()` and show as checkboxes on the commit panel.
+  "When a Ranger performs a test" moments) are in `testExtras()` and show as cards to tap on the commit panel (`faced()` finds the card from the extra's key: start a new key as the others do, or set `face`).
 - `src/engine/engine.ts` — the rules (one day): `newDay()`, pure `apply(state, intent)` / `tryApply()`.
   Prompts live in `g.queue` (mulligan, test, choose, ask, aspect, manual, guide, scout, equip, travel,
   dayOver); effects run as jobs in `g.jobs` (`runJobs`), stopping only for a prompt. `testOptions()` lists

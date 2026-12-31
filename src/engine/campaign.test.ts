@@ -68,6 +68,7 @@ function playDay(t: Tale, seed: number, help: boolean) {
 			else if (h.kind === 'pickHand') g = apply(g, { t: 'pickHand', index: h.options[0] ?? null })
 			else if (h.kind === 'equip') g = apply(g, { t: 'manual', op: { op: 'discard', uid: zoneCards(g, 'player', h.ranger).find((i) => i.kind === 'ranger')!.uid } })
 			else if (h.kind === 'test') {
+				for (const x of testOptions(g, h).extras) assert.ok(x.card || x.hand != null || x.label.includes(card(x.face!.id).name), `no card to tap for: ${x.label}`)
 				const res = tryApply(g, { t: 'commit', energy: Math.min(h.src === g.location || h.name === 'Traverse' ? 5 : 2, g.rangers[h.ranger].energy[h.aspect]), discards: g.rangers[h.ranger].hand.length > 2 ? [0, 1] : [], extra: 0, dodgeRole: true })
 				g = res.err ? apply(g, { t: 'commit', energy: 1, discards: [], extra: 0 }) : res.g
 			} else if (h.kind === 'travel') {

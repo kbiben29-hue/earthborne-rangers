@@ -193,6 +193,9 @@ test('Root Snare and Local Fare dodge only cards in the same area', () => {
 	const ex = testOptions(g, g.queue[0] as never).extras
 	const snare = ex.find((e) => /Root Snare/.test(e.label))!
 	const fare = ex.find((e) => /Local Fare/.test(e.label))!
+	// each is a card to tap: the gear in play, the moment in hand
+	assert.deepEqual([snare.face!.id, fare.face!.id], ['01081', '01029'])
+	assert.match(snare.face!.does, /^Discard 1 progress/)
 	assert.ok(snare.among!.includes(near) && !snare.among!.includes(far))
 	assert.ok(fare.among!.includes(near) && !fare.among!.includes(far))
 	g = run(apply(g, { t: 'commit', energy: 2, discards: [], extra: 0, extras: [fare.key] }), { yes: [false, false] })

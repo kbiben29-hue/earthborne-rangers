@@ -19,7 +19,7 @@ choices; the game does the rest.
 7. Push to main (it publishes), then give Kris the play link and the name of the next step. Don't build the Mac or Windows apps.
 
 **Where it stands (checked 2026-12-30):** all 531 tests pass, and so do the type check and build. Finished steps are in `docs/todo-done.md`: iPhone fit (1–3), the core
-guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17f), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
+guide (4–10), Stewards of the Valley (11–13), Spire in Bloom (14–17g), online play and Ask. To see what is left, the bot of `campaign.test.ts` plays 8
 campaigns of 35 days with each box, with a few reward cards in each deck, and counts each time the game stops for something done by hand or an entry it
 doesn't know. `npm test` fails if a number goes up; how to see the list and lower a number: `docs/campaign.md`.
 
@@ -33,12 +33,6 @@ doesn't know. `npm test` fails if a number goes up; how to see the list and lowe
 | Legacy campaign, begun below ground (+ Moments) | 2629 | its own entries (120, 100, 1.101…) |
 
 The bot can't tell Kris everything: a card it never drew isn't counted. No Legacy campaign reached the end of its story.
-
-## Do first
-
-- [ ] **17g. The rest of the test screen's checkboxes as cards.** Floral Cloak's dodge is a card to tap (`TestExtra.face`); still words with a checkbox: exhausting your role to
-  dodge, moments played from hand (`opt.responses`), and the other extras of `testExtras()` (Quisi's Lantern, Root Snare, Scuttler Tunnel and the like). Also: `either`
-  questions about a card just chosen show the asking card, unless the step has `onThat` (Growth Serum); Bursting with Life is one that could have it.
 
 ## Part 4: Shadow of the Storm
 

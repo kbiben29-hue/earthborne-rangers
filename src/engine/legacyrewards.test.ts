@@ -491,6 +491,12 @@ test('Bursting with Life: a flora, then a being next to it that isn’t a biomel
 	const f = put(g, loa('New Growth'), 'along', { harm: 1 })
 	put(g, WOLHUND, 'along')
 	const far = put(g, WOLHUND, 'reach')
+	// both choices show the flora
+	const h = structuredClone(g)
+	h.rangers[0].hand.push('02224')
+	let q = apply(h, { t: 'play', ranger: 0, hand: h.rangers[0].hand.length - 1 })
+	if (q.queue[0].kind === 'choose') q = apply(q, { t: 'choose', uids: [f] })
+	assert.deepEqual(q.queue[0].kind === 'ask' && q.queue[0].cards, [g.inst[f].id, g.inst[f].id])
 	const x = play(g, '02224', { yes: [true] })
 	assert.equal(x.inst[f].harm, 0)
 	assert.ok(x.log.some((l) => /4 progress added to Prowling Wolhund/.test(l)))

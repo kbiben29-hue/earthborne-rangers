@@ -14,11 +14,11 @@ interface Face {
 }
 
 /** One choice: a card to tap, with what it does written under it. */
-export function Choice({ face, img, land, title, note, camp, disabled, className = '', on, onClick }: { face?: Face; img?: string; land?: boolean; title: string; note?: React.ReactNode; camp?: boolean; disabled?: boolean; className?: string; /** One that stays chosen until the prompt is confirmed. */ on?: boolean; onClick: () => void }) {
+export function Choice({ face, img, land, title, note, camp, disabled, className = '', on, tut, onClick }: { face?: Face; img?: string; land?: boolean; title: string; note?: React.ReactNode; camp?: boolean; disabled?: boolean; className?: string; /** One that stays chosen until the prompt is confirmed. */ on?: boolean; /** What the lesson points at (`data-tut`). */ tut?: string; onClick: () => void }) {
 	const src = img ?? cardImg(face!.id, face!.side)
 	const wide = land ?? (!!face && card(face.id).type === 'Location')
 	return (
-		<button className={`choice ${wide ? 'land' : ''} ${camp ? 'camp' : ''} ${on ? 'on' : ''} ${className}`} aria-pressed={on} disabled={disabled} onClick={onClick} data-look={!img ? face!.id : undefined}>
+		<button className={`choice ${wide ? 'land' : ''} ${camp ? 'camp' : ''} ${on ? 'on' : ''} ${className}`} aria-pressed={on} disabled={disabled} onClick={onClick} data-look={!img ? face!.id : undefined} data-tut={tut}>
 			<span className="choice-pic">
 				<img src={src} alt="" draggable={false} />
 				{camp && <span className="choice-camp">⛺</span>}

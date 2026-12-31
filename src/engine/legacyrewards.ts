@@ -104,7 +104,7 @@ export const REWARD_BUILT: Record<string, () => Effect> = {
 		const being: StepWhen = { k: 'addTok', what: 'progress', amt: { n: 4 }, to: { r: 'choose', f: { words: ['being'], nearThat: true, not: 'biomeld' } } }
 		return eff('Choose a flora: remove 1 harm from it or add 2 progress to it. Then add 4 progress to a non-biomeld being in the same area.', [
 			{ k: 'chooseSome', f: w('flora'), amt: one, min: 1 },
-			{ k: 'either', la: 'Remove 1 harm from it', lb: 'Add 2 progress to it', a: [{ k: 'remTok', what: 'harm', amt: { upTo: 1 }, to: that }, being], b: [{ k: 'addTok', what: 'progress', amt: { n: 2 }, to: that }, being], when: { c: 'thatIs', f: {} } },
+			{ k: 'either', onThat: true, la: 'Remove 1 harm from it', lb: 'Add 2 progress to it', a: [{ k: 'remTok', what: 'harm', amt: { upTo: 1 }, to: that }, being], b: [{ k: 'addTok', what: 'progress', amt: { n: 2 }, to: that }, being], when: { c: 'thatIs', f: {} } },
 		])
 	})(),
 	// Mycelial Incense

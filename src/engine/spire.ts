@@ -93,7 +93,7 @@ export const SPIRE_BUILT: Record<string, () => Effect> = {
 	'04005A:sun': built(
 		'Add 1 pollen to a flora in play. ⏩ Discard 1[progress] or 1[harm] from that flora.',
 		[
-			{ k: 'either', a: [off('progress', 1, that)], b: [off('harm', 1, that)], la: 'Discard 1 progress from it', lb: 'Discard 1 harm from it', when: inBloom(true, true) },
+			{ k: 'either', onThat: true, a: [off('progress', 1, that)], b: [off('harm', 1, that)], la: 'Discard 1 progress from it', lb: 'Discard 1 harm from it', when: inBloom(true, true) },
 			{ ...off('progress', 1, that), when: inBloom(true, false) },
 			{ ...off('harm', 1, that), when: inBloom(false, true) },
 		],

@@ -143,3 +143,6 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
 - [x] (2026-12-30) **17f. The bot plays every box.** `BOXES` in `campaign.test.ts`: seven mixes of boxes, the Legacy story begun above and below ground, with reward
   cards in each deck; the bot also uses "Exhaust:" abilities. Core and Spire in Bloom stop 0 times, also in 60 campaigns each. The count of `manual` steps
   in `spirits.test.ts` is gone. Moments in the Valley are played with both Valley boxes, as they only come up at those boxes' places. Details: `docs/campaign.md`.
+- [x] (2026-12-30) **17g. The test screen's checkboxes as cards.** Your role's dodge, gear, moments from hand and all of `testExtras()` are cards to tap, in one row under
+  the hand (`faced()` finds the card). The bot fails if an extra has no card. `onThat` for Bursting with Life and one entry of `spire.ts`. Left as is: gear that uses
+  any number of buffers keeps its − / + buttons, as it asks for a number.

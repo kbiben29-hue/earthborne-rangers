@@ -280,7 +280,7 @@ export const LESSON: LessonStep[] = [
 	{
 		key: 'gear2',
 		title: 'Gear stays',
-		body: 'Gear stays on your mat all day. Boundary Sensor can add 1 effort to a Traverse test: when you commit, tick it in the list.',
+		body: 'Gear stays on your mat all day. Boundary Sensor can add 1 effort to a Traverse test: when you commit, tap its card.',
 		target: () => '.mat.me .gear',
 		next: true,
 		skip: (g) => !hasSensor(g),

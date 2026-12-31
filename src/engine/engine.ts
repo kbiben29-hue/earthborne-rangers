@@ -6468,11 +6468,11 @@ export interface TestExtra {
 	effort: number
 	dodge: number
 	pay: (g: Game) => void
-	/** The card being committed: it is shown instead of a checkbox (Alloy Recycler). */
+	/** The card being committed: it is the one shown (Alloy Recycler). */
 	card?: string
-	/** The card whose effect it is, tapped instead of a checkbox (Floral Cloak), and the few words under it. */
-	face?: { id: string; does: string }
-	/** Its place in the hand: tapped there instead of a checkbox (Conductor). */
+	/** The card whose effect it is, tapped to use it, and the few words under it (`faced()` fills it in from the key and label). */
+	face?: { id: string; side?: 'A' | 'B'; does: string }
+	/** Its place in the hand: tapped there (Conductor). */
 	hand?: number
 	/** Conductor: the energy committed to the test counts double. */
 	double?: boolean
@@ -6498,7 +6498,7 @@ export interface TestOptions {
 	fatigue: number
 	dodgeRole: number | null
 	greaves: { uid: number; max: number } | null
-	boosts: { uid: number; label: string }[]
+	boosts: { uid: number; label: string; does: string }[]
 	swap: { uid: number; to: Aspect } | null
 	responses: { hand: number; id: string; label: string; cost: number; aspect: Aspect; kind: 'dodge' | 'success'; n?: number; text?: string }[]
 	versatile: number[]
@@ -6528,6 +6528,21 @@ function takeProgress(g: Game, uids: number[], n: number) {
 }
 /** Cards in the way of a test (Dace's second test dodges every path card). */
 const inTheWay = (g: Game, pr: Extract<import('./types').Prompt, { kind: 'test' }>) => between(g, pr.ranger, pr.target).filter((u) => !(pr.again && g.inst[u].kind === 'path') && !(has(g, u, 'Obstacle') && wind(g, pr.ranger, pr.target, pr.name)))
+/** An extra is shown as the card it comes from. Keys start with where that is: `u5` a card in play, `h0:2` a hand, `recall:0:<id>` a discard; `u5:0:<id>` = a moment played with that card. */
+function faced(g: Game, x: TestExtra): TestExtra {
+	if (x.card || x.face || x.hand != null) return x
+	const [p, a, b] = x.key.split(':')
+	const n = Number(p.match(/\d+$/)?.[0])
+	const does = (name: string) => {
+		const s = x.label.startsWith(`${name}: `) ? x.label.slice(name.length + 2) : x.label
+		return s[0].toUpperCase() + s.slice(1)
+	}
+	if (/^h\d/.test(p)) return { ...x, face: { id: g.rangers[n].hand[Number(a)], does: x.label } }
+	if (b && (p === 'recall' || /^u\d/.test(p))) return { ...x, face: { id: b, does: x.label } }
+	const uid = /^(u|food)\d/.test(p) ? n : p === 'fog' ? g.weather.find((u) => x.label.startsWith(`${nameOf(g, u)}: `)) : g.location
+	const i = g.inst[uid ?? g.location]
+	return { ...x, face: { id: i.id, side: i.side, does: does(nameOf(g, i.uid)) } }
+}
 function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test' }>): Pick<TestOptions, 'extras' | 'mods'> {
 	const r = pr.ranger
 	const extras: TestOptions['extras'] = []
@@ -6742,7 +6757,7 @@ function testExtras(g: Game, pr: Extract<import('./types').Prompt, { kind: 'test
 			}
 		})
 	})
-	return { extras, mods }
+	return { extras: extras.map((x) => faced(g, x)), mods }
 }
 /** Approach icons a hand card gives this test (attributes like Vigilant count your energy). */
 export function iconsFor(g: Game, r: number, id: string, approach: string, pool?: Record<Aspect, number>): number {
@@ -6769,7 +6784,7 @@ export function testOptions(g: Game, pr: Extract<import('./types').Prompt, { kin
 		const t = flat(i.id)
 		if (i.owner === r && /Use X \w+: When you perform a test, suffer X fewer fatigue/i.test(t) && i.tokens > 0) greaves = { uid: i.uid, max: i.tokens }
 		const b = t.match(/Exhaust \(use 1 (\w+)\): When a Ranger performs an? (\w+) test, commit 1 effort/i)
-		if (b && !i.exhausted && i.tokens > 0 && b[2].toLowerCase() === pr.name.toLowerCase()) boosts.push({ uid: i.uid, label: `${nameOf(g, i.uid)} (+1, use 1 ${b[1]})` })
+		if (b && !i.exhausted && i.tokens > 0 && b[2].toLowerCase() === pr.name.toLowerCase()) boosts.push({ uid: i.uid, label: `${nameOf(g, i.uid)} (+1, use 1 ${b[1]})`, does: `+1 effort (exhaust it, use 1 ${b[1]})` })
 		const sw = t.match(/When you perform a (\w+) test, use \[?(AWA|FIT|FOC|SPI)\]? instead of \[?(AWA|FIT|FOC|SPI)\]?/i)
 		if (sw && i.owner === r && !i.exhausted && (!/use 1/.test(t) || i.tokens > 0) && sw[1].toLowerCase() === pr.name.toLowerCase() && sw[3] === pr.aspect) swap = { uid: i.uid, to: sw[2] as Aspect }
 	}
@@ -6777,7 +6792,7 @@ export function testOptions(g: Game, pr: Extract<import('./types').Prompt, { kin
 	for (const i of zoneCards(g, 'player', r)) {
 		if (i.exhausted || i.tokens < 1 || !P(g, i.uid).abilities.some((a) => a.effect.steps.some((x) => x.k === 'replicate'))) continue
 		const like = zoneCards(g, 'player').find((x) => x.uid !== i.uid && flat(x.id).match(/Exhaust \(use 1 \w+\): When a Ranger performs an? (\w+) test, commit 1 effort/i)?.[1].toLowerCase() === pr.name.toLowerCase())
-		if (like) boosts.push({ uid: i.uid, label: `${nameOf(g, i.uid)} as ${nameOf(g, like.uid)} (+1, use 1 charge)` })
+		if (like) boosts.push({ uid: i.uid, label: `${nameOf(g, i.uid)} as ${nameOf(g, like.uid)} (+1, use 1 charge)`, does: `As ${nameOf(g, like.uid)}: +1 effort (exhaust it, use 1 charge)` })
 	}
 	const responses: TestOptions['responses'] = []
 	R.hand.forEach((id, h) => {

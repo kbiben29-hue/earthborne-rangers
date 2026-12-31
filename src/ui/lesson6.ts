@@ -77,7 +77,7 @@ const anyTest = (key: string): LessonStep[] => [
 	{
 		key: `${key}-sensor`,
 		title: 'Your gear helps',
-		body: 'Tick Boundary Sensor for 1 more effort. It came along with you, so use it.',
+		body: 'Tap Boundary Sensor for 1 more effort. It came along with you, so use it.',
 		target: () => '[data-tut="boosts"]',
 		next: true,
 		skip: (g) => !helps(g),
