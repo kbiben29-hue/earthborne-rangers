@@ -121,6 +121,8 @@ export interface Job {
 	/** Answer to a choice with more than two options. */
 	option?: number
 	challenge?: number
+	/** finishTest: the card whose own test it was (Transdimensional Rift). */
+	testOf?: number | null
 	/** An instruction before ⏩ couldn't be done. */
 	failed?: boolean
 	/** Amount used by the last "add" step ("an equal amount"). */

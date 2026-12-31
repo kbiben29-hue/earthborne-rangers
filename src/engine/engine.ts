@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { DEEP_FOG, PEAK, STORM_REGULATOR } from './storm'
+import { DEEP_FOG, PEAK, RIFT, STORM_REGULATOR, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -335,7 +335,17 @@ const isFlood = (id: string) => /or its attached card leaves play, attach it to 
 
 // ---------------------------------------------------------------- Ranger resources
 
+/** Remi's Treehouse: this Ranger's token is up there. */
+const inTree = (g: Game, r: number) => {
+	const on = g.rangers[r].token
+	return on != null && g.inst[on]?.id === TREEHOUSE && !g.inst[on].faceDown
+}
+/** `raw`: nothing can lessen it any more (that has been asked and counted already). */
 export function sufferFatigue(g: Game, r: number, n: number, why = '', raw = false) {
+	if (!raw && n > 0 && inTree(g, r)) {
+		n--
+		log(g, `${card(TREEHOUSE).name}: ${rangerName(g, r)} suffers 1 less fatigue.`)
+	}
 	if (n <= 0 || g.ended) return
 	if (!raw && offerRelief(g, r, n, why)) return
 	if (!raw && offerPrevention(g, { e: 'wouldFatigue', ranger: r, n }, { k: 'hurt', what: 'fatigue', n, why })) return
@@ -972,6 +982,10 @@ function evalCond(g: Game, c: Cond, job: Job): boolean | null {
 		}
 		case 'allOn':
 			return g.rangers.every((R) => R.token != null && matches(g, R.token, c.f, job))
+		case 'youOn': {
+			const on = g.rangers[job.ranger].token
+			return on != null && !!g.inst[on] && !g.inst[on].faceDown && matches(g, on, c.f, job) && (!c.deck || !!sideDeck(g, c.deck)?.length)
+		}
 		case 'happened':
 			return happened(g, c.text)
 		case 'selfAttached': {
@@ -3026,6 +3040,33 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			if (s.bus) g.bus = s.bus
 			decideTravel(g)
 			return 'ok'
+		case 'travelOn':
+			travelPhase(g)
+			return 'ok'
+		case 'studyRift': {
+			const i = job.src != null ? g.inst[job.src] : undefined
+			if (!i?.beats?.length) {
+				log(g, `${title}: no challenge card is attached.`)
+				return 'ok'
+			}
+			// the cards looked at stay the same while you choose; each one tapped is discarded
+			const seen = (job.picks[key + 'seen'] ??= shuffle([...i.beats], g.rng).slice(0, Math.max(0, job.effort)))
+			if (job.picks[key]) {
+				const c = seen[job.option ?? (job.asked === false ? 1 : 0)]
+				job.option = undefined
+				job.asked = undefined
+				delete job.picks[key]
+				if (c == null) return 'ok'
+				seen.splice(seen.indexOf(c), 1)
+				log(g, `A challenge card (${SYM_LABEL[CHALLENGE[c].symbol]}) is discarded from ${nameOf(g, i.uid)}.`)
+				dropBeat(g, i, i.beats.indexOf(c))
+			}
+			if (!seen.length) return 'ok'
+			const options = [...seen.map((c) => `Discard ${SYM_LABEL[CHALLENGE[c].symbol]} ${CHALLENGE[c].symbol}`), 'Done']
+			g.queue.unshift({ kind: 'ask', title, text: 'Tap each challenge card you want to discard. The others stay attached, facedown.', ranger: r, yes: options[0], options, faces: [...seen, null] })
+			job.picks[key] = [-1]
+			return 'wait'
+		}
 		case 'mission':
 			return missionStep(g, s.act, job, key)
 		case 'guideDo':
@@ -3513,13 +3554,22 @@ function reshuffleChallenge(g: Game) {
 	g.challenge = shuffle([...g.challenge, ...g.challengeDiscard.splice(0)], g.rng)
 	for (const i of zoneCards(g, 'player')) if (/After the challenge deck is shuffled, add 1 glint/i.test(flat(i.id))) addTokens(g, i.uid, 'tokens', 1)
 }
+/** Transdimensional Rift: "After a challenge card without [shuffle] resolves during a test other than the ones on this feature, attach it facedown to this feature, to a maximum of 5." */
+function feedRift(g: Game, c: number, testOf?: number | null) {
+	const rift = inPlay(g).find((i) => i.id === RIFT && !i.faceDown && i.uid !== testOf && (i.beats?.length ?? 0) < 5)
+	const at = g.challengeDiscard.lastIndexOf(c)
+	if (!rift || at < 0) return
+	g.challengeDiscard.splice(at, 1)
+	rift.beats = [...(rift.beats ?? []), c]
+	log(g, `The challenge card is attached facedown to ${nameOf(g, rift.uid)}: ${rift.beats.length}.`)
+}
 function sysJob(g: Game, job: Job) {
 	switch (job.sys) {
 		case 'finishTest':
 			if (job.challenge != null && CHALLENGE[job.challenge].reshuffle) {
 				reshuffleChallenge(g)
 				log(g, 'The challenge deck is reshuffled.')
-			}
+			} else if (job.challenge != null) feedRift(g, job.challenge, job.testOf)
 			// Scepter of Harmony: "After you perform a test in which no challenge effects were resolved, add 1 song to this conduit."
 			if (g.chal && !g.chal.done.length) for (const i of zoneCards(g, 'player', job.ranger)) if (/After you perform a test in which no challenge effects were resolved, add 1 song/i.test(flat(i.id))) addTokens(g, i.uid, 'tokens', 1)
 			endOfTest(g)
@@ -6377,10 +6427,12 @@ export function availableTests(g: Game, r: number): TestChoice[] {
 		if (i.zone === 'attached' && i.attachedTo != null && g.inst[i.attachedTo]?.zone === 'player' && g.inst[i.attachedTo]?.owner !== r) continue
 		for (const m of missionsUp(g)) if (givesTest(g, m, i.uid)) P(g, m.uid).tests.forEach((t, k) => out.push({ src: i.uid, test: `m${m.uid}.${k}`, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
 		if (!testOpen(g, i.uid) || GIVERS.includes(g.inst[i.uid].id + g.inst[i.uid].side)) continue
-		P(g, i.uid).tests.forEach((t, k) => !offPerch(g, r, i.uid, k) && out.push({ src: i.uid, test: k, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
+		P(g, i.uid).tests.forEach((t, k) => !offPerch(g, r, i.uid, k) && !riftShut(g, i.uid, k) && out.push({ src: i.uid, test: k, name: t.name, aspect: t.aspect, approach: t.approach, diff: t.diff, needsTarget: null }))
 	}
 	return out
 }
+/** Transdimensional Rift's Venture: "Perform this test only if there are 2 or more challenge cards attached to this feature." */
+const riftShut = (g: Game, uid: number, test: number) => g.inst[uid]?.id === RIFT && test === 1 && (g.inst[uid].beats?.length ?? 0) < 2
 /** "If this feature is illuminated, it … gains the following test": only then. */
 const testOpen = (g: Game, uid: number) => !(/While at a non-pivotal location this mission gains the following test/i.test(textOf(g, uid)) && card(g.inst[g.location].id).pivotal) && !shut(g, uid) && !missionShut(g, uid)
 const noCards = (g: Game, uid: number) => /shuffle an attached card into the path deck/i.test(textOf(g, uid)) && !collected(g, uid).length
@@ -6393,6 +6445,7 @@ export function commonTargetOk(g: Game, key: string, uid: number, r: number | nu
 	if (key === 'commune') return isSpirit(g, uid)
 	// Stewards of the Valley: common tests can't interact with spirits
 	if (isSpirit(g, uid)) return false
+	if (key === 'traverse' && r != null && inTree(g, r)) return false
 	if (key === 'traverse') return (ty === 'Feature' || ty === 'Location') && (!has(g, uid, 'Untraversable') || (/While your \[ranger\] is on this feature it loses untraversable/i.test(textOf(g, uid)) && g.rangers.some((R) => R.token === uid)))
 	// The Ferrymen: "Rangers can Connect with features that have the Mycelial keyword."
 	// Mycelial Incense: "You can Connect with flora features."
@@ -6430,6 +6483,7 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 		if (!t) return g.rangers[r].spiritspeak ? 'While spiritspeaking you can only perform Spirit Speaker tests.' : 'Unknown test.'
 		;({ aspect, approach, name, diff } = t)
 		if (t.targets && target == null) return `Choose a ${t.targets} first.`
+		if (t.key === 'traverse' && inTree(g, r)) return `${rangerName(g, r)} can't Traverse from ${card(TREEHOUSE).name} (Climb down first).`
 		if (t.targets && !commonTargetOk(g, t.key, target!, r)) return `${name} needs a ${t.targets}.`
 	} else {
 		if (it.src == null || !g.inst[it.src]) return 'That card is no longer in play.'
@@ -6439,6 +6493,7 @@ function startTest(g: Game, it: Extract<Intent, { t: 'test' }>): string | null {
 		const t = P(g, it.src).tests[it.test]
 		if (!t) return 'Unknown test.'
 		if (offPerch(g, r, it.src, it.test)) return `Your Ranger token has to be on ${nameOf(g, it.src)} for this test (Climb first).`
+		if (riftShut(g, it.src, it.test)) return `${nameOf(g, it.src)} needs 2 or more challenge cards attached for this test.`
 		if (noCards(g, it.src)) return `${nameOf(g, it.src)} has no card attached.`
 		if (!testOpen(g, it.src)) return shut(g, it.src) && shapeOf(g, it.src) ? `${nameOf(g, it.src)} already has a being attached.` : missionShut(g, it.src) ? missionShut(g, it.src) : g.inst[it.src].kind === 'mission' ? `${nameOf(g, it.src)} has this test only at a non-pivotal location.` : `${nameOf(g, it.src)} has this test only while it is illuminated.`
 		;({ aspect, approach, name, diff } = t)
@@ -7069,7 +7124,7 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 			n++
 		}
 		log(g, `${n} challenge card${n === 1 ? '' : 's'} discarded to find a +1.`)
-		if (n) sufferFatigue(g, r, n, 'What Should Never Be', true)
+		if (n) sufferFatigue(g, r, n - (inTree(g, r) ? 1 : 0), 'What Should Never Be', true)
 		if (g.ended) return null
 	}
 	const ch = CHALLENGE[ci]
@@ -7213,7 +7268,7 @@ function commit(g: Game, it: Extract<Intent, { t: 'commit' }>): string | null {
 		addJob(g, { title: card(GO_FORTH).name, eff: effectOf('Soothe 2 fatigue.'), src: null, ...base0 })
 		if (pr.bold.n) addJob(g, { title: card(GO_FORTH).name, eff: { text: '', pre: [], steps: [{ k: 'record', what: 'feat', n: pr.bold.n }], auto: true }, src: null, ...base0, ranger: pr.bold.by })
 	}
-	addJob(g, SYS('finishTest', r, { challenge: ci, noTurn: pr.mt != null, bold: !!pr.bold }))
+	addJob(g, SYS('finishTest', r, { challenge: ci, testOf: pr.src, noTurn: pr.mt != null, bold: !!pr.bold }))
 	// A path moment's test resolves right away, before the rest of the moment.
 	if (pr.mt != null) g.jobs.unshift(...g.jobs.splice(jobs0))
 	return null
@@ -7919,6 +7974,17 @@ function startTravelPhase(g: Game) {
 	g.phase = 'travel'
 	g.acting = null
 	delete g.bus
+	// Remi's Treehouse: "When the travel phase begins, if all [ranger] are on this feature, you may spend a comfortable night" (whether you could travel or not)
+	if (g.rangers.every((_, k) => inTree(g, k))) {
+		const src = g.rangers[0].token
+		const name = card(TREEHOUSE).name
+		const night: Step[] = [{ k: 'guide', entry: '245.1' }, { k: 'endDay', reason: `You spend the night in ${name}.`, camp: { id: g.inst[g.location].id, terrain: g.terrain } }]
+		addJob(g, { title: name, eff: { text: '', pre: [], steps: [{ k: 'options', opts: [{ label: `Spend a comfortable night in ${name}: the day ends`, steps: night }, { label: 'Not now', steps: [{ k: 'travelOn' }] }], each: false }], auto: true }, src, ranger: g.lead })
+		return
+	}
+	travelPhase(g)
+}
+function travelPhase(g: Game) {
 	// Call the Scuttlebus: "Before you decide to travel, if there is 2[per_ranger] or more [progress] on the location, you may travel regardless of the location's [progress] threshold."
 	const at = g.inst[g.location].progress
 	const bus: 0 | 1 | 2 = at >= 5 * nRangers(g) ? 2 : at >= 2 * nRangers(g) ? 1 : 0

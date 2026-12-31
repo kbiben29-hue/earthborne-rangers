@@ -1,5 +1,6 @@
 import { card, CARDS, CHALLENGE, IMG_BASE, type CardDef } from '../data/data'
 import { MISSION_TOKENS } from '../engine/loamissions'
+import { RIFT } from '../engine/storm'
 import type { Game, Inst } from '../engine/types'
 import { illuminated, nameOf, shines, SYM_LABEL, threshold } from '../engine/engine'
 
@@ -74,8 +75,8 @@ export function CardTile({
 					</span>
 				)}
 				{!!inst.beats?.length && (
-					<span className="badge tok" title={`${inst.beats.length} challenge card${inst.beats.length > 1 ? 's' : ''} attached: resolved when it flips`}>
-						{inst.beats.map((c) => SYM_LABEL[CHALLENGE[c].symbol]).join(' ')}
+					<span className="badge tok" title={`${inst.beats.length} challenge card${inst.beats.length > 1 ? 's' : ''} attached${inst.id === RIFT ? ' facedown' : ': resolved when it flips'}`}>
+						{inst.id === RIFT ? `${inst.beats.length} card${inst.beats.length > 1 ? 's' : ''}` : inst.beats.map((c) => SYM_LABEL[CHALLENGE[c].symbol]).join(' ')}
 					</span>
 				)}
 				{!!inst.vines && (

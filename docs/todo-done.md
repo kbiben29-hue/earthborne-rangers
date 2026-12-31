@@ -152,3 +152,6 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
 - [x] (2026-12-30) **18a1. Places and features of the snow and mist.** Sentinel Peak, Arbor Mists, The Undergrove, Nimbus Facility, Haze Lilacs, Icy Path, Cloud Generator,
   Storm Regulator and Snow-Capped Summit play themselves; also Deep Fog's crest and the Observation Deck's "once per day". The bot stops 279 times instead of
   321 (185 instead of 187 with all Valley boxes). Not done: Icy Path's keyword "Dangerous". Details: `docs/storm.md`.
+- [x] (2026-12-30) **18a2. The Otherwoods and the treehouse.** The Otherwoods, Transdimensional Rift, Shimmering Eaves and Remi's Treehouse (04076, 04092, 04094, 04101)
+  play themselves. Entries 236.4 and 245.1 are still read by hand (steps 21a and on). The bot's counts didn't move (279 and 185): it never stopped at these cards.
+  Not done: "Dangerous" on Icy Path (noted in TODO.md). Our readings: `docs/storm.md`.

@@ -338,6 +338,10 @@ export type Step =
 	| { k: 'taleEnergy' }
 	/** Call the Scuttlebus: go on to the travel decision; 1 = whatever the location's threshold, 2 = up to two paths away as well. */
 	| { k: 'decideTravel'; bus: 0 | 1 | 2 }
+	/** Remi's Treehouse: nobody spends the night there, so the travel phase goes on. */
+	| { k: 'travelOn' }
+	/** Transdimensional Rift: look at as many of its facedown challenge cards as your effort, and discard any of them. */
+	| { k: 'studyRift' }
 	/** What core missions do (missions.ts); carried out by missionStep() in engine.ts. */
 	| { k: 'mission'; act: MissionAct }
 	/** Something a campaign guide entry has you do (guide.ts) / what was waiting behind that entry comes back. */
@@ -368,6 +372,8 @@ export type Cond =
 	| { c: 'tokenOnSelf'; negate?: boolean; /** Your own token, not just any Ranger's. */ you?: boolean }
 	/** Every Ranger's token is on such a card. */
 	| { c: 'allOn'; f: Filter }
+	/** Your own token is on such a card, and that deck beside the path deck has cards left. */
+	| { c: 'youOn'; f: Filter; deck?: string }
 	/** Written on the campaign tracker. */
 	| { c: 'happened'; text: string }
 	| { c: 'selfAttached'; negate?: boolean }

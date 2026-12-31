@@ -1,12 +1,17 @@
 // Shadow of the Storm: card parts built step by step, so the engine can run them (same meaning).
 // Keyed like spire.ts: `id+side:part`. Done in engine.ts: Sentinel Peak's Response (addTokens()), Arbor Mists' fogs (putPathInPlay()),
-// The Undergrove's difficulty (easier()), the Storm Regulator's power (presence(), testExtras(), flip()).
+// The Undergrove's difficulty (easier()), the Storm Regulator's power (presence(), testExtras(), flip()), the Transdimensional Rift's
+// challenge cards (sysJob(), startTest()), Shimmering Eaves' draws (drawPathCard()), Remi's Treehouse (sufferFatigue(), startTest(), startTravelPhase()).
 import type { Cond, Effect, Filter, StepWhen } from './dsl'
 
 export const PEAK = '04078'
 export const DEEP_FOG = '04087'
 export const STORM_REGULATOR = '04095'
 export const SUMMIT = '04100'
+export const OTHERWOODS = '04076'
+export const RIFT = '04092'
+export const EAVES = '04094'
+export const TREEHOUSE = '04101'
 export const NEW_LINE = 'FIRED A NEW LINE'
 
 const built = (text: string, steps: StepWhen[], cond?: Cond, pre: StepWhen[] = []): (() => Effect) => () => ({ text, cond, pre, steps, auto: true })
@@ -37,6 +42,13 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 			[{ k: 'either', a: [{ k: 'searchSet', set: 'General', f: w('snow-capped summit'), then: 'play' }], b: [], la: 'Put Snow-Capped Summit into play', lb: 'Not now' }],
 			{ c: 'exists', f: w('snow-capped summit'), negate: true, bind: false },
 		),
+	}),
+	// The Otherwoods
+	...both(OTHERWOODS, {
+		test0: built('Scout cards from the top of the Otherworld deck equal to your effort. Then if your [ranger] is on Shimmering Eaves, you may draw the top card of the Otherworld deck.', [
+			{ k: 'scoutSide', deck: 'Otherworld', amt: { effort: true } },
+			{ k: 'either', a: [{ k: 'drawSide', deck: 'Otherworld', amt: { n: 1 } }], b: [], la: 'Shimmering Eaves: draw the top card of the Otherworld deck', lb: 'Not now', when: { c: 'youOn', f: w('shimmering eaves'), deck: 'Otherworld' } },
+		]),
 	}),
 	// The Undergrove (its difficulty: easier(); progress for effort: testExtras())
 	...both('04080', {
@@ -71,6 +83,12 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 	'04087A:crest': built('If your [ranger] is on this feature, it fatigues you.', [{ k: 'fatiguesYou', from: self }], onIt),
 	// Cloud Generator
 	'04088A:test0': built('Exhaust this feature and each Deep Fog in play.', [{ k: 'exhaust', to: self }, { k: 'exhaustAll', f: fogs }]),
+	// Transdimensional Rift
+	'04092A:test0': built('Look at random facedown cards attached to this feature equal to your effort and discard any number of them.', [{ k: 'studyRift' }]),
+	'04092A:test1': built('Read [guide] 236.4.', [{ k: 'guide', entry: '236.4' }]),
+	'04092A:ab0': built('', []),
+	// Shimmering Eaves
+	'04094A:ab0': built('', []),
 	// Storm Regulator
 	'04095A:test0': built('Either discard 1 power from this feature or exhaust a snow, funnel, mist, or electricity feature.', [
 		{ k: 'either', a: [off(1)], b: [calmIt], la: 'Discard 1 power from this feature', lb: 'Exhaust a snow, funnel, mist or electricity feature', when: { c: 'and', all: [power(1), stormy] } },
@@ -95,6 +113,12 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 			],
 		},
 	]),
+	// Remi's Treehouse
+	'04101A:test0': built('Move your [ranger] to, or remove it from, this feature.', [
+		{ k: 'effect', eff: { text: '', pre: [], steps: [{ k: 'rangerToken', to: { r: 'roleToken' } }], auto: true }, when: onIt },
+		{ k: 'rangerToken', to: self, when: { c: 'not', x: onIt } },
+	]),
+	'04101A:ab0': built('', []),
 	'04100A:clear': built('If all [ranger] are on a Spiderline Stanchion and you FIRED A NEW LINE: [guide] 244.1', [{ k: 'guide', entry: '244.1' }], {
 		c: 'and',
 		all: [{ c: 'allOn', f: w('spiderline stanchion') }, { c: 'happened', text: NEW_LINE }],

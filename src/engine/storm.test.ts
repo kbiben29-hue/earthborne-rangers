@@ -1,8 +1,8 @@
 // Shadow of the Storm: places and features of the snow and mist (storm.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CARDS, PREBUILT } from '../data/data'
-import { addJob, apply, newDay, parsedOf, presence, putPathInPlay, testOptions } from './engine'
+import { CARDS, CHALLENGE, PREBUILT } from '../data/data'
+import { addJob, apply, availableTests, commonTargetOk, newDay, parsedOf, presence, putPathInPlay, testOptions, tryApply } from './engine'
 import { STORM_BUILT } from './storm'
 import type { Effect } from './dsl'
 import type { Game } from './types'
@@ -207,4 +207,123 @@ test('Snow-Capped Summit cleared: 244.1 only if a new line was fired and every R
 	assert.equal(reads(['FIRED A NEW LINE'], [st, st]), '244.1')
 	assert.equal(reads(['FIRED A NEW LINE'], [st, null]), null)
 	assert.equal(reads([], [st, st]), null)
+})
+
+const [WOODS, RIFT, EAVES, TREE] = ['04076', '04092', '04094', '04101']
+/** Performs a test with 1 energy, the challenge card on top being this one. */
+const perform = (g: Game, src: number | null, k: number | string, target: number | null, top: number) => {
+	g = apply(g, { t: 'test', ranger: 0, src, test: k, target, useRole: false })
+	g.challenge = [top, ...g.challenge.filter((c) => c !== top)]
+	return apply(g, { t: 'commit', energy: 1, discards: [], extra: 0 })
+}
+const plain = CHALLENGE.findIndex((c) => !c.reshuffle)
+const shuffles = CHALLENGE.findIndex((c) => c.reshuffle)
+
+test('nothing of the Otherwoods, its features or the treehouse is by hand', () => {
+	for (const c of [WOODS, RIFT, EAVES, TREE]) for (const s of CARDS[c].B ? (['A', 'B'] as const) : (['A'] as const)) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf(c, s))), CARDS[c].name)
+})
+
+test('The Otherwoods: Peer scouts the Otherworld deck, and draws from it only from Shimmering Eaves', () => {
+	const g = table(WOODS)
+	g.decks = { Otherworld: ['01274', '04084', '04086'] }
+	const eaves = put(g, EAVES)
+	const peer = (g: Game) => {
+		const x = succeed(g, g.location, 2)
+		assert.deepEqual(x.queue[0], { kind: 'scout', ranger: 0, deck: 'side:Otherworld', cards: ['01274', '04084'] })
+		return apply(x, { t: 'scouted', top: ['04084', '01274'], bottom: [] })
+	}
+	assert.equal(peer(g).queue.length, 0)
+	g.rangers[1].token = eaves
+	assert.equal(peer(g).queue.length, 0, 'only your own token counts')
+	g.rangers[0].token = eaves
+	const x = peer(g)
+	assert.equal(answer(x, false).decks!.Otherworld.length, 3)
+	const y = answer(x, true)
+	assert.deepEqual(y.decks!.Otherworld, ['01274', '04086'])
+	assert.ok(Object.values(y.inst).some((i) => i.id === '04084'))
+})
+
+test('Shimmering Eaves: from there, path cards come from the Otherworld deck while it lasts', () => {
+	const g = table(WOODS)
+	g.decks = { Otherworld: ['04084'] }
+	g.pathDeck = ['04086', '04086']
+	const draw = (g: Game) => run(g, g.location, { text: '', pre: [], steps: [{ k: 'drawPath', amt: { n: 1 } }], auto: true })
+	const eaves = put(g, EAVES)
+	assert.equal(draw(g).pathDeck.length, 1)
+	g.rangers[0].token = eaves
+	const x = draw(g)
+	assert.deepEqual([x.decks!.Otherworld.length, x.pathDeck.length], [0, 2])
+	x.queue = []
+	assert.equal(draw(x).pathDeck.length, 1)
+})
+
+test('Transdimensional Rift: challenge cards gather there, not from its own tests nor with a shuffle, 5 at most', () => {
+	const g = table(FACILITY)
+	const rift = put(g, RIFT)
+	const beats = (g: Game) => g.inst[rift].beats?.length ?? 0
+	const x = perform(g, null, 'traverse', g.location, plain)
+	assert.deepEqual([x.inst[rift].beats, x.challengeDiscard.includes(plain), x.challenge.includes(plain)], [[plain], false, false])
+	assert.equal(beats(perform(g, null, 'traverse', g.location, shuffles)), 0)
+	assert.equal(beats(perform(g, rift, 0, rift, plain)), 0)
+	const full = structuredClone(g)
+	full.inst[rift].beats = CHALLENGE.map((_, k) => k).filter((k) => k !== plain).slice(0, 5)
+	full.challenge = full.challenge.filter((c) => !full.inst[rift].beats!.includes(c))
+	assert.equal(beats(perform(full, null, 'traverse', full.location, plain)), 5)
+})
+
+test('Transdimensional Rift: Study discards what you choose of what you see; Venture needs 2 cards', () => {
+	const g = table(FACILITY)
+	const rift = put(g, RIFT)
+	const cards = CHALLENGE.map((_, k) => k).filter((k) => !CHALLENGE[k].reshuffle).slice(0, 3)
+	assert.equal(succeed(g, rift, 2).queue.length, 0)
+	const canVenture = (g: Game) => availableTests(g, 0).some((t) => t.src === rift && t.test === 1)
+	g.inst[rift].beats = cards.slice(0, 1)
+	assert.equal(canVenture(g), false)
+	assert.match(tryApply(g, { t: 'test', ranger: 0, src: rift, test: 1, useRole: false }).err ?? '', /2 or more/)
+	g.inst[rift].beats = [...cards]
+	assert.equal(canVenture(g), true)
+	g.challenge = g.challenge.filter((c) => !cards.includes(c))
+	let x = succeed(g, rift, 2)
+	const seen = x.queue[0].kind === 'ask' ? x.queue[0].faces! : []
+	assert.equal(seen.length, 3)
+	x = apply(x, { t: 'answer', yes: false, pick: 1 })
+	assert.deepEqual(x.queue[0].kind === 'ask' && x.queue[0].faces, [seen[0], null])
+	assert.ok(x.challengeDiscard.includes(seen[1]!))
+	x = apply(x, { t: 'answer', yes: false, pick: 1 })
+	assert.deepEqual([x.queue.length, x.inst[rift].beats], [0, cards.filter((c) => c !== seen[1])])
+	const v = run(g, rift, parsedOf(RIFT).tests[1].success)
+	assert.ok(v.queue[0].kind === 'guide' && v.queue[0].entry === '236.4' && v.queue[0].pack === 'SoS')
+})
+
+test("Remi's Treehouse: climb in and out, 1 less fatigue, no Traverse", () => {
+	const g = table(FACILITY)
+	const tree = put(g, TREE)
+	const up = succeed(g, tree)
+	assert.deepEqual(up.rangers.map((R) => R.token), [tree, null])
+	assert.equal(succeed(up, tree).rangers[0].token, null)
+	const tired = (g: Game, n: number) => run(g, g.location, { text: '', pre: [], steps: [{ k: 'fatigue', amt: { n }, who: 'each' }], auto: true }).rangers.map((R) => R.fatigue.length)
+	assert.deepEqual([tired(up, 1), tired(up, 3)], [[0, 1], [2, 3]])
+	const go = (g: Game) => tryApply(g, { t: 'test', ranger: 0, src: null, test: 'traverse', target: g.location, useRole: false }).err
+	assert.match(go(up) ?? '', /Climb down/)
+	assert.ok(!go(g))
+	assert.deepEqual([commonTargetOk(up, 'traverse', up.location, 0), commonTargetOk(up, 'traverse', up.location, 1)], [false, true])
+})
+
+test("Remi's Treehouse: with everyone up there you may spend the night, whether you could travel or not", () => {
+	const g = table(FACILITY)
+	const tree = put(g, TREE)
+	const rest = (g: Game) => {
+		g = structuredClone(g)
+		g.rangers[0].rested = true
+		return apply(g, { t: 'rest', ranger: 1 })
+	}
+	g.rangers[0].token = tree
+	assert.ok(!rest(g).queue.some((q) => q.kind === 'ask'))
+	g.rangers[1].token = tree
+	const x = rest(g)
+	const no = apply(x, { t: 'answer', yes: false, pick: 1 })
+	assert.ok(!no.ended && no.round === g.round + 1)
+	const night = apply(x, { t: 'answer', yes: true, pick: 0 })
+	assert.ok(!night.ended && night.queue[0].kind === 'guide' && night.queue[0].entry === '245.1')
+	assert.equal(apply(night, { t: 'guideRead' }).ended?.camp, true)
 })
