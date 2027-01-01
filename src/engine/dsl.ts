@@ -346,6 +346,8 @@ export type Step =
 	| { k: 'tenebraeTo'; area: 'most' | 'rift' }
 	/** Crossing Over: look at 3 random challenge cards on the Rift; 3 of the same icon = entry 1.237. */
 	| { k: 'riftLook' }
+	/** True Colors: the top card of your Ranger deck becomes a shimmer / the tested one is set aside / draw each one within reach, or 1 fatigue for it. */
+	| { k: 'shimmer'; act: 'place' | 'aside' | 'catch' }
 	/** Beyond the Mist: the Deep Fog being cleared is shuffled into the path deck instead of discarded. */
 	| { k: 'fogBack' }
 	/** Terra Lodge: exhaust an effigy. 'regale' = progress here equal to your effort and its presence; 'soothe' = you may, for 1 fatigue. */

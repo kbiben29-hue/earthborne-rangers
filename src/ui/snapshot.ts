@@ -104,7 +104,7 @@ export function snapshot(g: Game, { me, seat = null, lines = 25 }: SnapshotOptio
 		const pad = '  '.repeat(deep) + '- '
 		if (facedown(i)) {
 			const v = veiled(g, uid)
-			out.push(`${pad}Facedown card #${uid} (identity unknown to the player${v ? `; counts as a feature, presence ${presence(g, uid, me)}${v === 'garden' ? ', obstacle, can be tested with Identify (AWA + reason)' : ''}` : ''}; ${counts(i).join(', ')})`)
+			out.push(`${pad}${v === 'shimmer' ? 'Shimmer' : 'Facedown card'} #${uid} (identity unknown to the player${v ? `; counts as a feature, presence ${presence(g, uid, me)}${v === 'garden' ? ', obstacle, can be tested with Identify (AWA + reason)' : v === 'shimmer' ? ', the top card of a Ranger deck; can be tested with Follow (FOC + exploration, 2) to set it aside for True Colors' : ''}` : ''}; ${counts(i).join(', ')})`)
 		} else {
 			const lim = (['prog', 'harm'] as const).map((k) => {
 				const n = threshold(g, uid, k)

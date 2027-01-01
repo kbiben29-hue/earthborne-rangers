@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { BREWING, CLEARED_FOG, DEEP_FOG, EFFIGIES, ELK, elkResponse, GHOST, LODGE, MIST, MIST_AT, NIMBUS_SPIRIT, ON_THE_LINE, OTHER_SIDE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, STORM_TRAITS, stormReaches, SUMMIT, TENEBRAE, VEIL, TREEHOUSE } from './storm'
+import { BREWING, CLEARED_FOG, DEEP_FOG, EFFIGIES, ELK, elkResponse, GHOST, LODGE, MIST, MIST_AT, NIMBUS_SPIRIT, ON_THE_LINE, OTHER_SIDE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, STORM_TRAITS, stormReaches, SUMMIT, TENEBRAE, TRUE_COLORS, VEIL, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -45,10 +45,12 @@ export function parsedOf(id: string, side: 'A' | 'B' = 'A', rangers = 1): Parsed
 /**
  * The Philosopher's Garden: "Treat facedown cards as features with the obstacle keyword and a presence of 1. They gain the following test: … Identify."
  * Desert of Endless Night: "Treat facedown cards as features with a presence of 2." (no obstacle, no test; lightUp() turns them faceup).
- * Which of the two, for a facedown path card on the table there; its real name, traits, text and thresholds don't count (P, nameOf, typeOf, traitsOf, textOf, presence…).
+ * True Colors: a shimmer is a feature with a presence of 0 wherever it lies (its test comes from the mission: givesTest()).
+ * Which of the three, for a facedown path card on the table there; its real name, traits, text and thresholds don't count (P, nameOf, typeOf, traitsOf, textOf, presence…).
  */
-export function veiled(g: Game, uid: number): 'garden' | 'desert' | null {
+export function veiled(g: Game, uid: number): 'garden' | 'desert' | 'shimmer' | null {
 	const i = g.inst[uid]
+	if (i?.shimmer) return i.faceDown && i.attachedTo == null && (i.zone === 'along' || i.zone === 'reach') ? 'shimmer' : null
 	if (!i?.faceDown || i.kind !== 'path' || i.attachedTo != null || (i.zone !== 'along' && i.zone !== 'reach')) return null
 	const t = g.inst[g.location] ? textOf(g, g.location) : ''
 	if (/Treat facedown cards as features with the obstacle keyword and a presence of 1/i.test(t)) return 'garden'
@@ -79,6 +81,7 @@ export const def = (g: Game, uid: number): CardDef => card(g.inst[uid].id)
 export function nameOf(g: Game, uid: number): string {
 	const i = g.inst[uid]
 	if (!i) return 'a card'
+	if (i.shimmer && i.faceDown) return 'Shimmer'
 	if (veiled(g, uid)) return 'Facedown card'
 	const c = card(i.id)
 	if (i.kind === 'mission') return missionTitle(i.id, i.side, i.subject)
@@ -168,7 +171,7 @@ export function presence(g: Game, uid: number, who: number | null = g.acting ?? 
 	if (g.zeroPresence?.includes(uid) || (g.calm?.[uid] ?? 0) > 0) return 0
 	const c = card(i.id)
 	const v = veiled(g, uid)
-	const p = v ? (v === 'garden' ? 1 : 2) : i.side === 'B' && c.B?.presence != null ? c.B.presence : c.presence
+	const p = v ? { garden: 1, desert: 2, shimmer: 0 }[v] : i.side === 'B' && c.B?.presence != null ? c.B.presence : c.presence
 	let n = typeof p === 'number' ? p : p === 'X' && /number of \[harm\]/.test(c.text || '') ? i.harm : 0
 	// The Whispering Fields; Cloudhive Swarm
 	if (p === 'X' && /twice the number of facedown cards attached to this/i.test(c.text || '')) n = 2 * attachments(g, uid).filter((a) => a.faceDown).length
@@ -3184,6 +3187,40 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			else if (area.startsWith('reach:')) moveCard(g, t.uid, 'reach', Number(area.slice(6)))
 			return 'ok'
 		}
+		case 'shimmer': {
+			if (s.act === 'place') {
+				if (card(g.inst[g.location].id).pivotal) return 'ok'
+				const id = g.rangers[r].deck.shift()
+				if (!id) return 'ok'
+				Object.assign(g.inst[addInst(g, id, 'reach', r, 'ranger')], { deckOf: r, faceDown: true, shimmer: true, tokens: 0 })
+				log(g, `${title}: the top card of ${rangerName(g, r)}'s deck is a shimmer within reach.`)
+				return 'ok'
+			}
+			if (s.act === 'aside') {
+				const m = mission(g, TRUE_COLORS + 'A')
+				const i = job.target != null ? g.inst[job.target] : undefined
+				if (!m || !i?.shimmer) return 'ok'
+				m.prey = [...(m.prey ?? []), i.id]
+				removeInst(g, i.uid, 'collection')
+				log(g, `${nameOf(g, m.uid)}: a shimmer is set aside (${m.prey.length} of ${2 * nRangers(g)}).`)
+				return 'ok'
+			}
+			const c = zoneCards(g, 'reach', r).filter((i) => veiled(g, i.uid) === 'shimmer').map((i) => i.uid)
+			if (!c.length) return 'ok'
+			const p = job.picks[key]
+			if (!p) {
+				g.queue.unshift({ kind: 'choose', title, text: c.length > 1 ? 'Tap the shimmers you draw. Each one you leave costs 1 fatigue.' : 'Tap the shimmer to draw it, or leave it for 1 fatigue.', options: c, min: 0, max: c.length, key, ranger: r })
+				return 'wait'
+			}
+			for (const u of p) {
+				removeInst(g, u, 'hand')
+				log(g, `${rangerName(g, r)} draws a shimmer.`)
+			}
+			inline(g, () => {
+				for (let n = c.filter((u) => !p.includes(u)).length; n > 0 && !g.ended; n--) sufferFatigue(g, r, 1, title)
+			})
+			return 'ok'
+		}
 		case 'riftLook': {
 			const m = mission(g, OTHER_SIDE + 'B')
 			const rift = inPlay(g).find((i) => i.id === RIFT)
@@ -4417,7 +4454,7 @@ const merry = (g: Game, uid: number) => mark(g, uid, 'mirth') > 0 && !!mission(g
 /** How many path cards are in this area, facedown and attached ones too. */
 const pathIn = (g: Game, area: string) => Object.values(g.inst).filter((i) => i.kind === 'path' && areaOf(g, i.uid) === area).length
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK, ON_THE_LINE + 'B', GHOST + 'A', OTHER_SIDE + 'A']
+const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK, ON_THE_LINE + 'B', GHOST + 'A', OTHER_SIDE + 'A', TRUE_COLORS + 'A']
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
 		// The Festivities Begin: "While Festival Grounds has no tasks remaining on it, it gains the following test"
@@ -4436,6 +4473,9 @@ function givesTest(g: Game, m: Inst, uid: number): boolean {
 		// The Other Side: "If The Tenebrae is in play and is the only path card in its area, it gains the following test"
 		case OTHER_SIDE + 'A':
 			return g.inst[uid].id === TENEBRAE && !g.inst[uid].faceDown && pathIn(g, areaOf(g, uid)) === 1
+		// True Colors: "Shimmers are features with 0 presence and the following test"
+		case TRUE_COLORS + 'A':
+			return veiled(g, uid) === 'shimmer'
 		case '04033B':
 			return pollenOn(g.inst[uid]) > 0
 		case '04035B':

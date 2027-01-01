@@ -107,8 +107,8 @@ export function CardTile({
 					</span>
 				)}
 				{!!inst.prey?.length && (
-					<span className="badge tok" title={`Set aside: ${inst.prey.map((id) => card(id).name).join(', ')}`}>
-						{inst.id === '04035' ? `${inst.prey.length}/2` : inst.id === '03365' ? `${inst.prey.length}/3 tested` : inst.id === '03370' ? `${inst.prey.length}/4 released` : `${inst.id === '03374' ? '🌿' : '🦌'}${inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5`}
+					<span className="badge tok" title={inst.id === '04109' ? 'Shimmers set aside' : `Set aside: ${inst.prey.map((id) => card(id).name).join(', ')}`}>
+						{inst.id === '04109' ? `${inst.prey.length}/${2 * g.rangers.length}` : inst.id === '04035' ? `${inst.prey.length}/2` : inst.id === '03365' ? `${inst.prey.length}/3 tested` : inst.id === '03370' ? `${inst.prey.length}/4 released` : `${inst.id === '03374' ? '🌿' : '🦌'}${inst.prey.reduce((n, id) => n + (Number(card(id).presence) || 0), 0)}/5`}
 					</span>
 				)}
 				{!!inst.saved?.length && (
@@ -139,7 +139,7 @@ export function CardTile({
 /** A facedown card keeps its name to itself. */
 /** A facedown card under a Ranger's own card (Zoological Recorder, Alloy Recycler): they put it there, so they may look at it. */
 export const known = (g: Game, inst: Inst) => !!inst.faceDown && (inst.kind === 'path' || inst.kind === 'ranger') && inst.attachedTo != null && g.inst[inst.attachedTo]?.zone === 'player'
-export const shownName = (g: Game, inst: Inst) => (inst.faceDown ? 'Facedown card' : nameOf(g, inst.uid))
+export const shownName = (g: Game, inst: Inst) => (inst.faceDown && !inst.shimmer ? 'Facedown card' : nameOf(g, inst.uid))
 
 /** Card in hand (not in play). */
 export function HandCard({ id, onClick, selected, dim, note }: { id: string; onClick?: () => void; selected?: boolean; dim?: boolean; note?: string }) {

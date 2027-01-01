@@ -1692,6 +1692,7 @@ function Viewer({
 			</p>
 			{!down && <RulesText text={text} />}
 			{veiled(g, inst.uid) === 'desert' && <RulesText text={'Nobody can tell what this is. It turns faceup as soon as its area is illuminated.'} />}
+			{veiled(g, inst.uid) === 'shimmer' && <RulesText text={'The top card of a Ranger deck (True Colors). Succeed at its <b>[FOC] + [exploration]: Follow</b> test to set it aside.'} />}
 			{veiled(g, inst.uid) === 'garden' && <RulesText text={'Nobody can tell what this is. Succeed at its <b>[AWA] + [reason]: Identify</b> test to turn it faceup.'} />}
 			{fat > 0 && g.phase === 'turns' && <p className="warn">Interacting with this fatigues {R.name} by {fat} (cards in the way).</p>}
 			{no && (tests.length > 0 || commons.length > 0) && g.phase === 'turns' && <p className="warn">{no}</p>}

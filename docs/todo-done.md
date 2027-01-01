@@ -173,3 +173,5 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   storm features leaving play charge the Storm Regulator; both sides' icons play themselves. Entries 1.230, 1.231A and 1.231B are offered, still read by hand (step 21b).
 - [x] (2026-12-31) **20b2. Mission: The Other Side / Crossing Over** (04108). The Tenebrae gains Deploy while it's the only path card in its area, moves to the fullest area or the Rift's, and
   stays with you on side B; each refresh there shows 3 of the Rift's challenge cards. Entries 1.236 and 1.237 are offered, still read by hand (step 21b).
+- [x] (2027-01-01) **20b3a. Mission: True Colors** (04109, side A). The sun lays the top card of your deck facedown within reach as a shimmer; Follow sets it aside, the crest has you draw each
+  one or suffer 1 fatigue. Entry 1.232 is offered, still read by hand (step 21b). The bot's counts didn't move (80 and 53). Battle of Wills is step 20b3b. Details: `docs/storm.md`.

@@ -125,6 +125,7 @@ export const GOALS: Record<string, Goal> = {
 	'04106A': { what: 'fogs', n: 2, entry: '1.229', pack: 'SoS' }, // Beyond the Mist: Deep Fogs in the path discard, at one of its locations
 	'04106B': { what: 'fogs', n: 2, entry: '1.229', pack: 'SoS' },
 	'04107A': { what: 'spirit', n: 1, entry: '1.230', pack: 'SoS' }, // Ghost of a Chance: every Ranger token on Nimbus Spirit (its other side, with two objectives: missionGoals())
+	'04109A': { what: 'prey', n: 2, per: true, entry: '1.232', pack: 'SoS' }, // True Colors: shimmers set aside (Ranger cards)
 }
 /** The Valley's Secrets: the thirteen things to have written on the campaign tracker, in capitals without punctuation. */
 export const SECRETS = [

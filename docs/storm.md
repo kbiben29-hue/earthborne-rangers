@@ -46,3 +46,7 @@
 - **The Other Side / Crossing Over** (20b2): Deploy comes through `givesTest()` (`pathIn()` counts an area's path cards), persistent through `keywords()`; steps `tenebraeTo` and `riftLook`.
 - Our readings there: facedown and attached path cards count, and so does The Tenebrae itself for "the most path cards"; on a tie the Ranger who drew the card chooses, staying
   included; with The Tenebrae out of play the icons do nothing; with fewer than 3 cards on the Rift nothing is read; once 1.237 is offered the refresh stops looking.
+- **True Colors** (20b3a): a shimmer = a Ranger card (`deckOf`) with `Inst.shimmer`, facedown in an area; `veiled()` makes it a feature with presence 0, `givesTest()` gives it Follow. Step
+  `shimmer` (place / aside / catch); goal `prey`: the cards set aside are in the mission's `prey`.
+- Our readings there: an empty deck gives no shimmer; the crest asks only about shimmers within the reach of the Ranger who drew it; shimmers set aside stay out of the deck for the rest
+  of the day and the count starts over the next day; a shimmer left behind when you travel goes to its Ranger's discard pile.

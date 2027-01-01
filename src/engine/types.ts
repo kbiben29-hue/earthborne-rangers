@@ -25,6 +25,8 @@ export interface Inst {
 	faceDown?: boolean
 	/** Came into play facedown (The Philosopher's Garden, Desert of Endless Night): nobody has seen it yet. */
 	unseen?: boolean
+	/** True Colors: the top card of a Ranger deck (`deckOf`), facedown within reach as a shimmer. */
+	shimmer?: boolean
 	/** Ranger card: whose deck it goes back to. */
 	deckOf?: number
 	/** 'effigy': a being attached to Terra Lodge, with nothing left of its card but its presence. */

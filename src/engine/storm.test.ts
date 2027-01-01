@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, CHALLENGE, PREBUILT } from '../data/data'
-import { addJob, apply, attachments, availableTests, commonTargetOk, inPlay, keywords, migrate, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, textOf, traitsOf, tryApply, typeOf } from './engine'
+import { addJob, apply, attachments, availableTests, commonTargetOk, inPlay, keywords, migrate, nameOf, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, textOf, traitsOf, tryApply, typeOf } from './engine'
 import { finishDay, newCampaign } from '../campaign/campaign'
 import { STORM_BUILT, stormReaches } from './storm'
 import type { Effect } from './dsl'
@@ -1086,4 +1086,80 @@ test('Crossing Over: each refresh shows 3 challenge cards of the rift; the same 
 	assert.deepEqual([entries(yes), yes.inst[rift].beats], [['1.237'], suns])
 	yes.queue = []
 	assert.equal(look(yes).queue.length, 0)
+})
+
+// ---------------------------------------------------------------- mission (20b3a): True Colors
+
+/** Two Rangers with True Colors and an empty table. */
+const colorsDay = (loc = PEAK) => {
+	const g = structuredClone(newDay({ seed: 5, day: 3, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'woods', weather: SUNNY, missions: [{ id: '04109', side: 'A', day: 2 }], packs: ['SoS'] }))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	Object.assign(g, { phase: 'turns', queue: [], jobs: [], pathDiscard: [] })
+	return { g, m: g.missions[0] }
+}
+const shimmers = (g: Game) => Object.values(g.inst).filter((i) => i.shimmer).map((i) => i.uid)
+const follow = (g: Game) => availableTests(g, 0).filter((t) => t.name === 'Follow')
+const shine = (g: Game, m: number, n: number) => {
+	for (let k = 0; k < n; k++) g = structuredClone(chalOf(g, m, 'sun'))
+	return g
+}
+
+test('True Colors: the sun turns the top card of your deck into a shimmer, except at a pivotal location', () => {
+	const { g, m } = colorsDay()
+	assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf('04109', 'A'))))
+	assert.deepEqual(follow(g), [])
+	const [top, next] = g.rangers[0].deck
+	const x = reopened(shine(g, m, 1))
+	const [u] = shimmers(x)
+	assert.deepEqual([x.inst[u].id, x.inst[u].faceDown, where(x, u), x.rangers[0].deck[0]], [top, true, ['reach', 0], next])
+	assert.deepEqual([typeOf(x, u), presence(x, u), nameOf(x, u), textOf(x, u), keywords(x, u)], ['Feature', 0, 'Shimmer', '', []])
+	assert.deepEqual(follow(x).map((t) => [t.src, t.aspect, t.approach, t.diff]), [[u, 'FOC', 'exploration', 2]])
+	assert.ok(commonTargetOk(x, 'traverse', u, 0) && !commonTargetOk(x, 'connect', u, 0))
+	// discarded, it goes to its Ranger's discard pile
+	const gone = discardIt(x, u)
+	assert.deepEqual([gone.rangers[0].discard.at(-1), gone.pathDiscard.length], [top, 0])
+	const none = structuredClone(g)
+	none.rangers[0].deck = []
+	assert.deepEqual(shimmers(chalOf(none, m, 'sun')), [])
+	const big = colorsDay(MISTS)
+	assert.deepEqual(shimmers(chalOf(big.g, big.m, 'sun')), [])
+})
+
+test('True Colors: Follow sets a shimmer aside; 2[per_ranger] of them is entry 1.232, once', () => {
+	const { g, m } = colorsDay()
+	let x = shine(g, m, 4)
+	const all = shimmers(x)
+	x.rangers[0].energy.FOC = 3
+	x = reopened(x)
+	let t = apply(x, { t: 'test', ranger: 0, src: all[0], test: `m${m}.0` } as never)
+	assert.equal(t.queue[0].kind, 'test')
+	t.challenge.sort((a, b) => Math.abs(CHALLENGE[a].FOC) - Math.abs(CHALLENGE[b].FOC))
+	t = apply(t, { t: 'commit', energy: 1, discards: [], extra: 9 } as never)
+	assert.deepEqual([t.inst[all[0]], t.inst[m].prey], [undefined, [x.inst[all[0]].id]])
+	assert.ok(!t.rangers[0].discard.includes(x.inst[all[0]].id))
+	const aside = (y: Game, u: number) => {
+		y = structuredClone(y)
+		addJob(y, { title: 'x', eff: parsedOf('04109').tests[0].success, src: m, ranger: 0, target: u })
+		return nudge(y)
+	}
+	for (const u of all.slice(0, 3)) x = aside(x, u)
+	assert.deepEqual([x.inst[m].prey?.length, entries(x)], [3, []])
+	x = aside(x, all[3])
+	assert.deepEqual([x.inst[m].prey?.length, entries(x), entries(nudge(x))], [4, ['1.232'], ['1.232']])
+})
+
+test('True Colors: the crest has you draw each shimmer within your reach or suffer 1 fatigue for it', () => {
+	const { g, m } = colorsDay()
+	assert.equal(chalOf(g, m, 'crest').queue.length, 0)
+	const x = shine(g, m, 3)
+	const [a, b, c] = shimmers(x)
+	x.inst[c].owner = 1
+	const asked = chalOf(x, m, 'crest')
+	assert.ok(asked.queue[0].kind === 'choose')
+	assert.deepEqual([asked.queue[0].options, asked.queue[0].min, asked.queue[0].max], [[a, b], 0, 2])
+	const tired = (y: Game) => y.rangers[0].fatigue.length - x.rangers[0].fatigue.length
+	const one = apply(asked, { t: 'choose', uids: [a] })
+	assert.deepEqual([one.rangers[0].hand.at(-1), tired(one), shimmers(one)], [x.inst[a].id, 1, [b, c]])
+	const none = apply(asked, { t: 'choose', uids: [] })
+	assert.deepEqual([tired(none), shimmers(none)], [2, [a, b, c]])
 })

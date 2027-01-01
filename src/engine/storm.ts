@@ -41,6 +41,8 @@ export const NIMBUS_SPIRIT = '04097'
 /** The Other Side / Crossing Over, and the feature it's about. */
 export const OTHER_SIDE = '04108'
 export const TENEBRAE = '01315'
+/** True Colors / Battle of Wills. */
+export const TRUE_COLORS = '04109'
 /** The traits both sides of the storm's machinery watch for. */
 export const STORM_TRAITS = ['snow', 'funnel', 'mist', 'electricity']
 
@@ -279,6 +281,10 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 		all: [{ c: 'exists', f: tenebrae, bind: false }, { c: 'exists', f: w('transdimensional rift'), bind: false }],
 	}),
 	'04108B:refresh': built('Look at 3 random challenge cards attached to Transdimensional Rift. If all 3 have the same challenge icon, read [guide] 1.237.', [{ k: 'riftLook' }]),
+	// True Colors (its test belongs to each shimmer: givesTest(); what a shimmer is: veiled())
+	'04109A:test0': built('Set this shimmer aside.', [{ k: 'shimmer', act: 'aside' }]),
+	'04109A:sun': built('If you are at a non-pivotal location, place the top card of your Ranger deck facedown within reach, as a shimmer.', [{ k: 'shimmer', act: 'place' }]),
+	'04109A:crest': built('For each shimmer within reach, either draw it into your hand or suffer 1 fatigue.', [{ k: 'shimmer', act: 'catch' }]),
 	// Extraspatial Veil
 	'04115A:ab0': built('', []),
 	'04115A:ab1': built('', []),
