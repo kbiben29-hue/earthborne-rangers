@@ -43,3 +43,6 @@
   in play. Side B: its Response is in `removeInst()` (`STORM_TRAITS`), its two objectives in `missionGoals()`.
 - Our readings there: only the Nimbus Spirit on the path counts, not the reward; the Response isn't optional and does nothing when the table is cleared to travel or a card goes back to
   the collection; the objectives need a faceup Storm Regulator in play; after the first is met the other isn't offered.
+- **The Other Side / Crossing Over** (20b2): Deploy comes through `givesTest()` (`pathIn()` counts an area's path cards), persistent through `keywords()`; steps `tenebraeTo` and `riftLook`.
+- Our readings there: facedown and attached path cards count, and so does The Tenebrae itself for "the most path cards"; on a tie the Ranger who drew the card chooses, staying
+  included; with The Tenebrae out of play the icons do nothing; with fewer than 3 cards on the Rift nothing is read; once 1.237 is offered the refresh stops looking.

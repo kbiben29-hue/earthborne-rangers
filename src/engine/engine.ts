@@ -9,7 +9,7 @@ import { arrivalEntry, entryFor } from './entries'
 import { asksNothing, CROWN, DRAWS, sameEvent, optionsOf, PARTNERS, partOf, promptDoes, type Do, type Night, type When, guideOf, HIVE, SWARM } from './guide'
 import { CAGE, CAPACITOR, consulted, CRUMBLES, EMOTIONS, FLIPS_AT, INJECTOR, juryRigged, PROTOTYPE, REGULATOR, SHOCK, SPHERE, THE_HEART, THERAPY, VERDESSIAN as FAMILIAR } from './heart'
 import { LETTER_ENTRIES, LETTER_FOUND, SEAL_BROKEN, BACKALLEY, BOATS_TO, BOND, BROOKSIDE, CORVIDS, CROSSING, CROWD, DEADFALL, DOCKS, FAMILIES, FLOWERS, GROUNDS, OLYV, RAEMON, SCULPTURE, SHARD, CLOAK, WILD_GROWTH } from './spire'
-import { BREWING, CLEARED_FOG, DEEP_FOG, EFFIGIES, ELK, elkResponse, GHOST, LODGE, MIST, MIST_AT, NIMBUS_SPIRIT, ON_THE_LINE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, STORM_TRAITS, stormReaches, SUMMIT, VEIL, TREEHOUSE } from './storm'
+import { BREWING, CLEARED_FOG, DEEP_FOG, EFFIGIES, ELK, elkResponse, GHOST, LODGE, MIST, MIST_AT, NIMBUS_SPIRIT, ON_THE_LINE, OTHER_SIDE, PEAK, RIFT, SNOW, STANCHION, STORM_REGULATOR, STORM_TRAITS, stormReaches, SUMMIT, TENEBRAE, VEIL, TREEHOUSE } from './storm'
 import { CISTERN, CLOUD, CLOUD_EFFECTS, DEPTHS, ESTIANS, GUARDIAN, KNOLL, LOCKED, MAW, MISSION_TOKENS, ORLIN, RATTLING, ROOTS, ROOTWAY, RUBBLE, SAME_LINE, SINKHOLE, TEAM, ZIGGURAT, ZIGGURATS } from './loamissions'
 import { ATTACH_AT, END_OF_DAY, GOALS, invasion, missionTitle, secretsWritten, SPIRE_GROUPS, SUBJECTS } from './missions'
 import { pick, shuffle } from './rng'
@@ -209,6 +209,8 @@ export function keywords(g: Game, uid: number): string[] {
 	if (!i0.faceDown && rescued(g, uid)) out.push('Persistent')
 	// Return Trip: "Raemon, Caravaneer gains persistent."
 	if (i0.id === RAEMON && !i0.faceDown && mission(g, '04034B')) out.push('Persistent')
+	// Crossing Over: "The Tenebrae gains persistent."
+	if (i0.id === TENEBRAE && !i0.faceDown && mission(g, OTHER_SIDE + 'B')) out.push('Persistent')
 	// Scrounging Corvids: 4 or more birds; Crowded Thoroughfare: no obstacle while a Ranger is injured
 	if (i0.id === CORVIDS && !i0.faceDown && i0.tokens >= 4) out.push('Obstacle', 'Disconnected')
 	if (i0.id === CROWD && !i0.faceDown && g.rangers.some((R) => R.injuries > 0)) out.splice(0, out.length, ...out.filter((k) => k !== 'Obstacle'))
@@ -3162,6 +3164,50 @@ function runStep(g: Game, s: Step & { when?: Cond }, job: Job, key: string): 'ok
 			job.picks[key] = [-1]
 			return 'wait'
 		}
+		case 'tenebraeTo': {
+			const t = inPlay(g).find((i) => i.id === TENEBRAE)
+			const rift = inPlay(g).find((i) => i.id === RIFT)
+			if (!t || (s.area === 'rift' && !rift)) return 'ok'
+			let area = s.area === 'rift' ? areaOf(g, rift!.uid) : ''
+			if (!area) {
+				// each area is shown as its card: the location for along the way, a role for within reach
+				const areas = ['along', ...g.rangers.map((_, k) => `reach:${k}`)]
+				const cardOf = (a: string) => (a === 'along' ? g.location : g.rangers[Number(a.slice(6))].roleUid)
+				const top = Math.max(...areas.map((a) => pathIn(g, a)))
+				const most = areas.filter((a) => pathIn(g, a) === top)
+				const p = most.length > 1 ? choose(g, job, key, most.map(cardOf), 1, `${title}: these areas have the most path cards (${top}). Where does ${nameOf(g, t.uid)} go? (The location = along the way, a role = within that Ranger's reach.)`) : [cardOf(most[0])]
+				if (!p) return 'wait'
+				area = most.find((a) => cardOf(a) === p[0]) ?? most[0]
+			}
+			if (area === areaOf(g, t.uid)) log(g, `${nameOf(g, t.uid)} is already there.`)
+			else if (area === 'along') moveCard(g, t.uid, 'along', r)
+			else if (area.startsWith('reach:')) moveCard(g, t.uid, 'reach', Number(area.slice(6)))
+			return 'ok'
+		}
+		case 'riftLook': {
+			const m = mission(g, OTHER_SIDE + 'B')
+			const rift = inPlay(g).find((i) => i.id === RIFT)
+			if (!m || m.told || !rift || !inPlay(g).some((i) => i.id === TENEBRAE)) return 'ok'
+			if ((rift.beats?.length ?? 0) < 3) {
+				log(g, `${title}: ${nameOf(g, rift.uid)} has fewer than 3 challenge cards.`)
+				return 'ok'
+			}
+			const seen = (job.picks[key + 'seen'] ??= shuffle([...rift.beats!], g.rng).slice(0, 3))
+			const same = seen.every((c) => CHALLENGE[c].symbol === CHALLENGE[seen[0]].symbol)
+			if (!job.picks[key]) {
+				job.picks[key] = [-1]
+				const options = seen.map((c) => `${SYM_LABEL[CHALLENGE[c].symbol]} ${CHALLENGE[c].symbol}`)
+				g.queue.unshift({ kind: 'ask', title, text: same ? 'All 3 have the same icon! Tap a card to go on.' : 'These 3 don\'t all have the same icon. They go back facedown. Tap a card to go on.', ranger: r, yes: options[0], options, faces: seen })
+				return 'wait'
+			}
+			job.option = undefined
+			job.asked = undefined
+			if (same) {
+				m.told = true
+				missionEntry(g, '1.237', `${nameOf(g, m.uid)}: 3 challenge cards with the same icon (${shortDays(g, m)})`, false, 'SoS')
+			}
+			return 'ok'
+		}
 		case 'mission':
 			return missionStep(g, s.act, job, key)
 		case 'guideDo':
@@ -4368,8 +4414,10 @@ function addMark(g: Game, uid: number, what: Mark, n: number) {
 const mirthful = (g: Game) => Object.values(g.inst).filter((i) => (i.marks?.mirth ?? 0) > 0).map((i) => i.uid)
 /** Fun and Games: "[progress] cannot be added or moved to humans with mirth on them." */
 const merry = (g: Game, uid: number) => mark(g, uid, 'mirth') > 0 && !!mission(g, '04031B') && traitsOf(g, uid).includes('human')
+/** How many path cards are in this area, facedown and attached ones too. */
+const pathIn = (g: Game, area: string) => Object.values(g.inst).filter((i) => i.kind === 'path' && areaOf(g, i.uid) === area).length
 /** Missions whose test belongs to other cards. */
-const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK, ON_THE_LINE + 'B', GHOST + 'A']
+const GIVERS = ['04031A', '04032A', '04033B', '04035B', '03365A', '03366A', '03374B', '03367B', THERAPY, SHOCK, ON_THE_LINE + 'B', GHOST + 'A', OTHER_SIDE + 'A']
 function givesTest(g: Game, m: Inst, uid: number): boolean {
 	switch (m.id + m.side) {
 		// The Festivities Begin: "While Festival Grounds has no tasks remaining on it, it gains the following test"
@@ -4385,6 +4433,9 @@ function givesTest(g: Game, m: Inst, uid: number): boolean {
 			const need = g.inst[uid].id === NIMBUS_SPIRIT && !g.inst[uid].faceDown ? threshold(g, uid, 'prog') : null
 			return typeof need === 'number' && g.inst[uid].progress >= need
 		}
+		// The Other Side: "If The Tenebrae is in play and is the only path card in its area, it gains the following test"
+		case OTHER_SIDE + 'A':
+			return g.inst[uid].id === TENEBRAE && !g.inst[uid].faceDown && pathIn(g, areaOf(g, uid)) === 1
 		case '04033B':
 			return pollenOn(g.inst[uid]) > 0
 		case '04035B':

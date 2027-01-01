@@ -171,3 +171,5 @@ By hand when this part began: 16 cards in Spire in Bloom, 26 in Shadow of the St
   2 Deep Fogs in the path discard there offer entry 1.229, still read by hand (step 21b). Our readings: `docs/storm.md`.
 - [x] (2026-12-31) **20b1. Mission: Ghost of a Chance / Silence the Storm** (04107). Nimbus Spirit can't be cleared and gains Expand at his threshold, with the weather's tokens as effort;
   storm features leaving play charge the Storm Regulator; both sides' icons play themselves. Entries 1.230, 1.231A and 1.231B are offered, still read by hand (step 21b).
+- [x] (2026-12-31) **20b2. Mission: The Other Side / Crossing Over** (04108). The Tenebrae gains Deploy while it's the only path card in its area, moves to the fullest area or the Rift's, and
+  stays with you on side B; each refresh there shows 3 of the Rift's challenge cards. Entries 1.236 and 1.237 are offered, still read by hand (step 21b).

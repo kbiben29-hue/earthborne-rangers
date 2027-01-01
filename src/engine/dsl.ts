@@ -342,6 +342,10 @@ export type Step =
 	| { k: 'travelOn' }
 	/** Transdimensional Rift: look at as many of its facedown challenge cards as your effort, and discard any of them. */
 	| { k: 'studyRift' }
+	/** The Other Side / Crossing Over: The Tenebrae goes to the area with the most path cards, or to Transdimensional Rift's. */
+	| { k: 'tenebraeTo'; area: 'most' | 'rift' }
+	/** Crossing Over: look at 3 random challenge cards on the Rift; 3 of the same icon = entry 1.237. */
+	| { k: 'riftLook' }
 	/** Beyond the Mist: the Deep Fog being cleared is shuffled into the path deck instead of discarded. */
 	| { k: 'fogBack' }
 	/** Terra Lodge: exhaust an effigy. 'regale' = progress here equal to your effort and its presence; 'soothe' = you may, for 1 fatigue. */

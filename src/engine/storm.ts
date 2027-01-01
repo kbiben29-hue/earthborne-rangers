@@ -38,6 +38,9 @@ export const MIST_AT = ['04080', '04079', '04081']
 /** Ghost of a Chance / Silence the Storm, and the Nimbus Spirit on the path. */
 export const GHOST = '04107'
 export const NIMBUS_SPIRIT = '04097'
+/** The Other Side / Crossing Over, and the feature it's about. */
+export const OTHER_SIDE = '04108'
+export const TENEBRAE = '01315'
 /** The traits both sides of the storm's machinery watch for. */
 export const STORM_TRAITS = ['snow', 'funnel', 'mist', 'electricity']
 
@@ -57,6 +60,7 @@ const self = { r: 'self' } as const
 const w = (...words: string[]): Filter => ({ words })
 const off = (n: number): StepWhen => ({ k: 'remTok', what: 'tokens', amt: { n }, to: self })
 const fogs = w('deep fog')
+const tenebrae = w('the tenebrae')
 const onIt: Cond = { c: 'tokenOnSelf', you: true }
 /** Beyond the Mist's Response, run from the Deep Fog that is clearing (checkClears(), clearDone()). */
 export const CLEARED_FOG: Effect = {
@@ -250,6 +254,31 @@ export const STORM_BUILT: Record<string, () => Effect> = {
 		],
 		{ c: 'exists', f: { ...w('storm regulator'), hasTok: 5 }, bind: false },
 	),
+	// The Other Side (its test belongs to The Tenebrae: givesTest())
+	'04108A:test0': built('Read [guide] 1.236.', [{ k: 'guide', entry: '1.236' }]),
+	'04108A:mountain': built('Move The Tenebrae to the area with the most path cards.', [{ k: 'tenebraeTo', area: 'most' }], { c: 'exists', f: tenebrae, bind: false }),
+	'04108A:crest': built(
+		'If The Tenebrae is active, it fatigues you unless you spend 1 SPI. If it is inactive, suffer 1 fatigue.',
+		[
+			{
+				k: 'either',
+				a: [{ k: 'discardEnergy', aspect: 'SPI', n: 1 }],
+				b: [{ k: 'fatiguesYou', from: { r: 'that' } }],
+				la: 'Spend 1 SPI',
+				lb: 'The Tenebrae fatigues you',
+				when: { c: 'and', all: [{ c: 'thatIs', f: { active: true } }, { c: 'energy', aspect: 'SPI' }] },
+			},
+			{ k: 'fatiguesYou', from: { r: 'that' }, when: { c: 'and', all: [{ c: 'thatIs', f: { active: true } }, { c: 'not', x: { c: 'energy', aspect: 'SPI' } }] } },
+			{ k: 'fatigue', amt: { n: 1 }, who: 'you', when: { c: 'not', x: { c: 'thatIs', f: { active: true } } } },
+		],
+		{ c: 'exists', f: tenebrae, bind: true },
+	),
+	// Crossing Over (The Tenebrae's persistent: keywords())
+	'04108B:mountain': built('Move The Tenebrae to the area with Transdimensional Rift.', [{ k: 'tenebraeTo', area: 'rift' }], {
+		c: 'and',
+		all: [{ c: 'exists', f: tenebrae, bind: false }, { c: 'exists', f: w('transdimensional rift'), bind: false }],
+	}),
+	'04108B:refresh': built('Look at 3 random challenge cards attached to Transdimensional Rift. If all 3 have the same challenge icon, read [guide] 1.237.', [{ k: 'riftLook' }]),
 	// Extraspatial Veil
 	'04115A:ab0': built('', []),
 	'04115A:ab1': built('', []),

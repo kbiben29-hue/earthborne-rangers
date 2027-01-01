@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, CHALLENGE, PREBUILT } from '../data/data'
-import { addJob, apply, attachments, availableTests, commonTargetOk, inPlay, migrate, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, textOf, traitsOf, tryApply, typeOf } from './engine'
+import { addJob, apply, attachments, availableTests, commonTargetOk, inPlay, keywords, migrate, newDay, parsedOf, presence, putPathInPlay, setAll, testOptions, textOf, traitsOf, tryApply, typeOf } from './engine'
 import { finishDay, newCampaign } from '../campaign/campaign'
 import { STORM_BUILT, stormReaches } from './storm'
 import type { Effect } from './dsl'
@@ -978,4 +978,112 @@ test('Silence the Storm: the sun finds the next storm feature, the crest costs 1
 	assert.equal(answer(asked, false).rangers[0].injuries, 1)
 	g.rangers[0].energy.AWA = 0
 	assert.equal(chalOf(g, m, 'crest').rangers[0].injuries, 1)
+})
+
+// ---------------------------------------------------------------- mission (20b2): The Other Side / Crossing Over
+
+const [LAND, GATE] = ['01315', '04092']
+/** Two Rangers with this side of the mission, an empty table and the two features asked for. */
+const sideDay = (side: 'A' | 'B', loc = FACILITY) => {
+	const g = structuredClone(newDay({ seed: 5, day: 3, rangers: [ranger('UndauntedSeeker', 'Ash'), ranger('VoiceoftheElders', 'Bryn')], location: loc, terrain: 'woods', weather: SUNNY, missions: [{ id: '04108', side, day: 2 }], packs: ['SoS'] }))
+	const built = g.pathDeck.concat(Object.values(g.inst).filter((i) => i.kind === 'path').map((i) => i.id))
+	for (const i of Object.values(g.inst)) if (i.kind === 'path') delete g.inst[i.uid]
+	Object.assign(g, { phase: 'turns', queue: [], jobs: [], pathDiscard: [] })
+	return { g, m: g.missions[0], built }
+}
+const where = (g: Game, u: number) => [g.inst[u].zone, g.inst[u].owner]
+
+test('The Other Side and Crossing Over: nothing by hand; The Tenebrae joins the path deck, except at The Otherwoods', () => {
+	for (const side of ['A', 'B'] as const) assert.ok(!/"k":"manual"|"c":"ask"/.test(JSON.stringify(parsedOf('04108', side))))
+	assert.equal(sideDay('A').built.filter((id) => id === LAND).length, 1)
+	assert.equal(sideDay('A', WOODS).built.includes(LAND), false)
+	assert.equal(sideDay('A', WOODS).g.queue.length, 0)
+})
+
+test('The Other Side: The Tenebrae gains Deploy while it is alone in its area', () => {
+	const { g, m } = sideDay('A')
+	const t = put(g, LAND)
+	const deploy = (x: Game) => availableTests(x, 0).filter((o) => o.name === 'Deploy').map((o) => [o.src, o.diff])
+	assert.deepEqual(deploy(g), [[t, 2]])
+	const fog = put(g, FOG)
+	Object.assign(g.inst[fog], { zone: g.inst[t].zone, owner: g.inst[t].owner })
+	assert.deepEqual(deploy(g), [])
+	assert.match(String(tryApply(g, { t: 'test', ranger: 0, src: t, test: `m${m}.0` } as never).err), /no longer has this test/)
+	Object.assign(g.inst[fog], { zone: 'reach', owner: 1 })
+	assert.deepEqual(deploy(g), [[t, 2]])
+	let x = structuredClone(g)
+	x.rangers[0].energy.FOC = 3
+	x = reopened(x)
+	x = apply(x, { t: 'test', ranger: 0, src: t, test: `m${m}.0` } as never)
+	assert.equal(x.queue[0].kind, 'test')
+	x.challenge.sort((a, b) => Math.abs(CHALLENGE[b].FOC) - Math.abs(CHALLENGE[a].FOC)) // the top card changes nothing
+	x = apply(x, { t: 'commit', energy: 1, discards: [], extra: 9 } as never)
+	for (let n = 0; n < 9 && x.queue.length && x.queue[0].kind !== 'guide'; n++) x = x.queue[0].kind === 'choose' ? apply(x, { t: 'choose', uids: x.queue[0].options.slice(0, x.queue[0].min) }) : answer(x, false)
+	assert.deepEqual(entries(x), ['1.236'])
+})
+
+test('The Other Side: the mountain moves The Tenebrae to the fullest area, a tie is yours', () => {
+	const { g, m } = sideDay('A')
+	assert.equal(chalOf(g, m, 'mountain').queue.length, 0)
+	const t = put(g, LAND)
+	Object.assign(g.inst[t], { zone: 'along', owner: null })
+	const fogs = [put(g, FOG), put(g, FOG)]
+	for (const f of fogs) Object.assign(g.inst[f], { zone: 'reach', owner: 1 })
+	assert.deepEqual(where(chalOf(g, m, 'mountain'), t), ['reach', 1])
+	Object.assign(g.inst[fogs[0]], { zone: 'reach', owner: 0 })
+	const tie = chalOf(g, m, 'mountain')
+	assert.ok(tie.queue[0].kind === 'choose')
+	assert.deepEqual(tie.queue[0].options, [g.location, g.rangers[0].roleUid, g.rangers[1].roleUid])
+	assert.deepEqual(where(apply(tie, { t: 'choose', uids: [g.rangers[0].roleUid] }), t), ['reach', 0])
+	assert.deepEqual(where(apply(tie, { t: 'choose', uids: [g.location] }), t), ['along', null])
+})
+
+test('The Other Side: the crest fatigues you by its presence or costs 1 SPI; 1 fatigue if it is exhausted', () => {
+	const { g, m } = sideDay('A')
+	const tired = (x: Game) => x.rangers[0].fatigue.length - g.rangers[0].fatigue.length
+	assert.equal(tired(chalOf(g, m, 'crest')), 0)
+	const t = put(g, LAND)
+	g.rangers[0].energy.SPI = 1
+	const asked = chalOf(g, m, 'crest')
+	const paid = answer(asked, true)
+	assert.deepEqual([paid.rangers[0].energy.SPI, tired(paid)], [0, 0])
+	assert.equal(tired(answer(asked, false)), presence(g, t))
+	g.rangers[0].energy.SPI = 0
+	assert.equal(tired(chalOf(g, m, 'crest')), presence(g, t))
+	g.inst[t].exhausted = true
+	assert.equal(tired(chalOf(g, m, 'crest')), 1)
+})
+
+test('Crossing Over: The Tenebrae is persistent and the mountain brings it to the rift', () => {
+	const { g, m } = sideDay('B')
+	const t = put(g, LAND)
+	assert.ok(keywords(g, t).includes('Persistent'))
+	assert.ok(!keywords({ ...g, missions: [] }, t).includes('Persistent'))
+	Object.assign(g.inst[t], { zone: 'along', owner: null })
+	assert.deepEqual(where(chalOf(g, m, 'mountain'), t), ['along', null])
+	const rift = put(g, GATE)
+	Object.assign(g.inst[rift], { zone: 'reach', owner: 1 })
+	assert.deepEqual(where(chalOf(g, m, 'mountain'), t), ['reach', 1])
+})
+
+test('Crossing Over: each refresh shows 3 challenge cards of the rift; the same icon on all 3 is entry 1.237, once', () => {
+	const { g, m } = sideDay('B')
+	const look = (x: Game) => run(x, m, parsedOf('04108', 'B').refresh)
+	const plain = CHALLENGE.map((_, k) => k).filter((k) => !CHALLENGE[k].reshuffle)
+	const suns = plain.filter((k) => CHALLENGE[k].symbol === 'sun').slice(0, 3)
+	const rift = put(g, GATE)
+	g.inst[rift].beats = suns
+	assert.equal(look(g).queue.length, 0) // no Tenebrae
+	put(g, LAND)
+	g.inst[rift].beats = suns.slice(0, 2)
+	assert.equal(look(g).queue.length, 0)
+	g.inst[rift].beats = [...suns.slice(0, 2), plain.find((k) => CHALLENGE[k].symbol === 'crest')!]
+	const no = look(g)
+	assert.equal(no.queue[0].kind === 'ask' && no.queue[0].faces?.length, 3)
+	assert.deepEqual(entries(apply(no, { t: 'answer', yes: false, pick: 2 })), [])
+	g.inst[rift].beats = suns
+	const yes = apply(JSON.parse(JSON.stringify(look(g))), { t: 'answer', yes: false, pick: 1 })
+	assert.deepEqual([entries(yes), yes.inst[rift].beats], [['1.237'], suns])
+	yes.queue = []
+	assert.equal(look(yes).queue.length, 0)
 })
